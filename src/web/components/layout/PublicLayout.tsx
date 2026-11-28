@@ -1,3 +1,4 @@
+import { useSiteContent } from "@/lib/useSiteContent";
 import { CommandSearch } from "./InterfaceTools";
 import { ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -12,6 +13,7 @@ import { UserAccountMenu } from "./UserAccountMenu";
 import { CreatorProfileCard } from "./CreatorProfileCard";
 
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const siteCopy = useSiteContent();
   useSessionSync();
   const navigate = useNavigate();
   const { data: session, isLoading } = useSession();
@@ -176,11 +178,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               />
               Everfall Limited Watcher
             </div>
-            <p className="text-xs text-muted-foreground">
-              Everfall Limited Watcher is an independent, community-created
-              utility. It is not affiliated with, endorsed by, sponsored by, or
-              powered by Everfall or Tebex.
-            </p>
+            {siteCopy.footerText && <p className="text-xs text-muted-foreground">{siteCopy.footerText}</p>}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-muted-foreground">
@@ -202,7 +200,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <Link to="/privacy-policy" className="transition hover:text-white">
               Privacy Policy
             </Link>
-            {creator && <CreatorProfileCard creator={creator} />}
+            {siteCopy.showCreatorFooter && creator && <CreatorProfileCard creator={creator} />}
           </div>
         </div>
       </footer>

@@ -267,9 +267,7 @@ export function FeaturesPageSections({
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                   <div className="max-w-2xl">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      Live Discord Notification Preview
-                    </p>
+                    {(featuresCopy.sectionText?.["features-text-1"] ?? "Live Discord Notification Preview") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-1"] ?? "Live Discord Notification Preview"}</p>)}
                     <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                       {featuresCopy.previewsHeading}
                     </h2>
@@ -334,12 +332,8 @@ export function FeaturesPageSections({
                             ) : (
                               <Card className={cn("p-8 text-center", surfaceCls)}>
                                 <CarFront className="mx-auto h-9 w-9 text-zinc-500" />
-                                <p className="mt-3 text-sm font-semibold text-white">
-                                  No Tracked Drops Stored Yet
-                                </p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  Once Everfall Limited Watcher detects a limited vehicle release, the live In Stock Discord Components V2 preview automatically populates here.
-                                </p>
+                                {(featuresCopy.sectionText?.["features-text-2"] ?? "No Tracked Drops Stored Yet") && (<p className="mt-3 text-sm font-semibold text-white">{featuresCopy.sectionText?.["features-text-2"] ?? "No Tracked Drops Stored Yet"}</p>)}
+                                {(featuresCopy.sectionText?.["features-text-3"] ?? "Once Everfall Limited Watcher detects a limited vehicle release, the live In Stock Discord Components V2 preview automatically populates here.") && (<p className="mt-1 text-xs text-muted-foreground">{featuresCopy.sectionText?.["features-text-3"] ?? "Once Everfall Limited Watcher detects a limited vehicle release, the live In Stock Discord Components V2 preview automatically populates here."}</p>)}
                               </Card>
                             )}
                           </TabsContent>
@@ -368,12 +362,8 @@ export function FeaturesPageSections({
                             ) : (
                               <Card className={cn("p-8 text-center", surfaceCls)}>
                                 <Archive className="mx-auto h-9 w-9 text-zinc-500" />
-                                <p className="mt-3 text-sm font-semibold text-white">
-                                  No Archived Vehicles to Preview Yet
-                                </p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  Sold Out update previews activate automatically once at least one historical drop is recorded.
-                                </p>
+                                {(featuresCopy.sectionText?.["features-text-4"] ?? "No Archived Vehicles to Preview Yet") && (<p className="mt-3 text-sm font-semibold text-white">{featuresCopy.sectionText?.["features-text-4"] ?? "No Archived Vehicles to Preview Yet"}</p>)}
+                                {(featuresCopy.sectionText?.["features-text-5"] ?? "Sold Out update previews activate automatically once at least one historical drop is recorded.") && (<p className="mt-1 text-xs text-muted-foreground">{featuresCopy.sectionText?.["features-text-5"] ?? "Sold Out update previews activate automatically once at least one historical drop is recorded."}</p>)}
                               </Card>
                             )}
                           </TabsContent>
@@ -505,9 +495,7 @@ export function FeaturesPageSections({
             <section key="workflow" className="border-b border-border bg-background">
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className={cn("max-w-2xl", featuresCopy.sectionAlignment === "center" && "mx-auto text-center")}>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    In-Place Lifecycle Tracking
-                  </p>
+                  {(featuresCopy.sectionText?.["features-text-6"] ?? "In-Place Lifecycle Tracking") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-6"] ?? "In-Place Lifecycle Tracking"}</p>)}
                   <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                     {featuresCopy.workflowHeading}
                   </h2>
@@ -589,15 +577,9 @@ export function FeaturesPageSections({
             <section key="metadata_demo" className="border-b border-border bg-zinc-950/75">
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="max-w-2xl">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Metadata Normalization
-                  </p>
-                  <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                    Detailed Listings Without the Clutter
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                    Raw storefront copy is automatically parsed into consistent structured chips, trading rules, and concise summaries—only displaying facts explicitly present in the listing.
-                  </p>
+                  {(featuresCopy.sectionText?.["features-text-7"] ?? "Metadata Normalization") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-7"] ?? "Metadata Normalization"}</p>)}
+                  {(featuresCopy.sectionText?.["features-text-8"] ?? "Detailed Listings Without the Clutter") && (<h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">{featuresCopy.sectionText?.["features-text-8"] ?? "Detailed Listings Without the Clutter"}</h2>)}
+                  {(featuresCopy.sectionText?.["features-text-9"] ?? "Raw storefront copy is automatically parsed into consistent structured chips, trading rules, and concise summaries—only displaying facts explicitly present in the listing.") && (<p className="mt-2 text-sm leading-relaxed text-muted-foreground">{featuresCopy.sectionText?.["features-text-9"] ?? "Raw storefront copy is automatically parsed into consistent structured chips, trading rules, and concise summaries—only displaying facts explicitly present in the listing."}</p>)}
                 </div>
 
                 {latestListing && latestPresentation ? (
@@ -658,9 +640,7 @@ export function FeaturesPageSections({
                         {latestFeatures.length > 0 ? (
                           <FeatureChipList features={latestFeatures} className="mt-3" />
                         ) : (
-                          <p className="mt-3 text-xs text-zinc-400">
-                            No optional custom badges detected on this listing—nothing fabricated or assumed.
-                          </p>
+                          (featuresCopy.sectionText?.["features-text-10"] ?? "No optional custom badges detected on this listing—nothing fabricated or assumed.") && (<p className="mt-3 text-xs text-zinc-400">{featuresCopy.sectionText?.["features-text-10"] ?? "No optional custom badges detected on this listing—nothing fabricated or assumed."}</p>)
                         )}
 
                         <div className="mt-4 space-y-3 rounded-lg border border-border bg-zinc-950 p-4 text-xs">
@@ -700,9 +680,7 @@ export function FeaturesPageSections({
                         </div>
                       </div>
 
-                      <p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
-                        Admin overrides can refine titles, descriptions, and feature labels without erasing original extracted facts.
-                      </p>
+                      {(featuresCopy.sectionText?.["features-text-11"] ?? "Admin overrides can refine titles, descriptions, and feature labels without erasing original extracted facts.") && (<p className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">{featuresCopy.sectionText?.["features-text-11"] ?? "Admin overrides can refine titles, descriptions, and feature labels without erasing original extracted facts."}</p>)}
                     </Card>
                   </div>
                 ) : (
@@ -722,15 +700,9 @@ export function FeaturesPageSections({
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="grid items-center gap-10 lg:grid-cols-12">
                   <div className="space-y-4 lg:col-span-5">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      Archived R2 Galleries
-                    </p>
-                    <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                      Every Angle, One Announcement
-                    </h2>
-                    <p className="text-sm leading-relaxed text-muted-foreground">
-                      Every captured angle is archived cleanly in Cloudflare R2 so members can browse exterior, interior, and showcase shots right inside a single Discord announcement gallery—never cluttering the channel or expiring when Tebex removes old store listings.
-                    </p>
+                    {(featuresCopy.sectionText?.["features-text-12"] ?? "Archived R2 Galleries") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-12"] ?? "Archived R2 Galleries"}</p>)}
+                    {(featuresCopy.sectionText?.["features-text-13"] ?? "Every Angle, One Announcement") && (<h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">{featuresCopy.sectionText?.["features-text-13"] ?? "Every Angle, One Announcement"}</h2>)}
+                    {(featuresCopy.sectionText?.["features-text-14"] ?? "Every captured angle is archived cleanly in Cloudflare R2 so members can browse exterior, interior, and showcase shots right inside a single Discord announcement gallery—never cluttering the channel or expiring when Tebex removes old store listings.") && (<p className="text-sm leading-relaxed text-muted-foreground">{featuresCopy.sectionText?.["features-text-14"] ?? "Every captured angle is archived cleanly in Cloudflare R2 so members can browse exterior, interior, and showcase shots right inside a single Discord announcement gallery—never cluttering the channel or expiring when Tebex removes old store listings."}</p>)}
 
                     <ul className="space-y-2.5 pt-2 text-xs text-zinc-300">
                       <li className="flex items-start gap-2">
@@ -832,9 +804,7 @@ export function FeaturesPageSections({
                       ) : (
                         <div className="flex aspect-[16/10] flex-col items-center justify-center rounded-lg border border-border bg-zinc-950 text-center">
                           <Images className="h-8 w-8 text-zinc-500" />
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Archived R2 images will display interactively here when listings exist.
-                          </p>
+                          {(featuresCopy.sectionText?.["features-text-15"] ?? "Archived R2 images will display interactively here when listings exist.") && (<p className="mt-2 text-xs text-muted-foreground">{featuresCopy.sectionText?.["features-text-15"] ?? "Archived R2 images will display interactively here when listings exist."}</p>)}
                         </div>
                       )}
                     </Card>
@@ -853,15 +823,9 @@ export function FeaturesPageSections({
                 <div className="grid items-start gap-10 lg:grid-cols-12">
                   <div className="space-y-5 lg:col-span-5">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                        Live Status Board
-                      </p>
-                      <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                        A Live Status Board for Your Discord Server
-                      </h2>
-                      <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                        Keep a single, pinned-friendly board in any channel showing when the store was last verified, currently active limited drops with direct store links, and recent releases.
-                      </p>
+                      {(featuresCopy.sectionText?.["features-text-16"] ?? "Live Status Board") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-16"] ?? "Live Status Board"}</p>)}
+                      {(featuresCopy.sectionText?.["features-text-17"] ?? "A Live Status Board for Your Discord Server") && (<h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">{featuresCopy.sectionText?.["features-text-17"] ?? "A Live Status Board for Your Discord Server"}</h2>)}
+                      {(featuresCopy.sectionText?.["features-text-18"] ?? "Keep a single, pinned-friendly board in any channel showing when the store was last verified, currently active limited drops with direct store links, and recent releases.") && (<p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{featuresCopy.sectionText?.["features-text-18"] ?? "Keep a single, pinned-friendly board in any channel showing when the store was last verified, currently active limited drops with direct store links, and recent releases."}</p>)}
                     </div>
                   </div>
                   <div className="min-w-0 lg:col-span-7">
@@ -885,15 +849,9 @@ export function FeaturesPageSections({
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                   <div className="max-w-2xl">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      Permanent Archive
-                    </p>
-                    <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                      A History Worth Keeping
-                    </h2>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      Every discovered limited vehicle, its detection and sold-out timestamps, extracted attributes, and R2 photo gallery remain searchable—even after Everfall retires store links.
-                    </p>
+                    {(featuresCopy.sectionText?.["features-text-19"] ?? "Permanent Archive") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-19"] ?? "Permanent Archive"}</p>)}
+                    {(featuresCopy.sectionText?.["features-text-20"] ?? "A History Worth Keeping") && (<h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">{featuresCopy.sectionText?.["features-text-20"] ?? "A History Worth Keeping"}</h2>)}
+                    {(featuresCopy.sectionText?.["features-text-21"] ?? "Every discovered limited vehicle, its detection and sold-out timestamps, extracted attributes, and R2 photo gallery remain searchable—even after Everfall retires store links.") && (<p className="mt-2 text-sm leading-relaxed text-muted-foreground">{featuresCopy.sectionText?.["features-text-21"] ?? "Every discovered limited vehicle, its detection and sold-out timestamps, extracted attributes, and R2 photo gallery remain searchable—even after Everfall retires store links."}</p>)}
                   </div>
 
                   {!previewMode && (
@@ -917,12 +875,8 @@ export function FeaturesPageSections({
                 ) : (
                   <Card className={cn("mt-8 flex flex-col items-center justify-center p-10 text-center", surfaceCls)}>
                     <Database className="h-9 w-9 text-zinc-500" />
-                    <h3 className="mt-3 text-base font-semibold text-white">
-                      Historical Archive Ready
-                    </h3>
-                    <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                      Once store verification detects limited vehicles, searchable cards with stock filters and full multi-angle galleries populate across Drop History.
-                    </p>
+                    {(featuresCopy.sectionText?.["features-text-22"] ?? "Historical Archive Ready") && (<h3 className="mt-3 text-base font-semibold text-white">{featuresCopy.sectionText?.["features-text-22"] ?? "Historical Archive Ready"}</h3>)}
+                    {(featuresCopy.sectionText?.["features-text-23"] ?? "Once store verification detects limited vehicles, searchable cards with stock filters and full multi-angle galleries populate across Drop History.") && (<p className="mt-1 max-w-md text-xs text-muted-foreground">{featuresCopy.sectionText?.["features-text-23"] ?? "Once store verification detects limited vehicles, searchable cards with stock filters and full multi-angle galleries populate across Drop History."}</p>)}
                   </Card>
                 )}
               </div>
@@ -936,15 +890,9 @@ export function FeaturesPageSections({
             <section key="server_controls" className="border-b border-border bg-zinc-950/75">
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="max-w-2xl">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Server Administration &amp; Isolation
-                  </p>
-                  <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                    Configured for Your Server
-                  </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                    Server administrators manage channels, mention roles, and server widgets independently while inheriting clean, platform-maintained embed templates and verified store data.
-                  </p>
+                  {(featuresCopy.sectionText?.["features-text-24"] ?? "Server Administration & Isolation") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-24"] ?? "Server Administration & Isolation"}</p>)}
+                  {(featuresCopy.sectionText?.["features-text-25"] ?? "Configured for Your Server") && (<h2 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">{featuresCopy.sectionText?.["features-text-25"] ?? "Configured for Your Server"}</h2>)}
+                  {(featuresCopy.sectionText?.["features-text-26"] ?? "Server administrators manage channels, mention roles, and server widgets independently while inheriting clean, platform-maintained embed templates and verified store data.") && (<p className="mt-2 text-sm leading-relaxed text-muted-foreground">{featuresCopy.sectionText?.["features-text-26"] ?? "Server administrators manage channels, mention roles, and server widgets independently while inheriting clean, platform-maintained embed templates and verified store data."}</p>)}
                 </div>
 
                 <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -980,9 +928,7 @@ export function FeaturesPageSections({
               <div className={cn("mx-auto max-w-7xl px-4 sm:px-6 lg:px-8", spacing.sectionPadding)}>
                 <div className="grid gap-10 lg:grid-cols-12">
                   <div className="space-y-4 lg:col-span-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      Built for Reliability
-                    </p>
+                    {(featuresCopy.sectionText?.["features-text-27"] ?? "Built for Reliability") && (<p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{featuresCopy.sectionText?.["features-text-27"] ?? "Built for Reliability"}</p>)}
                     <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                       {featuresCopy.capabilitiesHeading}
                     </h2>

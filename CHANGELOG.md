@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 — Editable legal documents and page copy
+
+- Consolidated Privacy and Terms into the same managed renderer used by the Pages preview. Removed separately appended legal JSX, unlocked all legal text across editor/normalization/rendering, aligned section/body limits and rejected invalid/oversized publication before writes.
+- Added professional default documents for Chase (United States), separate OAuth/installation/permission disclosures, category-specific retention descriptions, and qualified service/warranty/liability provisions. GitHub privacy-protected email is displayed without a misleading mailto action; the GitHub contact route warns against public personal-data requests. Exact previous defaults migrate; owner-authored clauses remain intact with current-feature disclosures preserved.
+- Legal edits now require explicit review and publication instead of autosaving to the live page. Added shared footer/member-page introductions and creator visibility controls, plus editable previously hardcoded Features copy. Optional text can remain intentionally blank. Shortened exact built-in public/hero copy while preserving custom wording.
+- Removed redundant public-status requests from Privacy, Terms and About; these routes reuse the shared presentation query. Added a source-grounded D1 efficiency plan covering query counts, full snapshots, guild batching, cache locality, cleanup/write amplification and measurement gates. No production database or cache settings were changed.
+- Added migration/idempotence, editorial round-trip, blank-copy, preview, admin authorization, publish validation and no-Discord-send coverage. Existing runtime scopes, cookies, retention and deletion implementation remain unchanged; both legal routes were reviewed and updated together.
+
 ## 2026-11-22 — Frozen Bun and npm lockfile verification
 
 - Reproduced the reported Cloudflare failure with Bun 1.4.4 against the latest layout commit: its Bun lockfile moved `tsx` to development dependencies and omitted `wrangler` while the manifest retained their intended groups. Preserved the layout changes and kept `tsx` as a runtime dependency.
@@ -236,6 +244,27 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.28 | 2026-11-28 | More control over your website content
+
+Edit more of your website in Pages, with shorter default copy and complete legal-document previews.
+
+### New additions
+
+- Shared content controls let you change footer text, member-page introductions and creator-section visibility.
+- Additional Features text can now be edited or cleared from the page editor.
+
+### Improvements
+
+- Privacy Policy and Terms of Service use one editable document each, including clauses that were previously fixed.
+- Legal changes require a review and publish action, so unfinished edits stay out of the published page.
+- Public pages use clearer, shorter default descriptions and fewer repeated content requests.
+
+### Fixes
+
+- Clearing optional page text keeps it blank after saving.
+- Oversized or incomplete legal documents report a validation error instead of silently losing text.
+
 
 ## 2026.11.22.9 | 2026-11-22 | Consistent monitoring intervals
 

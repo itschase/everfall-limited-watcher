@@ -1,3 +1,4 @@
+import { useSiteContent } from "@/lib/useSiteContent";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { apiFetch } from "@/lib/api";
@@ -8,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PublicReleaseNote } from "../../../shared/releaseNotes";
 import { ReleaseNoteCard } from "./ReleaseNoteCard";
 export function ChangelogPage() {
+  const siteCopy = useSiteContent();
   const { data: session } = useSession();
   const notes = useQuery<{ entries: PublicReleaseNote[] }>({
     queryKey: ["release-notes"],
@@ -20,8 +22,8 @@ export function ChangelogPage() {
   });
   return (
     <AppShell
-      title="Changelog"
-      description="See the latest features, improvements, and fixes."
+      title={siteCopy.changelogHeading}
+      description={siteCopy.changelogDescription}
       actions={
         <>
           <Button

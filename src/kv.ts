@@ -7,6 +7,7 @@ import {
   DEFAULT_SOLD_OUT_TEMPLATE,
   DEFAULT_WIDGET_TEMPLATE,
   normalizeAnnouncementTemplate,
+  normalizeHeroConfig,
   normalizeSitePagesConfig,
   normalizeWidgetTemplateConfig,
   PresentationConfigBundle,
@@ -2038,14 +2039,7 @@ function parsePresentationBundle(
           normalizeWidgetTemplateConfig(tpl, normalizedWidgetDefault)
         )
       : [],
-    hero: {
-      ...defaults.hero,
-      ...(parsed.hero || {}),
-      messages:
-        Array.isArray(parsed.hero?.messages) && parsed.hero.messages.length > 0
-          ? parsed.hero.messages
-          : defaults.hero.messages,
-    },
+    hero: normalizeHeroConfig(parsed.hero, defaults.hero),
     pages: normalizeSitePagesConfig(parsed.pages, DEFAULT_SITE_PAGES_CONFIG),
     recentEmojis: Array.isArray(parsed.recentEmojis) ? parsed.recentEmojis.slice(0, 24) : [],
   };
@@ -2249,7 +2243,7 @@ export async function savePresentationPages(
   hero?: import("./shared/presentation").HeroConfig
 ): Promise<PresentationConfigBundle> {
   const current = await getPresentationConfig(env);
-  const keys = (Object.keys(pages) as Array<keyof typeof pages>).filter(key => ["home", "features", "about", "privacy", "terms"].includes(key));
+  const keys = (Object.keys(pages) as Array<keyof typeof pages>).filter(key => ["home", "features", "about", "privacy", "terms", "site"].includes(key));
   const normalized = normalizeSitePagesConfig({ ...current.pages, ...pages }, current.pages || DEFAULT_SITE_PAGES_CONFIG);
   if (keys.every(key => JSON.stringify(current.pages?.[key]) === JSON.stringify(normalized[key])) && (!hero || JSON.stringify(current.hero) === JSON.stringify(hero))) return current;
   const db = getD1Database(env);

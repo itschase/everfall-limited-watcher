@@ -1,3 +1,4 @@
+import { useSiteContent } from "@/lib/useSiteContent";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -27,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function HistoryPage() {
+  const siteCopy = useSiteContent();
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as { packageId?: string };
   const activePackageId = params.packageId ? params.packageId.trim() : "";
@@ -176,8 +178,8 @@ export function HistoryPage() {
     if (isAuthenticated) {
       return (
         <AppShell
-          title="Limited Drop History"
-          description="Browse recorded limited vehicles, view their galleries, and check their availability history."
+          title={siteCopy.historyHeading}
+          description={siteCopy.historyDescription}
         >
           {detailContent}
           <Outlet />
@@ -206,8 +208,8 @@ export function HistoryPage() {
 
   return (
     <AppShell
-      title="Limited Drop History"
-      description="Browse recorded limited vehicles, view their galleries, and check their availability history."
+      title={siteCopy.historyHeading}
+      description={siteCopy.historyDescription}
     >
       {/* Filters & Search */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

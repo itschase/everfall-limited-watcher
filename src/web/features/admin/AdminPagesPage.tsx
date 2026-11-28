@@ -1,7 +1,7 @@
+import { LEGAL_BODY_LIMIT, LEGAL_SECTION_LIMIT, legalContentErrors } from "../../../shared/legalContent";
 import { QueryState } from "@/components/common/QueryState";
 import { CHECK_INTERVAL_LABEL } from "../../../shared/appConfig";
 import { PageExtensionsEditor } from "./PageExtensionsEditor";
-import { AutomationNotice } from "@/features/legal/AutomationNotice";
 import { ResponsivePreview } from "@/components/common/ResponsivePreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,7 +99,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-type PageTabKey = "home" | "features" | "about" | "privacy" | "terms";
+type PageTabKey = keyof SitePagesConfig;
 type PreviewViewport = "desktop" | "tablet" | "mobile";
 
 const ANIMATION_STYLES: Array<{
@@ -143,6 +143,7 @@ const TEXTAREA_CLS =
   "flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-text";
 
 const TAB_LABELS: Record<PageTabKey, { label: string; route: string }> = {
+  site: { label: "Shared content", route: "/" },
   home: { label: "Home & Hero", route: "/" },
   features: { label: "Features", route: "/features" },
   about: { label: "About", route: "/about" },
@@ -188,8 +189,6 @@ const ABOUT_SECTION_META: Record<
   architecture_disclaimer: { label: "Infrastructure & Disclaimer Cards" },
 };
 
-const REQUIRED_PRIVACY_IDS = new Set(["priv-1", "priv-2", "priv-3"]);
-const REQUIRED_TERMS_IDS = new Set(["terms-3"]);
 
 function LayoutPresetSelectors({
   spacingPreset = "standard",
@@ -533,6 +532,7 @@ export function AdminPagesPage() {
   });
 
   const [activeTab, setActiveTab] = useState<PageTabKey>("home");
+  const [legalPublishTarget, setLegalPublishTarget] = useState<"privacy" | "terms" | null>(null);
   const [previewViewport, setPreviewViewport] = useState<PreviewViewport>("desktop");
   const [heroDraft, setHeroDraft] = useState<HeroConfig>(DEFAULT_HERO_CONFIG);
   const [pagesDraft, setPagesDraft] = useState<SitePagesConfig>(() =>
@@ -576,9 +576,10 @@ export function AdminPagesPage() {
 
   const dirtyTabs = useMemo<Record<PageTabKey, boolean>>(() => {
     if (!presentationRes?.bundle) {
-      return { home: false, features: false, about: false, privacy: false, terms: false };
+      return { site: false, home: false, features: false, about: false, privacy: false, terms: false };
     }
     return {
+      site: JSON.stringify(pagesDraft.site) !== JSON.stringify(savedNormalizedPages.site),
       home:
         JSON.stringify(heroDraft) !== JSON.stringify(savedNormalizedHero) ||
         JSON.stringify(pagesDraft.home) !== JSON.stringify(savedNormalizedPages.home),
@@ -727,6 +728,8 @@ export function AdminPagesPage() {
 
   const handleSaveTab = (tab: PageTabKey) => {
     if (saving.current || !dirtyTabs[tab]) return;
+    const errors = legalContentErrors(tab === "privacy" || tab === "terms" ? { [tab]: pagesDraft[tab] } : undefined);
+    if (errors.length) { toast.error(errors.join(" ")); return; }
     saving.current = true;
     if (tab === "home") {
       saveMutation.mutate({
@@ -745,7 +748,7 @@ export function AdminPagesPage() {
   const saveLatest = useRef(() => {});
   saveLatest.current = () => {
     const tab = (Object.keys(dirtyTabs) as PageTabKey[]).find(key => {
-      if (!dirtyTabs[key]) return false;
+      if (key === "privacy" || key === "terms" || !dirtyTabs[key]) return false;
       const payload = { tab: key, ...(key === "home" ? { hero: heroDraft } : {}), pages: { [key]: pagesDraft[key] } };
       return JSON.stringify(payload) !== failedSnapshot;
     });
@@ -850,7 +853,7 @@ export function AdminPagesPage() {
               type="button"
               size="sm"
               disabled={saveMutation.isPending || !isDirty}
-              onClick={() => handleSaveTab(tab)}
+              onClick={() => tab === "privacy" || tab === "terms" ? setLegalPublishTarget(tab) : handleSaveTab(tab)}
             >
               {saveMutation.isPending ? (
                 <>
@@ -860,7 +863,7 @@ export function AdminPagesPage() {
               ) : (
                 <>
                   <Save className="h-4 w-4" />
-                  {failedSnapshot ? "Retry Save" : isDirty ? `Save ${TAB_LABELS[tab].label}` : "Saved"}
+                  {failedSnapshot ? "Retry Save" : isDirty ? `${tab === "privacy" || tab === "terms" ? "Review & publish" : "Save"} ${TAB_LABELS[tab].label}` : "Saved"}
                 </>
               )}
             </Button>
@@ -999,10 +1002,10 @@ export function AdminPagesPage() {
               <AboutPageSections about={pagesDraft.about} previewMode />
             )}
             {tab === "privacy" && (
-              <><LegalPageSections kind="privacy" config={pagesDraft.privacy} previewMode /><AutomationNotice kind="privacy" /></>
+              <LegalPageSections kind="privacy" config={pagesDraft.privacy} previewMode />
             )}
             {tab === "terms" && (
-              <><LegalPageSections kind="terms" config={pagesDraft.terms} previewMode /><AutomationNotice kind="terms" /></>
+              <LegalPageSections kind="terms" config={pagesDraft.terms} previewMode />
             )}
           </ResponsivePreview>
         </CardContent>}
@@ -1012,11 +1015,10 @@ export function AdminPagesPage() {
 
   const renderLegalEditor = (key: "privacy" | "terms") => {
     const legal = pagesDraft[key];
-    const requiredSet = key === "privacy" ? REQUIRED_PRIVACY_IDS : REQUIRED_TERMS_IDS;
 
     const duplicateSection = (index: number) => {
-      if (legal.sections.length >= 12) {
-        toast.error("Maximum of 12 sections reached.");
+      if (legal.sections.length >= LEGAL_SECTION_LIMIT) {
+        toast.error("Maximum of 24 sections reached.");
         return;
       }
       const src = legal.sections[index];
@@ -1051,42 +1053,10 @@ export function AdminPagesPage() {
               {key === "privacy" ? "Privacy Policy" : "Terms of Service"} — Visibility &amp; Layout
             </CardTitle>
             <CardDescription>
-              Control document spacing, header alignment, and section visibility. Mandatory runtime compliance policies remain locked to match actual behavior.
+              Control document spacing, header alignment, and section visibility. Every clause is editable. Changes publish only after review.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-3 @xl/main:grid-cols-3">
-              <div className="flex items-center justify-between rounded-lg border border-border bg-zinc-950/60 px-3 py-2.5">
-                <Label htmlFor={`${key}-show-header`} className="cursor-pointer text-xs">
-                  Show Header Block
-                </Label>
-                <Switch
-                  id={`${key}-show-header`}
-                  checked={legal.showHeader !== false}
-                  onCheckedChange={(checked) => patchLegal(key, { showHeader: checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-zinc-950/60 px-3 py-2.5">
-                <Label htmlFor={`${key}-show-sections`} className="cursor-pointer text-xs">
-                  Show Policy Sections
-                </Label>
-                <Switch
-                  id={`${key}-show-sections`}
-                  checked={legal.showSections !== false}
-                  onCheckedChange={(checked) => patchLegal(key, { showSections: checked })}
-                />
-              </div>
-              <div className="flex items-center justify-between rounded-lg border border-border bg-zinc-950/60 px-3 py-2.5">
-                <Label htmlFor={`${key}-show-contact`} className="cursor-pointer text-xs">
-                  Show Contact Footer
-                </Label>
-                <Switch
-                  id={`${key}-show-contact`}
-                  checked={legal.showContact !== false}
-                  onCheckedChange={(checked) => patchLegal(key, { showContact: checked })}
-                />
-              </div>
-            </div>
 
             <LayoutPresetSelectors
               spacingPreset={legal.spacingPreset}
@@ -1100,19 +1070,11 @@ export function AdminPagesPage() {
           <CardHeader>
             <CardTitle className="text-base">Document Metadata &amp; Sections</CardTitle>
             <CardDescription>
-              Edit metadata and custom sections for <code>{TAB_LABELS[key].route}</code>.
+              Edit all document text for <code>{TAB_LABELS[key].route}</code>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 @xl/card:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Top Badge</Label>
-                <Input
-                  value={legal.badgeText}
-                  maxLength={80}
-                  onChange={(e) => patchLegal(key, { badgeText: e.target.value })}
-                />
-              </div>
               <div className="space-y-1.5">
                 <Label>Page Heading</Label>
                 <Input
@@ -1161,14 +1123,20 @@ export function AdminPagesPage() {
               </div>
             </div>
 
+            <div className="grid gap-3 @xl/main:grid-cols-2">
+              <div className="space-y-1.5"><Label htmlFor={`${key}-country`}>Operator country</Label><Input id={`${key}-country`} value={legal.operatorCountry || ""} maxLength={120} onChange={event => patchLegal(key, { operatorCountry: event.target.value })} /></div>
+              <div className="space-y-1.5"><Label htmlFor={`${key}-contact-url`}>Contact URL</Label><Input id={`${key}-contact-url`} value={legal.contactUrl || ""} maxLength={1000} onChange={event => patchLegal(key, { contactUrl: event.target.value })} /></div>
+            </div>
+            <div className="space-y-1.5"><Label htmlFor={`${key}-contact-heading`}>Contact heading</Label><Input id={`${key}-contact-heading`} maxLength={160} value={legal.contactHeading ?? "Contact"} onChange={event => patchLegal(key, { contactHeading: event.target.value })} /></div>
+            <div className="space-y-1.5"><Label htmlFor={`${key}-contact-text`}>Contact instructions</Label><textarea id={`${key}-contact-text`} rows={3} maxLength={1200} value={legal.contactText || ""} onChange={event => patchLegal(key, { contactText: event.target.value })} className={TEXTAREA_CLS} /></div>
             <div className="space-y-3 border-t border-border pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>Document Sections ({legal.sections.length}/12)</Label>
+                <Label>Document Sections ({legal.sections.length}/{LEGAL_SECTION_LIMIT})</Label>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={legal.sections.length >= 12}
+                  disabled={legal.sections.length >= LEGAL_SECTION_LIMIT}
                   onClick={() =>
                     patchLegal(key, {
                       sections: [
@@ -1191,7 +1159,7 @@ export function AdminPagesPage() {
               </div>
 
               {legal.sections.map((sec, idx) => {
-                const isLocked = Boolean(sec.locked || requiredSet.has(sec.id));
+                const isLocked = false;
                 const isEnabled = isLocked || sec.enabled !== false;
                 return (
                   <div
@@ -1211,7 +1179,7 @@ export function AdminPagesPage() {
                         {isLocked && (
                           <Badge variant="outline" className="gap-1 text-[10px] text-amber-300 border-amber-500/40">
                             <Lock className="h-2.5 w-2.5" />
-                            Mandatory Runtime Policy (Locked)
+                            Required coverage
                           </Badge>
                         )}
                         {!isEnabled && (
@@ -1248,7 +1216,7 @@ export function AdminPagesPage() {
                             size="icon"
                             className="h-7 w-7"
                             title="Duplicate"
-                            disabled={legal.sections.length >= 12}
+                            disabled={legal.sections.length >= LEGAL_SECTION_LIMIT}
                             onClick={() => duplicateSection(idx)}
                           >
                             <Copy className="h-3 w-3" />
@@ -1298,24 +1266,13 @@ export function AdminPagesPage() {
                     </div>
 
                     <div className="grid gap-3 @xl/card:grid-cols-12">
-                      <div className="space-y-1 @lg/main:col-span-4">
-                        <Label className="text-[11px]">Section Icon</Label>
-                        <IconPicker
-                          value={sec.icon || "file-text"}
-                          onChange={(icon) => {
-                            const next = [...legal.sections];
-                            next[idx] = { ...next[idx], icon };
-                            patchLegal(key, { sections: next });
-                          }}
-                        />
-                      </div>
-                      <div className="space-y-1 @lg/main:col-span-8">
+                      <div className="space-y-1 @lg/main:col-span-12">
                         <Label className="text-[11px]">Section Heading</Label>
                         <Input
+                          aria-label={`Clause ${idx + 1} heading`}
                           value={sec.heading}
                           maxLength={160}
-                          disabled={isLocked}
-                          placeholder="Section heading"
+                                                    placeholder="Section heading"
                           onChange={(e) => {
                             const next = [...legal.sections];
                             next[idx] = { ...next[idx], heading: e.target.value };
@@ -1327,8 +1284,8 @@ export function AdminPagesPage() {
 
                     <textarea
                       rows={3}
-                      maxLength={2400}
-                      disabled={isLocked}
+                      maxLength={LEGAL_BODY_LIMIT}
+                                            aria-label={`Clause ${idx + 1} body`}
                       value={sec.body}
                       onChange={(e) => {
                         const next = [...legal.sections];
@@ -1389,6 +1346,7 @@ export function AdminPagesPage() {
         </div>
       }
     >
+      <Dialog open={Boolean(legalPublishTarget)} onOpenChange={open => { if (!open && !saveMutation.isPending) setLegalPublishTarget(null); }}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>Publish {legalPublishTarget === "privacy" ? "Privacy Policy" : "Terms of Service"}?</DialogTitle><DialogDescription>Review the complete document. Publishing replaces the current page. Confirm the effective date, contact details and actual service practices before continuing.</DialogDescription></DialogHeader>{legalPublishTarget && <LegalPageSections kind={legalPublishTarget} config={pagesDraft[legalPublishTarget]} previewMode />}<DialogFooter><Button variant="outline" onClick={() => setLegalPublishTarget(null)}>Keep editing</Button><Button disabled={saveMutation.isPending} onClick={() => { if (legalPublishTarget) { handleSaveTab(legalPublishTarget); setLegalPublishTarget(null); } }}>Publish document</Button></DialogFooter></DialogContent></Dialog>
       {presentationError && presentationRes && <QueryState error={presentationError} title="Showing your last loaded content" onRetry={() => void refetch()}>Refresh failed. Your current draft remains available.</QueryState>}
       <Dialog open={navigationBlocker.status === "blocked"} onOpenChange={open => { if (!open) navigationBlocker.reset?.(); }}><DialogContent><DialogHeader><DialogTitle>Leave the page editor?</DialogTitle><DialogDescription>Some changes are unsaved or still saving. Stay to finish saving, or leave and discard unsaved edits.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => navigationBlocker.reset?.()}>Stay and edit</Button><Button variant="destructive" onClick={() => navigationBlocker.proceed?.()}>Leave page</Button></DialogFooter></DialogContent></Dialog>
       {isLoading ? (
@@ -1401,7 +1359,7 @@ export function AdminPagesPage() {
           <div className="flex items-start gap-2.5 rounded-xl border border-border bg-zinc-950/80 px-4 py-3 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
             <span>
-              Changes save automatically after a short pause. Preview your page below; resetting a section does not affect other pages.
+              Page changes save automatically. Privacy and Terms require Review & publish. Resetting affects only the selected page.
             </span>
           </div>
 
@@ -2531,6 +2489,12 @@ export function AdminPagesPage() {
             </TabsContent>
 
             {/* ==================== TAB 4 & 5: LEGAL PAGES ==================== */}
+            <TabsContent value="site" className="space-y-4">
+              <Card><CardHeader><CardTitle>Shared website content</CardTitle><CardDescription>Control the footer, creator sections and member page introductions. Empty descriptions stay empty.</CardDescription></CardHeader><CardContent className="space-y-4">
+                {([['footerText', 'Footer notice'], ['creatorContactHeading', 'Creator contact heading'], ['historyHeading', 'History heading'], ['historyDescription', 'History introduction'], ['dashboardHeading', 'Server Manager heading'], ['dashboardDescription', 'Server Manager introduction'], ['changelogHeading', 'Changelog heading'], ['changelogDescription', 'Changelog introduction']] as const).map(([field, label]) => <div className="space-y-1.5" key={field}><Label htmlFor={`site-${field}`}>{label}</Label><textarea id={`site-${field}`} rows={field === 'footerText' ? 3 : 2} maxLength={field === 'footerText' ? 1200 : 400} value={pagesDraft.site[field]} className={TEXTAREA_CLS} onChange={event => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, [field]: event.target.value } }))} /></div>)}
+                {([['showCreatorFooter', 'Show creator profile in footer'], ['showCreatorContact', 'Show creator contact on About']] as const).map(([field, label]) => <div className="flex items-center justify-between gap-4" key={field}><Label htmlFor={`site-${field}`}>{label}</Label><Switch id={`site-${field}`} checked={pagesDraft.site[field]} onCheckedChange={checked => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, [field]: checked } }))} /></div>)}
+              </CardContent></Card>
+            </TabsContent>
             <TabsContent value="privacy">{renderLegalEditor("privacy")}</TabsContent>
             <TabsContent value="terms">{renderLegalEditor("terms")}</TabsContent>
           </Tabs>

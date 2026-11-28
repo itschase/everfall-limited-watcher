@@ -1,3 +1,4 @@
+import { legalContentErrors } from "./shared/legalContent";
 import { getEffectiveListingPrice, getListingPriceOverrides, setManualListingPrice } from "./listingPrices";
 import { normalizeListingPrice } from "./shared/listingPrice";
 import { checkAutomationReadiness } from "./automationReadiness";
@@ -1636,6 +1637,9 @@ export async function handleApiRequest(
         return json({ error: "Invalid JSON payload." }, 400);
       }
 
+      const legalErrors = legalContentErrors(body?.pages);
+      if (legalErrors.length) return json({ error: legalErrors.join(" ") }, 400);
+
       const current = await getPresentationConfig(env);
 
       const sanitizeAnnouncementTemplate = (
@@ -2011,7 +2015,7 @@ export async function handleApiRequest(
 
       const pageOnly = Object.keys(body).every(key => key === "pages" || key === "hero");
       const savedBundle = pageOnly && body.pages && typeof body.pages === "object"
-        ? await savePresentationPages(env, Object.fromEntries(Object.keys(body.pages).filter(key => ["home", "features", "about", "privacy", "terms"].includes(key)).map(key => [key, nextBundle.pages![key as keyof typeof nextBundle.pages]])), body.hero ? nextBundle.hero : undefined)
+        ? await savePresentationPages(env, Object.fromEntries(Object.keys(body.pages).filter(key => ["home", "features", "about", "privacy", "terms", "site"].includes(key)).map(key => [key, nextBundle.pages![key as keyof typeof nextBundle.pages]])), body.hero ? nextBundle.hero : undefined)
         : await setPresentationConfig(env, nextBundle);
       await purgePublicEdgeCaches(resolvePublicOrigin(env, origin));
 

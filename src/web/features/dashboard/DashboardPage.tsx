@@ -1,3 +1,4 @@
+import { useSiteContent } from "@/lib/useSiteContent";
 import {
   SummaryGrid,
   SummaryMetric,
@@ -1041,6 +1042,7 @@ function ServerConfigPanel({
 }
 
 export function DashboardPage() {
+  const siteCopy = useSiteContent();
   const queryClient = useQueryClient();
   const { startLogin, isLoggingIn } = useAuthActions();
   const { data: session } = useSession();
@@ -1093,7 +1095,7 @@ export function DashboardPage() {
 
   return (
     <AppShell
-      title="Server Manager"
+      title={siteCopy.dashboardHeading}
       titleAvatar={
         session?.user ? (
           <DiscordProfileAvatar
@@ -1105,7 +1107,7 @@ export function DashboardPage() {
           />
         ) : undefined
       }
-      description="Manage server notifications, live widgets, and automation."
+      description={siteCopy.dashboardDescription}
       actions={
         <div className="flex items-center gap-2">
           <Button

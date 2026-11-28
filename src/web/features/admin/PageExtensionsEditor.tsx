@@ -1,3 +1,4 @@
+import { PUBLIC_SECTION_LABELS } from "../../../shared/publicSectionCopy";
 import {
   PublicPageExtensions,
   PublicContentSection,
@@ -57,7 +58,8 @@ export function PageExtensionsEditor({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 @2xl/main:grid-cols-2">
+        {Object.keys(page.sectionText || {}).length > 0 && <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Additional page text ({Object.keys(page.sectionText || {}).length})</summary><div className="mt-4 space-y-4">{Object.entries(page.sectionText || {}).map(([id, text]) => <div key={id} className="space-y-1.5"><label htmlFor={`page-copy-${id}`} className="block text-xs text-muted-foreground">{PUBLIC_SECTION_LABELS[id] || "Page text"}</label><textarea id={`page-copy-${id}`} rows={3} maxLength={2400} value={text} className="w-full rounded-md border border-input bg-background p-3 text-sm" onChange={event => onChange({ sectionText: { ...page.sectionText, [id]: event.target.value } })} /></div>)}</div></details>}
+      <div className="grid gap-3 @2xl/main:grid-cols-2">
           <label className="space-y-1 text-sm">
             Primary button destination
             <Input

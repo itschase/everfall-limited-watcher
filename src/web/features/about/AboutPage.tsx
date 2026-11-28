@@ -1,6 +1,7 @@
+import { useSiteContent } from "@/lib/useSiteContent";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiFetch, PublicPresentationResponse, PublicStatusResponse } from "@/lib/api";
+import { apiFetch, PublicPresentationResponse } from "@/lib/api";
 import { DEFAULT_SITE_PAGES_CONFIG } from "../../../shared/presentation";
 import { useSession } from "@/features/auth/useAuthActions";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -9,14 +10,8 @@ import { AboutPageSections } from "./AboutPageSections";
 import { CreatorContactCard } from "./CreatorContactCard";
 
 export function AboutPage() {
+  const siteCopy = useSiteContent();
   const { data: session } = useSession();
-
-  const { data: statusData } = useQuery<PublicStatusResponse>({
-    queryKey: ["public-status"],
-    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/status"),
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
-  });
 
   const { data: presentationData } = useQuery<PublicPresentationResponse>({
     queryKey: ["public-presentation"],
@@ -27,7 +22,6 @@ export function AboutPage() {
 
   const about =
     presentationData?.pages?.about ||
-    statusData?.pages?.about ||
     DEFAULT_SITE_PAGES_CONFIG.about;
 
   const publicOrigin =
@@ -59,8 +53,8 @@ export function AboutPage() {
       />
 
       <AboutPageSections about={about} />
-      {session?.creatorProfile && (
-        <CreatorContactCard creator={session.creatorProfile} />
+      {siteCopy.showCreatorContact && session?.creatorProfile && (
+        <CreatorContactCard creator={session.creatorProfile} heading={siteCopy.creatorContactHeading} />
       )}
     </PublicLayout>
   );

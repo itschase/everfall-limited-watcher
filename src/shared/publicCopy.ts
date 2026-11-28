@@ -1,4 +1,21 @@
+import { SECTION_COPY_REPLACEMENTS } from "./publicSectionCopy";
 const REPLACEMENTS: Readonly<Record<string,string>> = {
+  ...SECTION_COPY_REPLACEMENTS,
+  "Never Miss an Everfall": "Follow Everfall’s",
+  "Verified Stock Tracking &": "Recorded Availability &",
+  "Instant Discord Updates": "Discord Alerts",
+  "Track Everfall's limited vehicle releases, inspect verified stock availability, and receive structured Discord alerts with archived multi-image galleries.": "Follow limited vehicles, browse their history and configure Discord alerts.",
+  "Monitor authoritative availability changes, archived high-res vehicle angles, and automatic Sold Out embed synchronization.": "See the latest recorded availability and keep Discord announcements updated.",
+  "Browse permanent release history, normalized customization features, and verified store status across every Everfall limited car.": "Browse recorded releases, vehicle details and saved photos.",
+  "Explore recent limited vehicles, browse their photos, and check their latest recorded availability.": "Browse recent vehicles and their latest recorded availability.",
+  "The monitor is actively checking the Everfall store. New limited vehicles will appear here automatically upon verification.": "Recorded vehicles will appear here after a successful store check.",
+  "Built for Everfall Collectors and Server Owners": "Vehicle tracking for your community",
+  "Core Monitoring Capabilities": "Features",
+  "Detects limited edition releases on the Everfall storefront and dispatches formatted announcement embeds with role mentions to subscribed Discord channels.": "Post new vehicle alerts to your selected channel, with optional role mentions.",
+  "Choose alert channels, roles to notify, and widgets from your dashboard. Administrators can reconnect an existing bot announcement so its updates can continue.": "Manage channels, roles and widgets from the dashboard.",
+  "Vehicle details, availability history, and photos are saved so you can revisit past releases.": "Revisit recorded vehicles and photos.",
+  "We check the Everfall store and verify listing availability before recording changes.": "Check the store before recording availability changes.",
+
   "1. Verified Storefront Sweeps": "1. Check the Store",
   "2. Durable D1 & R2 Archiving": "2. Save Vehicle Details and Photos",
   "3. Smart Discord Synchronization": "3. Keep Discord Announcements Updated",

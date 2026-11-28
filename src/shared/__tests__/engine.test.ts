@@ -2233,7 +2233,7 @@ test("Server save & test routes validate Discord channel permissions, preserve p
   }
 });
 
-test("normalizeSitePagesConfig preserves HeroConfig when hiding hero, sanitizes icons, and locks required legal sections", () => {
+test("normalizeSitePagesConfig preserves HeroConfig when hiding hero, sanitizes icons, and preserves owner-edited legal sections", () => {
   const customHero = {
     ...DEFAULT_HERO_CONFIG,
     version: 9,
@@ -2282,7 +2282,7 @@ test("normalizeSitePagesConfig preserves HeroConfig when hiding hero, sanitizes 
     },
     privacy: {
       ...DEFAULT_SITE_PAGES_CONFIG.privacy,
-      // Attempt to drop or unlock mandatory privacy clauses (priv-1..priv-3)
+      // Owner-authored legal clauses must survive normalization.
       sections: [
         {
           id: "priv-1",
@@ -2326,16 +2326,16 @@ test("normalizeSitePagesConfig preserves HeroConfig when hiding hero, sanitizes 
   const priv1 = normalized.privacy.sections.find((s) => s.id === "priv-1");
   const priv2 = normalized.privacy.sections.find((s) => s.id === "priv-2");
   const priv3 = normalized.privacy.sections.find((s) => s.id === "priv-3");
-  assert.equal(priv1?.locked, true);
-  assert.equal(priv1?.enabled, true);
-  assert.equal(priv1?.heading, DEFAULT_SITE_PAGES_CONFIG.privacy.sections[0].heading);
-  assert.equal(priv2?.locked, true);
-  assert.equal(priv3?.locked, true);
+  assert.equal(priv1?.locked, false);
+  assert.equal(priv1?.enabled, false);
+  assert.equal(priv1?.heading, "Tampered Title");
+  assert.equal(priv1?.body, "Tampered body");
+  assert.equal(priv2, undefined);
+  assert.equal(priv3, undefined);
   assert.ok(normalized.privacy.sections.some((s) => s.id === "priv-custom"));
 
   const terms3 = normalized.terms.sections.find((s) => s.id === "terms-3");
-  assert.equal(terms3?.locked, true);
-  assert.equal(terms3?.enabled, true);
+  assert.equal(terms3, undefined);
 });
 
 test("Sold-out widget links route to /history/{packageId}, legacy widgets update in place, and /api/public/history/:packageId serves archived listings cleanly", async () => {

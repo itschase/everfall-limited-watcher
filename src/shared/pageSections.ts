@@ -16,6 +16,7 @@ export interface PublicContentSection {
   buttonStyle?: "outline" | "primary";
 }
 export interface PublicPageExtensions {
+  sectionText?: Record<string, string>;
   extraSections?: PublicContentSection[];
   primaryCtaUrl?: string;
   secondaryCtaUrl?: string;
@@ -49,7 +50,9 @@ export function normalizePageExtensions(
     ? input.extraSections
     : fallback.extraSections || [];
   const ids = new Set<string>();
+  const sourceText = input.sectionText && typeof input.sectionText === "object" ? input.sectionText : fallback.sectionText || {};
   return {
+    sectionText: Object.fromEntries(Object.entries(sourceText).slice(0, 100).filter(([key, value]) => key.length <= 64 && typeof value === "string").map(([key, value]) => [key, text(value, 2400)])),
     primaryCtaUrl: safePageDestination(
       input.primaryCtaUrl ?? fallback.primaryCtaUrl,
     ),

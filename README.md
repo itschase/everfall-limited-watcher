@@ -38,11 +38,17 @@ Configuration commands enforce server-management permissions. Test notifications
 
 Signed-in members can open **Changelog** from dashboard navigation or their account menu to read versioned, member-friendly release notes. Administrators can use **Admin → Release Notes** to add a version, edit its introduction and Highlights/New additions/Improvements/Fixes, preview the member view, and save it as a draft or publish it. Unpublished drafts are visible only to administrators; updating one version preserves the others. Keep the public wording focused on member benefits rather than internal tools or hosting details.
 
-The configured master administrator can manage the bot, servers, monitoring, deliveries, embeds, vehicle metadata, images, and public content. **Admin → Pages** edits Home, Features, About, Privacy Policy, and Terms of Service through structured controls rather than arbitrary HTML.
+The configured master administrator can manage the bot, servers, monitoring, deliveries, embeds, vehicle metadata, images, and public content. **Admin → Pages** edits Shared content, Home, Features, About, Privacy Policy, and Terms of Service through structured controls rather than arbitrary HTML.
 
-Pages supports independent hero/badge visibility, intentional blank badge text, visual Lucide/no-icon selection, cards, button destinations, section ordering/duplication/removal/reset, and layout presets. Additional paragraph/CTA sections appear after built-in content. Required legal content stays protected. Desktop/Tablet/Mobile previews render shared public components at 1280/768/375px.
+Pages supports independent hero/badge visibility, intentional blank badge text, visual Lucide/no-icon selection, cards, button destinations, section ordering/duplication/removal/reset, and layout presets. Additional paragraph/CTA sections appear after built-in content. Every legal clause is editable; the published document must retain its heading, visible clauses and contact information. Desktop/Tablet/Mobile previews render shared public components at 1280/768/375px.
 
-Edits autosave after a short debounce and on text-field blur, with Unsaved/Saving/Saved/failed feedback. Manual Save, retry, and Discard Unsaved remain available, and each page saves independently. The **Scheduled Store Check** setting changes only the public indicator; it does not change actual monitoring cadence or verification logic.
+Non-legal edits autosave after a short debounce and on text-field blur, with Unsaved/Saving/Saved/failed feedback. Manual Save, retry, and Discard Unsaved remain available, and each page saves independently. The **Scheduled Store Check** setting changes only the public indicator; it does not change actual monitoring cadence or verification logic.
+
+**Privacy Policy** and **Terms of Service** stay as local unsaved edits until **Review & publish** and **Publish document** are used. Their previews use the complete published renderer; no legal paragraphs are appended outside the editor. Documents support up to 24 sections and 12,000 characters per clause, with server validation before saving. Existing custom wording is preserved during migration; reset a document explicitly to adopt the full replacement defaults. Browser drafts are not durable revision history: publish or discard before leaving.
+
+**Shared content** controls the public footer, creator-section visibility and History/Server Manager/Changelog introductions. **Features → Buttons & additional sections → Additional page text** exposes previously fixed headings and paragraphs. Optional text can stay empty after saving. A GitHub noreply address is displayed as identity information, never as a working mailto inbox; configure a usable contact URL or deliverable contact email.
+
+The [D1 efficiency plan](design-plans/2026-11-28-d1-efficiency-review.md) records source findings, measurement scenarios and optimization priorities. Broader SQL, caching, draft-history and publication-concurrency work remains planned.
 
 ### Simulate a listing event
 
@@ -149,7 +155,7 @@ Changing source code does not reschedule an external service: keep the external 
 The web interface adapts UI primitives and dashboard patterns from [`satnaing/shadcn-admin`](https://github.com/satnaing/shadcn-admin) (MIT License) with Tailwind CSS v4, Radix UI, TanStack Router, TanStack Query, and Lucide React icons.
 ## Pages editor and server customizations
 
-The Pages editor now autosaves structured content per page, with isolated D1 JSON updates, retry/manual save controls, section/card management, independent hero/badge visibility, and real responsive preview viewports. Scheduled Store Check controls change only the public display.
+The Pages editor autosaves non-legal structured content per page, with isolated D1 JSON updates, retry/manual save controls, section/card management, independent hero/badge visibility, and real responsive preview viewports. Scheduled Store Check controls change only the public display.
 
 Server managers can configure listing pins, widget pins/sticky placement, and active-listing events from a per-server Customizations tab. Settings saves never send messages or create events; enabled automation runs during successful authoritative monitoring. Event covers use the existing R2 archives and a bundled WebP decoder. The Cloudflare entrypoint is `src/worker.ts`; `src/index.ts` remains the shared request/scheduled implementation used by the Node server.
 

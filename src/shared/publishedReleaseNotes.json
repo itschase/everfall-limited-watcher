@@ -1,5 +1,26 @@
 [
   {
+    "version": "2026.11.28",
+    "title": "More control over your website content",
+    "summary": "Edit more of your website in Pages, with shorter default copy and complete legal-document previews.",
+    "date": "2026-11-28",
+    "published": true,
+    "highlights": [],
+    "additions": [
+      "Shared content controls let you change footer text, member-page introductions and creator-section visibility.",
+      "Additional Features text can now be edited or cleared from the page editor."
+    ],
+    "improvements": [
+      "Privacy Policy and Terms of Service use one editable document each, including clauses that were previously fixed.",
+      "Legal changes require a review and publish action, so unfinished edits stay out of the published page.",
+      "Public pages use clearer, shorter default descriptions and fewer repeated content requests."
+    ],
+    "fixes": [
+      "Clearing optional page text keeps it blank after saving.",
+      "Oversized or incomplete legal documents report a validation error instead of silently losing text."
+    ]
+  },
+  {
     "version": "2026.11.22.9",
     "title": "Consistent monitoring intervals",
     "summary": "Monitoring information now uses one shared interval throughout Everfall Limited Watcher.",

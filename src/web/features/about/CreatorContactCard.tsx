@@ -22,7 +22,7 @@ function GitHubMark() {
   );
 }
 
-export function CreatorContactCard({ creator }: { creator: CreatorProfile }) {
+export function CreatorContactCard({ creator, heading = "Contact" }: { creator: CreatorProfile; heading?: string }) {
   const displayName = creator.profile?.globalName || creator.username;
   const discordUrl =
     creator.profileUrl || (creator.id ? `https://discord.com/users/${creator.id}` : undefined);
@@ -37,7 +37,7 @@ export function CreatorContactCard({ creator }: { creator: CreatorProfile }) {
         id="about-contact-heading"
         className="mb-5 text-2xl font-bold tracking-tight text-white"
       >
-        Contact Me
+        {heading}
       </h2>
       <Card className="relative isolate overflow-hidden border-zinc-800 bg-zinc-950 p-0">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">

@@ -1,0 +1,111 @@
+import type { LegalPageContentConfig } from "./presentation";
+
+// Exact previous defaults, used only to migrate unedited built-in copy.
+export const LEGACY_LEGAL_CONTENT: Record<"privacy" | "terms", LegalPageContentConfig> = {
+  privacy: {
+    showHeader: true,
+    showSections: true,
+    showContact: true,
+    badgeText: "Legal & Data Stewardship",
+    heading: "Privacy Policy",
+    subheading:
+      "Transparent documentation of what Discord account, server configuration, and monitoring data Everfall Limited Watcher stores and why.",
+    effectiveDate: "November 2026",
+    operatorName: "Everfall Limited Watcher Operations",
+    contactEmail: "privacy@everfallwatcher.com",
+    spacingPreset: "standard",
+    sectionAlignment: "left",
+    sections: [
+      {
+        id: "priv-1",
+        heading: "1. Information Collected via Discord OAuth2",
+        body: "When you sign in to Everfall Limited Watcher using Discord OAuth2 (identify and guilds scopes), we receive your Discord User ID, username, avatar hash, and the list of Discord servers where you hold management permissions. Signed HTTP-only session cookies maintain your authenticated portal session. OAuth state and handoff records, server access lists, widget confirmations, and test-notification cooldowns are held temporarily in Cloudflare D1 with automatic expiration.",
+        icon: "lock",
+        enabled: true,
+        locked: true,
+      },
+      {
+        id: "priv-2",
+        heading: "2. Server Configuration, Permissions & Delivery Storage (Cloudflare D1)",
+        body: "When an administrator configures alert channels, role mention IDs, test/production server modes, widget deployments (/widget), or links an existing Discord announcement via message ID/URL for recovery tracking, those identifiers are stored persistently in Cloudflare D1 relational storage along with delivery status logs and vehicle release history. We also inspect channel and role permission overwrites via Discord's Bot API strictly to verify the bot can post embeds before saving server settings or deploying widgets.",
+        icon: "database",
+        enabled: true,
+        locked: true,
+      },
+      {
+        id: "priv-3",
+        heading: "3. Media Archiving & Legacy Storage (Cloudflare R2, D1 & Workers KV)",
+        body: "Public storefront vehicle images are archived in Cloudflare R2 object storage so release galleries remain available over time. Structured records, temporary access data, and operational caches are stored in Cloudflare D1. Existing image blobs and records in Workers KV may be read during compatibility migrations into R2 or D1; new media uploads require R2.",
+        icon: "hard-drive",
+        enabled: true,
+        locked: true,
+      },
+      {
+        id: "priv-4",
+        heading: "4. Discord Bot Message Inspection & In-Place Editing",
+        body: "The bot only inspects or edits messages inside configured channels—or specific message IDs submitted during administrator embed recovery—to verify bot authorship and apply updated In Stock or Sold Out templates without reading unrelated community chat history.",
+        icon: "shield-check",
+        enabled: true,
+      },
+      {
+        id: "priv-5",
+        heading: "5. Data Retention & Deletion Requests",
+        body: "Server configurations remain active while the bot is connected or until removed via the dashboard. Automated store verification logs are retained on a rolling 7-day window. To request removal of server configuration records or OAuth session caches, contact the operator or remove bot access from your Discord server.",
+        icon: "file-text",
+        enabled: true,
+      },
+    ],
+  },
+  terms: {
+    showHeader: true,
+    showSections: true,
+    showContact: true,
+    badgeText: "Service Agreement & Guidelines",
+    heading: "Terms of Service",
+    subheading:
+      "Conditions governing use of the Everfall Limited Watcher web archive, Discord bot commands, and server notification tools.",
+    effectiveDate: "November 2026",
+    operatorName: "Everfall Limited Watcher Operations",
+    contactEmail: "privacy@everfallwatcher.com",
+    spacingPreset: "standard",
+    sectionAlignment: "left",
+    sections: [
+      {
+        id: "terms-1",
+        heading: "1. Independent Community Utility",
+        body: "Everfall Limited Watcher is an independent, fan-operated monitoring utility tracking publicly visible Limited Cars packages on the Everfall Tebex storefront. It is not affiliated with or endorsed by Everfall Roleplay, Tebex, Discord Inc., FiveM, or Rockstar Games.",
+        icon: "info",
+        enabled: true,
+      },
+      {
+        id: "terms-2",
+        heading: "2. Best-Effort Storefront Availability Data",
+        body: "Availability status, vehicle specifications, timestamps, and images are collected on a best-effort automated schedule. Third-party storefront downtime or challenge protections may delay updates, and we do not guarantee purchase availability or pricing accuracy at checkout.",
+        icon: "activity",
+        enabled: true,
+      },
+      {
+        id: "terms-3",
+        heading: "3. Authorized Server Administration",
+        body: "You may only configure Discord alert channels, role mentions, embed recovery actions, and /widget deployments for servers where you hold valid administrative or Manage Server permissions. Channel and permission metadata are checked against Discord prior to persisting configuration or posting embeds. Server access data, temporary authorization state, and storage are handled as described in the Privacy Policy. Structured data is stored in Cloudflare D1 and media in Cloudflare R2; legacy Workers KV may be read during compatibility migrations. Abuse, automated scraping of private admin routes, or unauthorized probing is prohibited.",
+        icon: "shield-check",
+        enabled: true,
+        locked: true,
+      },
+      {
+        id: "terms-4",
+        heading: "4. Intellectual Property & Vehicle Media",
+        body: "All trademarks, vehicle screenshots, and game assets referenced in drop listings belong to their respective owners and are displayed strictly for informational community tracking.",
+        icon: "images",
+        enabled: true,
+      },
+      {
+        id: "terms-5",
+        heading: "5. Service Modifications & Limitation of Liability",
+        body: "The service is provided \"as is\" without warranties of uninterrupted uptime. Features, check intervals, or Discord integrations may change or be discontinued at any time without liability.",
+        icon: "scale",
+        enabled: true,
+      },
+    ],
+  },
+};

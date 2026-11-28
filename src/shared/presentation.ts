@@ -1,3 +1,6 @@
+import { PUBLIC_SECTION_COPY } from "./publicSectionCopy";
+import { DEFAULT_SITE_CONTENT, normalizeSiteContent, SiteContentConfig } from "./siteContent";
+import { DEFAULT_LEGAL_CONTENT, normalizeLegalPageContent } from "./legalContent";
 import { refreshPublicCopy } from "./publicCopy";
 import { normalizePageExtensions, PublicPageExtensions } from "./pageSections";
 import {
@@ -372,6 +375,11 @@ export interface AboutPageContentConfig extends PublicPageExtensions {
 }
 
 export interface LegalPageContentConfig {
+  contentVersion?: number;
+  operatorCountry?: string;
+  contactUrl?: string;
+  contactText?: string;
+  contactHeading?: string;
   showHeader?: boolean;
   showSections?: boolean;
   showContact?: boolean;
@@ -387,6 +395,7 @@ export interface LegalPageContentConfig {
 }
 
 export interface SitePagesConfig {
+  site: SiteContentConfig;
   home: HomePageContentConfig;
   features: FeaturesPageContentConfig;
   about: AboutPageContentConfig;
@@ -565,23 +574,23 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   delayMs: 60,
   fontSizePreset: "standard",
   secondaryDescription:
-    "Track Everfall's limited vehicle releases, inspect verified stock availability, and receive structured Discord alerts with archived multi-image galleries.",
+    "Follow limited vehicles, browse their history and configure Discord alerts.",
   messages: [
     {
       id: "hero-default",
-      text: "Never Miss an Everfall",
+      text: "Follow Everfall’s",
       highlightText: "Limited Drop",
       subtext:
-        "Track Everfall's limited vehicle releases, inspect verified stock availability, and receive structured Discord alerts with archived multi-image galleries.",
+        "Follow limited vehicles, browse their history and configure Discord alerts.",
       enabled: true,
       isDefault: true,
     },
     {
       id: "hero-verified",
-      text: "Verified Stock Tracking &",
-      highlightText: "Instant Discord Updates",
+      text: "Recorded Availability &",
+      highlightText: "Discord Alerts",
       subtext:
-        "Monitor authoritative availability changes, archived high-res vehicle angles, and automatic Sold Out embed synchronization.",
+        "See the latest recorded availability and keep Discord announcements updated.",
       enabled: true,
       isDefault: false,
     },
@@ -590,7 +599,7 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
       text: "Complete Limited Vehicle",
       highlightText: "Drop Archive",
       subtext:
-        "Browse permanent release history, normalized customization features, and verified store status across every Everfall limited car.",
+        "Browse recorded releases, vehicle details and saved photos.",
       enabled: true,
       isDefault: false,
     },
@@ -664,11 +673,11 @@ export function normalizeAnnouncementTemplate(
     tradingLabel: String(merged.tradingLabel || base.tradingLabel || "Trading").trim().slice(0, 50) || "Trading",
     deliveryLabel: String(merged.deliveryLabel || base.deliveryLabel || "Delivery").trim().slice(0, 50) || "Delivery",
     firstDetectedLabel:
-      String(merged.firstDetectedLabel || base.firstDetectedLabel || "First Detected").trim().slice(0, 50) ||
-      "First Detected",
+      String(merged.firstDetectedLabel || base.firstDetectedLabel || "First Recorded").trim().slice(0, 50) ||
+      "First Recorded",
     lastVerifiedLabel:
-      String(merged.lastVerifiedLabel || base.lastVerifiedLabel || "Last Verified").trim().slice(0, 50) ||
-      "Last Verified",
+      String(merged.lastVerifiedLabel || base.lastVerifiedLabel || "Last Checked").trim().slice(0, 50) ||
+      "Last Checked",
     soldOutLabel:
       String(merged.soldOutLabel || base.soldOutLabel || "Confirmed Sold Out").trim().slice(0, 50) ||
       "Confirmed Sold Out",
@@ -784,7 +793,9 @@ export function normalizeWidgetTemplateConfig(
 }
 
 export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
+  site: DEFAULT_SITE_CONTENT,
   home: {
+    sectionText: { ...PUBLIC_SECTION_COPY.home },
     showHero: true,
     showTelemetry: true,
     showListingsSection: true,
@@ -795,11 +806,11 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     sectionBadge: "Limited Vehicles Archive",
     sectionTitle: "Recent Limited Vehicles",
     sectionSubtitle:
-      "Explore recent limited vehicles, browse their photos, and check their latest recorded availability.",
+      "Browse recent vehicles and their latest recorded availability.",
     featuresCtaLabel: "Explore Features",
     archiveEmptyTitle: "No Limited Releases Recorded Yet",
     archiveEmptyDescription:
-      "The monitor is actively checking the Everfall store. New limited vehicles will appear here automatically upon verification.",
+      "Recorded vehicles will appear here after a successful store check.",
     featureColumns: 3,
     spacingPreset: "standard",
     sectionAlignment: "center",
@@ -833,6 +844,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     ],
   },
   features: {
+    sectionText: { ...PUBLIC_SECTION_COPY.features },
     showHeader: true,
     showPreviews: true,
     showWorkflow: true,
@@ -845,14 +857,14 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     showSlashCommands: true,
     showCta: true,
     badgeText: "Platform Capabilities & Live Previews",
-    heading: "Built for Everfall Collectors and Server Owners",
+    heading: "Vehicle tracking for your community",
     subheading:
       "Follow limited-vehicle releases, browse saved galleries, and keep your Discord community informed.",
     primaryCtaLabel: "Add Bot to Discord",
     secondaryCtaLabel: "Browse Drop Archive",
     primaryCtaIcon: "bot",
     secondaryCtaIcon: "history",
-    capabilitiesHeading: "Core Monitoring Capabilities",
+    capabilitiesHeading: "Features",
     capabilitiesSubheading:
       "Recorded listing history stays available when a store check is interrupted.",
     capabilitiesColumns: 3,
@@ -861,7 +873,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
         id: "cap-alerts",
         title: "Automated Drop Alerts",
         description:
-          "Detects limited edition releases on the Everfall storefront and dispatches formatted announcement embeds with role mentions to subscribed Discord channels.",
+          "Post new vehicle alerts to your selected channel, with optional role mentions.",
         icon: "bell",
         enabled: true,
       },
@@ -954,6 +966,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     sectionOrder: [...DEFAULT_FEATURES_SECTION_ORDER],
   },
   about: {
+    sectionText: { ...PUBLIC_SECTION_COPY.about },
     showHeader: true,
     showMission: true,
     showWorkflow: true,
@@ -974,7 +987,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
         id: "step-scan",
         title: "1. Check the Store",
         description:
-          "We check the Everfall store and verify listing availability before recording changes.",
+          "Check the store before recording availability changes.",
         icon: "activity",
         enabled: true,
       },
@@ -982,7 +995,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
         id: "step-store",
         title: "2. Save Vehicle Details and Photos",
         description:
-          "Vehicle details, availability history, and photos are saved so you can revisit past releases.",
+          "Revisit recorded vehicles and photos.",
         icon: "database",
         enabled: true,
       },
@@ -998,7 +1011,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
         id: "step-recover",
         title: "4. Manage Your Server’s Updates",
         description:
-          "Choose alert channels, roles to notify, and widgets from your dashboard. Administrators can reconnect an existing bot announcement so its updates can continue.",
+          "Manage channels, roles and widgets from the dashboard.",
         icon: "wrench",
         enabled: true,
       },
@@ -1018,112 +1031,8 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     surfaceStyle: "elevated",
     sectionOrder: [...DEFAULT_ABOUT_SECTION_ORDER],
   },
-  privacy: {
-    showHeader: true,
-    showSections: true,
-    showContact: true,
-    badgeText: "Legal & Data Stewardship",
-    heading: "Privacy Policy",
-    subheading:
-      "Transparent documentation of what Discord account, server configuration, and monitoring data Everfall Limited Watcher stores and why.",
-    effectiveDate: "November 2026",
-    operatorName: "Everfall Limited Watcher Operations",
-    contactEmail: "privacy@everfallwatcher.com",
-    spacingPreset: "standard",
-    sectionAlignment: "left",
-    sections: [
-      {
-        id: "priv-1",
-        heading: "1. Information Collected via Discord OAuth2",
-        body: "When you sign in to Everfall Limited Watcher using Discord OAuth2 (identify and guilds scopes), we receive your Discord User ID, username, avatar hash, and the list of Discord servers where you hold management permissions. Signed HTTP-only session cookies maintain your authenticated portal session. OAuth state and handoff records, server access lists, widget confirmations, and test-notification cooldowns are held temporarily in Cloudflare D1 with automatic expiration.",
-        icon: "lock",
-        enabled: true,
-        locked: true,
-      },
-      {
-        id: "priv-2",
-        heading: "2. Server Configuration, Permissions & Delivery Storage (Cloudflare D1)",
-        body: "When an administrator configures alert channels, role mention IDs, test/production server modes, widget deployments (/widget), or links an existing Discord announcement via message ID/URL for recovery tracking, those identifiers are stored persistently in Cloudflare D1 relational storage along with delivery status logs and vehicle release history. We also inspect channel and role permission overwrites via Discord's Bot API strictly to verify the bot can post embeds before saving server settings or deploying widgets.",
-        icon: "database",
-        enabled: true,
-        locked: true,
-      },
-      {
-        id: "priv-3",
-        heading: "3. Media Archiving & Legacy Storage (Cloudflare R2, D1 & Workers KV)",
-        body: "Public storefront vehicle images are archived in Cloudflare R2 object storage so release galleries remain available over time. Structured records, temporary access data, and operational caches are stored in Cloudflare D1. Existing image blobs and records in Workers KV may be read during compatibility migrations into R2 or D1; new media uploads require R2.",
-        icon: "hard-drive",
-        enabled: true,
-        locked: true,
-      },
-      {
-        id: "priv-4",
-        heading: "4. Discord Bot Message Inspection & In-Place Editing",
-        body: "The bot only inspects or edits messages inside configured channels—or specific message IDs submitted during administrator embed recovery—to verify bot authorship and apply updated In Stock or Sold Out templates without reading unrelated community chat history.",
-        icon: "shield-check",
-        enabled: true,
-      },
-      {
-        id: "priv-5",
-        heading: "5. Data Retention & Deletion Requests",
-        body: "Server configurations remain active while the bot is connected or until removed via the dashboard. Automated store verification logs are retained on a rolling 7-day window. To request removal of server configuration records or OAuth session caches, contact the operator or remove bot access from your Discord server.",
-        icon: "file-text",
-        enabled: true,
-      },
-    ],
-  },
-  terms: {
-    showHeader: true,
-    showSections: true,
-    showContact: true,
-    badgeText: "Service Agreement & Guidelines",
-    heading: "Terms of Service",
-    subheading:
-      "Conditions governing use of the Everfall Limited Watcher web archive, Discord bot commands, and server notification tools.",
-    effectiveDate: "November 2026",
-    operatorName: "Everfall Limited Watcher Operations",
-    contactEmail: "privacy@everfallwatcher.com",
-    spacingPreset: "standard",
-    sectionAlignment: "left",
-    sections: [
-      {
-        id: "terms-1",
-        heading: "1. Independent Community Utility",
-        body: "Everfall Limited Watcher is an independent, fan-operated monitoring utility tracking publicly visible Limited Cars packages on the Everfall Tebex storefront. It is not affiliated with or endorsed by Everfall Roleplay, Tebex, Discord Inc., FiveM, or Rockstar Games.",
-        icon: "info",
-        enabled: true,
-      },
-      {
-        id: "terms-2",
-        heading: "2. Best-Effort Storefront Availability Data",
-        body: "Availability status, vehicle specifications, timestamps, and images are collected on a best-effort automated schedule. Third-party storefront downtime or challenge protections may delay updates, and we do not guarantee purchase availability or pricing accuracy at checkout.",
-        icon: "activity",
-        enabled: true,
-      },
-      {
-        id: "terms-3",
-        heading: "3. Authorized Server Administration",
-        body: "You may only configure Discord alert channels, role mentions, embed recovery actions, and /widget deployments for servers where you hold valid administrative or Manage Server permissions. Channel and permission metadata are checked against Discord prior to persisting configuration or posting embeds. Server access data, temporary authorization state, and storage are handled as described in the Privacy Policy. Structured data is stored in Cloudflare D1 and media in Cloudflare R2; legacy Workers KV may be read during compatibility migrations. Abuse, automated scraping of private admin routes, or unauthorized probing is prohibited.",
-        icon: "shield-check",
-        enabled: true,
-        locked: true,
-      },
-      {
-        id: "terms-4",
-        heading: "4. Intellectual Property & Vehicle Media",
-        body: "All trademarks, vehicle screenshots, and game assets referenced in drop listings belong to their respective owners and are displayed strictly for informational community tracking.",
-        icon: "images",
-        enabled: true,
-      },
-      {
-        id: "terms-5",
-        heading: "5. Service Modifications & Limitation of Liability",
-        body: "The service is provided \"as is\" without warranties of uninterrupted uptime. Features, check intervals, or Discord integrations may change or be discontinued at any time without liability.",
-        icon: "scale",
-        enabled: true,
-      },
-    ],
-  },
+  privacy: DEFAULT_LEGAL_CONTENT.privacy,
+  terms: DEFAULT_LEGAL_CONTENT.terms,
 };
 
 export function createDefaultPresentationConfig(): PresentationConfigBundle {
@@ -2319,6 +2228,7 @@ export function normalizeHeroConfig(
   incoming?: Partial<HeroConfig> | null,
   fallback: HeroConfig = DEFAULT_HERO_CONFIG
 ): HeroConfig {
+  incoming = refreshPublicCopy(incoming);
   const base: HeroConfig = {
     ...DEFAULT_HERO_CONFIG,
     ...fallback,
@@ -2387,7 +2297,7 @@ export function sanitizePlainPageText(input: unknown, fallback: string, maxLen =
     .replace(/<[^>]*>/g, "")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .trim();
-  return stripped ? stripped.slice(0, maxLen) : fallback;
+  return stripped.slice(0, maxLen);
 }
 
 function sanitizeSpacingPreset(
@@ -2545,18 +2455,16 @@ export function normalizeSitePagesConfig(
   const defHome = DEFAULT_SITE_PAGES_CONFIG.home;
   const defFeat = DEFAULT_SITE_PAGES_CONFIG.features;
   const defAbout = DEFAULT_SITE_PAGES_CONFIG.about;
-  const defPriv = DEFAULT_SITE_PAGES_CONFIG.privacy;
-  const defTerms = DEFAULT_SITE_PAGES_CONFIG.terms;
 
   const homeSrc = (src.home || {}) as Partial<HomePageContentConfig>;
   const featSrc = (src.features || {}) as Partial<FeaturesPageContentConfig>;
   const aboutSrc = (src.about || {}) as Partial<AboutPageContentConfig>;
-  const privSrc = (src.privacy || {}) as Partial<LegalPageContentConfig>;
-  const termsSrc = (src.terms || {}) as Partial<LegalPageContentConfig>;
 
   return {
+    site: normalizeSiteContent(src.site, fallback.site || DEFAULT_SITE_CONTENT),
     home: {
       ...normalizePageExtensions(homeSrc, fallback.home),
+      sectionText: { ...PUBLIC_SECTION_COPY.home, ...normalizePageExtensions(homeSrc, fallback.home).sectionText },
       showHero: homeSrc.showHero !== undefined ? Boolean(homeSrc.showHero) : fallback.home.showHero !== false,
       showTelemetry:
         homeSrc.showTelemetry !== undefined
@@ -2616,6 +2524,7 @@ export function normalizeSitePagesConfig(
     },
     features: {
       ...normalizePageExtensions(featSrc, fallback.features),
+      sectionText: { ...PUBLIC_SECTION_COPY.features, ...normalizePageExtensions(featSrc, fallback.features).sectionText },
       showHeader:
         featSrc.showHeader !== undefined
           ? Boolean(featSrc.showHeader)
@@ -2722,6 +2631,7 @@ export function normalizeSitePagesConfig(
     },
     about: {
       ...normalizePageExtensions(aboutSrc, fallback.about),
+      sectionText: { ...PUBLIC_SECTION_COPY.about, ...normalizePageExtensions(aboutSrc, fallback.about).sectionText },
       showHeader:
         aboutSrc.showHeader !== undefined
           ? Boolean(aboutSrc.showHeader)
@@ -2790,74 +2700,8 @@ export function normalizeSitePagesConfig(
         DEFAULT_ABOUT_SECTION_ORDER
       ),
     },
-    privacy: {
-      showHeader:
-        privSrc.showHeader !== undefined
-          ? Boolean(privSrc.showHeader)
-          : fallback.privacy.showHeader !== false,
-      showSections:
-        privSrc.showSections !== undefined
-          ? Boolean(privSrc.showSections)
-          : fallback.privacy.showSections !== false,
-      showContact:
-        privSrc.showContact !== undefined
-          ? Boolean(privSrc.showContact)
-          : fallback.privacy.showContact !== false,
-      badgeText: sanitizePlainPageText(privSrc.badgeText, fallback.privacy.badgeText, 80),
-      heading: sanitizePlainPageText(privSrc.heading, fallback.privacy.heading, 120),
-      subheading: sanitizePlainPageText(privSrc.subheading, fallback.privacy.subheading, 400),
-      effectiveDate: sanitizePlainPageText(privSrc.effectiveDate, fallback.privacy.effectiveDate, 60),
-      operatorName: sanitizePlainPageText(privSrc.operatorName, fallback.privacy.operatorName, 120),
-      contactEmail: sanitizePlainPageText(privSrc.contactEmail, fallback.privacy.contactEmail, 120),
-      spacingPreset: sanitizeSpacingPreset(privSrc.spacingPreset, fallback.privacy.spacingPreset || "standard"),
-      sectionAlignment: sanitizeSectionAlignment(
-        privSrc.sectionAlignment,
-        fallback.privacy.sectionAlignment || "left"
-      ),
-      sections: normalizeTextSectionsList(
-        privSrc.sections ?? fallback.privacy.sections,
-        fallback.privacy.sections,
-        {
-          maxItems: 14,
-          requiredIds: ["priv-1", "priv-2", "priv-3"],
-          defaultRequiredSource: defPriv.sections,
-        }
-      ),
-    },
-    terms: {
-      showHeader:
-        termsSrc.showHeader !== undefined
-          ? Boolean(termsSrc.showHeader)
-          : fallback.terms.showHeader !== false,
-      showSections:
-        termsSrc.showSections !== undefined
-          ? Boolean(termsSrc.showSections)
-          : fallback.terms.showSections !== false,
-      showContact:
-        termsSrc.showContact !== undefined
-          ? Boolean(termsSrc.showContact)
-          : fallback.terms.showContact !== false,
-      badgeText: sanitizePlainPageText(termsSrc.badgeText, fallback.terms.badgeText, 80),
-      heading: sanitizePlainPageText(termsSrc.heading, fallback.terms.heading, 120),
-      subheading: sanitizePlainPageText(termsSrc.subheading, fallback.terms.subheading, 400),
-      effectiveDate: sanitizePlainPageText(termsSrc.effectiveDate, fallback.terms.effectiveDate, 60),
-      operatorName: sanitizePlainPageText(termsSrc.operatorName, fallback.terms.operatorName, 120),
-      contactEmail: sanitizePlainPageText(termsSrc.contactEmail, fallback.terms.contactEmail, 120),
-      spacingPreset: sanitizeSpacingPreset(termsSrc.spacingPreset, fallback.terms.spacingPreset || "standard"),
-      sectionAlignment: sanitizeSectionAlignment(
-        termsSrc.sectionAlignment,
-        fallback.terms.sectionAlignment || "left"
-      ),
-      sections: normalizeTextSectionsList(
-        termsSrc.sections ?? fallback.terms.sections,
-        fallback.terms.sections,
-        {
-          maxItems: 14,
-          requiredIds: ["terms-3"],
-          defaultRequiredSource: defTerms.sections,
-        }
-      ),
-    },
+    privacy: normalizeLegalPageContent(src.privacy, fallback.privacy, "privacy"),
+    terms: normalizeLegalPageContent(src.terms, fallback.terms, "terms"),
   };
 }
 
