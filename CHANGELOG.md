@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 — Cloudflare build status notifications
+
+- Added an isolated queue consumer and event subscription for Everfall Limited Watcher build started, succeeded, failed, and canceled statuses. The existing EmoteDepot notifier and application configuration remain separate.
+- Store the Discord destination in a notifier-only secret. Suppress mentions, restrict event sources and outbound destinations, retry transient failures, and omit raw build logs, author emails, credentials, and exception URLs from messages/logs.
+- Added focused offline coverage for event isolation, status formatting, delivery/retry behavior, destination restrictions, and secret-safe error logging. Documented resource IDs, maintenance, queue retry limitations, privacy review, and the distinction between build events and direct deployments.
+- Operator infrastructure only: no new member-facing website release or application data-policy change.
+
 ## 2026-11-29 — Release handoff and focused security review record
 
 - Added `docs/validation/2026-11-29-release-handoff.md` to distinguish the shipped content/legal release, prior validation, deployment-time observations, remaining roadmap work, and unresolved OAuth messaging follow-up.
