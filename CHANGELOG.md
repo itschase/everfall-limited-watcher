@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 — Release handoff and focused security review record
+
+- Added `docs/validation/2026-11-29-release-handoff.md` to distinguish the shipped content/legal release, prior validation, deployment-time observations, remaining roadmap work, and unresolved OAuth messaging follow-up.
+- Recorded the release/security-log timeline without assigning an unproven cause to the GitHub restriction. Confirmed older work branches contain patch-equivalent changes already integrated into the default `master` branch.
+- Documentation only: no runtime changes, new member-facing release, production settings changes, or monitoring changes.
+
 ## 2026-11-28 — Editable legal documents and page copy
 
 - Consolidated Privacy and Terms into the same managed renderer used by the Pages preview. Removed separately appended legal JSX, unlocked all legal text across editor/normalization/rendering, aligned section/body limits and rejected invalid/oversized publication before writes.
