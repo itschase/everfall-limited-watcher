@@ -104,7 +104,9 @@ import {
   VehicleFeature,
   VehicleMetadataOverride,
 } from "./shared/features";
-import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
+import { getStoreCheckIntervalMs } from "./shared/appConfig";
+import { getPresenceSnapshot } from "./presenceSnapshot";
+import { refreshPresenceAfterCheck } from "./presenceEvents";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -367,11 +369,12 @@ export async function handleApiRequest(
 
   // 1. Public Session & Operational Status
   if (method === "GET" && url.pathname === "/api/session") {
-    const [user, storedCreatorProfile, monitorStatus, botHealth] = await Promise.all([
+    const [user, storedCreatorProfile, monitorStatus, botHealth, presentationBundle] = await Promise.all([
       getCurrentSessionUser(request, env),
       getCreatorProfile(env),
       getMonitorStatus(env),
       checkBotHealthSnapshot(env, false),
+      getPresentationConfig(env),
     ]);
     let creatorProfile = storedCreatorProfile;
     if (
@@ -405,7 +408,7 @@ export async function handleApiRequest(
       botHealth,
       monitorStatus,
       monitorHealth: computeMonitorHealth(monitorStatus),
-      scheduledIntervalMs: SCHEDULED_CRON_INTERVAL_MS,
+      scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
       publicOrigin: resolvePublicOrigin(env, origin),
     });
   }
@@ -450,7 +453,7 @@ export async function handleApiRequest(
         botHealth,
         monitorStatus,
         monitorHealth: computeMonitorHealth(monitorStatus),
-        scheduledIntervalMs: SCHEDULED_CRON_INTERVAL_MS,
+        scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
         lastCheckedAt: monitorStatus?.checkedAt ?? null,
         lastSuccessAt: monitorStatus?.lastSuccessAt ?? null,
         authoritative: monitorStatus?.authoritative ?? null,
@@ -553,7 +556,7 @@ export async function handleApiRequest(
         botHealth,
         monitorStatus,
         monitorHealth: computeMonitorHealth(monitorStatus),
-        scheduledIntervalMs: SCHEDULED_CRON_INTERVAL_MS,
+        scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
         lastCheckedAt: monitorStatus?.checkedAt ?? null,
         lastSuccessAt: monitorStatus?.lastSuccessAt ?? null,
         hero: presentationBundle.hero,
@@ -1488,7 +1491,7 @@ export async function handleApiRequest(
         catalogVersion: snapshot.version,
         monitorStatus,
         monitorHealth: computeMonitorHealth(monitorStatus),
-        scheduledIntervalMs: SCHEDULED_CRON_INTERVAL_MS,
+        scheduledIntervalMs: getStoreCheckIntervalMs(presentationConfig.pages?.site),
         monitorLogs,
         embedConfig,
         presentationConfig,
@@ -1639,6 +1642,10 @@ export async function handleApiRequest(
 
       const legalErrors = legalContentErrors(body?.pages);
       if (legalErrors.length) return json({ error: legalErrors.join(" ") }, 400);
+      const cadence = body?.pages?.site?.storeCheckIntervalMinutes;
+      if (cadence !== undefined && (typeof cadence !== "number" || !Number.isInteger(cadence) || cadence < 1 || cadence > 1440)) {
+        return json({ error: "Store check interval must be a whole number from 1 to 1,440 minutes." }, 400);
+      }
 
       const current = await getPresentationConfig(env);
 
@@ -2018,6 +2025,7 @@ export async function handleApiRequest(
         ? await savePresentationPages(env, Object.fromEntries(Object.keys(body.pages).filter(key => ["home", "features", "about", "privacy", "terms", "site"].includes(key)).map(key => [key, nextBundle.pages![key as keyof typeof nextBundle.pages]])), body.hero ? nextBundle.hero : undefined)
         : await setPresentationConfig(env, nextBundle);
       await purgePublicEdgeCaches(resolvePublicOrigin(env, origin));
+      if (cadence !== undefined && cadence !== current.pages?.site.storeCheckIntervalMinutes) await refreshPresenceAfterCheck(env);
 
       let widgetRefresh: { refreshed: number; skipped: number; failed: number } | null = null;
       if (body?.refreshWidgets === true) {
@@ -3170,9 +3178,10 @@ export async function handleApiRequest(
     if (method === "GET" && url.pathname === "/api/admin/bot/presence") {
       const db = getD1Database(env);
       if (!db) return json({ error: "The D1 database binding (DB) is not configured." }, 503);
-      const [storedConfig, storedWebhookState] = await Promise.all([
+      const [storedConfig, storedWebhookState, snapshot] = await Promise.all([
         getMonitorStateValue<unknown>(db, RICH_PRESENCE_CONFIG_KEY),
         getMonitorStateValue<unknown>(db, RICH_PRESENCE_WEBHOOK_KEY),
+        getPresenceSnapshot(env, resolvePublicOrigin(env, origin)),
       ]);
       const webhookState = normalizeRichPresenceWebhookState(storedWebhookState);
       let serviceStatus: RichPresenceGatewayStatus | null = null;
@@ -3202,6 +3211,7 @@ export async function handleApiRequest(
       return json({
         ok: true,
         config: normalizeRichPresenceConfig(storedConfig ?? DEFAULT_RICH_PRESENCE_CONFIG),
+        snapshot,
         service: {
           online: serviceOnline,
           connected: serviceOnline && serviceStatus?.connected === true,

@@ -29,6 +29,7 @@ import {
   RichPresenceConfig,
   RichPresenceStatus,
   RichPresenceTimestampMode,
+  PresenceTimeZone,
 } from "../../../shared/richPresence";
 
 const RICH_PRESENCE_KEY = ["admin-rich-presence"] as const;
@@ -53,6 +54,7 @@ const TIMESTAMP_OPTIONS: Array<{ value: RichPresenceTimestampMode; label: string
   { value: "none", label: "No timestamp" },
   { value: "last-check", label: "Relative time since last check" },
   { value: "next-check", label: "Relative time until next expected check" },
+  { value: "last-check-time", label: "Last check clock time (selected time zone)" },
 ];
 
 const PRESETS: Array<{
@@ -101,6 +103,17 @@ const PRESETS: Array<{
     },
   },
   {
+    id: "last-checked",
+    label: "Last checked time (Eastern)",
+    values: {
+      enabled: true,
+      activityType: "watching",
+      activityName: "Last Checked: {last_checked_at}",
+      activityState: "{monitor_status} · {check_source}",
+      timeZone: "America/New_York",
+    },
+  },
+  {
     id: "disabled",
     label: "Disabled",
     values: { enabled: false },
@@ -140,6 +153,7 @@ export function RichPresenceControls() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<RichPresenceConfig>(DEFAULT_RICH_PRESENCE_CONFIG);
   const [initialized, setInitialized] = useState(false);
+  const [variableTarget, setVariableTarget] = useState<"activityName" | "activityState" | "webhookTitle" | "webhookDescription">("activityName");
 
   const { data, isLoading } = useQuery<RichPresenceAdminResponse>({
     queryKey: RICH_PRESENCE_KEY,
@@ -203,7 +217,7 @@ export function RichPresenceControls() {
     if (preset) updateDraft(preset.values);
   };
 
-  const previewActivity = buildRichPresenceActivity(draft, PREVIEW_SNAPSHOT);
+  const previewActivity = buildRichPresenceActivity(draft, data?.snapshot ? { ...data.snapshot, now: Date.now() } : PREVIEW_SNAPSHOT);
   const serviceOnline = data?.service.online === true;
   const serviceConnected = serviceOnline && data?.service.connected === true;
   const webhookReady = serviceOnline && data?.service.webhookConfigured === true;
@@ -277,7 +291,7 @@ export function RichPresenceControls() {
         <div className="rounded-lg border border-border bg-zinc-950/60 p-3 text-xs text-muted-foreground">
           Discord bot accounts support activity name, activity type, state text, and a streaming
           URL. Native activity details, elapsed-time fields, and Rich Presence buttons are not
-          available to bots. Use the live timing placeholders in the state text; the optional
+          available to bots. Use timing placeholders in Activity name or Activity state; the optional
           webhook card can display details, Discord-relative timestamps, and a site-link button.
           A heartbeat confirms the Gateway connection, not that Discord acknowledged a presence
           update.
@@ -301,9 +315,9 @@ export function RichPresenceControls() {
 
             <div className="grid gap-4 @xl/card:grid-cols-2">
               <div className="space-y-2">
-                <Label>Starting preset</Label>
+                <Label htmlFor="presence-preset">Starting preset</Label>
                 <Select onValueChange={applyPreset}>
-                  <SelectTrigger>
+                  <SelectTrigger id="presence-preset" aria-label="Starting preset">
                     <SelectValue placeholder="Choose a pre-filled option" />
                   </SelectTrigger>
                   <SelectContent>
@@ -318,14 +332,14 @@ export function RichPresenceControls() {
               </div>
 
               <div className="space-y-2">
-                <Label>Discord status</Label>
+                <Label htmlFor="presence-status">Discord status</Label>
                 <Select
                   value={draft.status}
                   onValueChange={(value) => {
                     if (isStatus(value)) updateDraft({ status: value });
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="presence-status" aria-label="Discord status">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -339,14 +353,14 @@ export function RichPresenceControls() {
               </div>
 
               <div className="space-y-2">
-                <Label>Activity type</Label>
+                <Label htmlFor="presence-type">Activity type</Label>
                 <Select
                   value={draft.activityType}
                   onValueChange={(value) => {
                     if (isActivityType(value)) updateDraft({ activityType: value });
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="presence-type" aria-label="Activity type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -387,6 +401,29 @@ export function RichPresenceControls() {
                 </p>
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="presence-time-zone">Time zone</Label>
+                <Select value={draft.timeZone} onValueChange={value => updateDraft({ timeZone: value as PresenceTimeZone })}>
+                  <SelectTrigger id="presence-time-zone" aria-label="Time zone"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="America/New_York">Eastern Time (EST / EDT)</SelectItem>
+                    <SelectItem value="Etc/GMT+5">Fixed EST (UTC−5, no daylight saving)</SelectItem>
+                    <SelectItem value="UTC">UTC</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="presence-time-format">Clock format</Label>
+                <Select value={draft.timeFormat} onValueChange={value => updateDraft({ timeFormat: value === "24h" ? "24h" : "12h" })}>
+                  <SelectTrigger id="presence-time-format" aria-label="Clock format"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="12h">12-hour (AM / PM)</SelectItem><SelectItem value="24h">24-hour</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between gap-3 @xl/card:col-span-2">
+                <Label htmlFor="presence-seconds">Show seconds in clock times</Label>
+                <Switch id="presence-seconds" aria-label="Show seconds in clock times" checked={draft.showSeconds} onCheckedChange={showSeconds => updateDraft({ showSeconds })} />
+              </div>
+
               {draft.activityType === "streaming" && (
                 <div className="space-y-2 @xl/card:col-span-2">
                   <Label htmlFor="rich-presence-stream-url">Twitch or YouTube URL</Label>
@@ -403,7 +440,7 @@ export function RichPresenceControls() {
 
             <div className="rounded-md border border-border/70 bg-zinc-950 p-3">
               <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                Live example
+                {data?.snapshot ? "Preview using latest recorded check" : "Sample preview — no recorded data loaded"}
               </p>
               <p className="mt-1 text-sm font-medium text-zinc-100">
                 {previewActivity
@@ -575,17 +612,29 @@ export function RichPresenceControls() {
             </div>
             <Badge variant="outline">
               <Radio className="mr-1 h-3 w-3" />
-              Refreshes about once per minute
+              Refreshes on checks and about once per minute
             </Badge>
           </div>
+          <div className="max-w-sm space-y-2"><Label htmlFor="presence-variable-target">Insert variable into</Label>
+            <Select value={variableTarget} onValueChange={value => setVariableTarget(value as typeof variableTarget)}>
+              <SelectTrigger id="presence-variable-target" aria-label="Insert variable into"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="activityName">Activity name</SelectItem><SelectItem value="activityState">Activity state</SelectItem><SelectItem value="webhookTitle">Status card title</SelectItem><SelectItem value="webhookDescription">Status card description</SelectItem></SelectContent>
+            </Select>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {RICH_PRESENCE_VARIABLES.map(({ token }) => (
-              <code
+            {RICH_PRESENCE_VARIABLES.map(({ token, description }) => (
+              <button type="button" title={description} aria-label={`Insert ${token}: ${description}`}
                 key={token}
-                className="rounded border border-border bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-300"
+                className="rounded border border-border bg-zinc-950 px-2 py-2 font-mono text-xs text-zinc-300 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => {
+                  const value = [draft[variableTarget].trimEnd(), token].filter(Boolean).join(" ");
+                  const limit = variableTarget === "webhookDescription" ? 4096 : variableTarget === "webhookTitle" ? 256 : 128;
+                  if (value.length > limit) { toast.error(`This field has a ${limit}-character limit.`); return; }
+                  updateDraft({ [variableTarget]: value });
+                }}
               >
                 {token}
-              </code>
+              </button>
             ))}
           </div>
           <p className="text-[11px] text-muted-foreground">

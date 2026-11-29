@@ -555,6 +555,7 @@ export interface BotReadinessCheck {
 export interface RichPresenceAdminResponse {
   ok: boolean;
   config: RichPresenceConfig;
+  snapshot?: import("../../shared/richPresence").RichPresenceSnapshot;
   service: {
     online: boolean;
     connected: boolean;

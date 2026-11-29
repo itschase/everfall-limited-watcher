@@ -6,7 +6,12 @@ import {
   CHECK_INTERVAL_LABEL,
   CHECK_INTERVAL_SHORT,
   STORE_MONITOR_INTERVAL_MINUTES,
+  getStoreCheckIntervalMs,
 } from "../appConfig";
+import { createLocalD1 } from "../../localD1";
+import { getPresentationConfig, savePresentationPages } from "../../kv";
+import { createSessionToken } from "../../admin";
+import { handleApiRequest } from "../../api";
 import { DEFAULT_SITE_PAGES_CONFIG, normalizeSitePagesConfig } from "../presentation";
 import { HomePageSections } from "../../web/features/homepage/HomePageSections";
 
@@ -52,4 +57,30 @@ test("saved built-in workflow cadence follows source without changing unrelated 
   assert.equal(pages.features.workflowSteps![1].description, delivery);
   assert.equal(pages.features.workflowSteps![2].description, custom);
   assert.deepEqual(normalizeSitePagesConfig(pages), pages);
+});
+
+test("Shared cadence overrides the fallback, survives unrelated page saves, and reaches public APIs", async () => {
+  const db = createLocalD1(":memory:");
+  const env = { DB: db, DISCORD_CLIENT_SECRET: "fixture-secret", DISCORD_PRIMARY_ADMINISTRATOR: "owner" };
+  try {
+    const token = await createSessionToken("owner", "Owner", "", env.DISCORD_CLIENT_SECRET);
+    const send = (minutes: unknown, authenticated = true) => {
+      const request = new Request("https://example.test/api/admin/presentation", { method: "PUT", headers: { "Content-Type": "application/json", ...(authenticated ? { Cookie: `everfall_session=${token}` } : {}) }, body: JSON.stringify({ pages: { site: { ...DEFAULT_SITE_PAGES_CONFIG.site, storeCheckIntervalMinutes: minutes } } }) });
+      return handleApiRequest(request, env, new URL(request.url));
+    };
+    assert.equal((await send(7, false))?.status, 401);
+    for (const value of [0, 1441, 2.5, "7", null]) assert.equal((await send(value))?.status, 400);
+    assert.equal((await send(7))?.status, 200);
+    await savePresentationPages(env, { about: { ...DEFAULT_SITE_PAGES_CONFIG.about, heading: "Still independent" } });
+    const pages = (await getPresentationConfig(env)).pages!;
+    assert.equal(pages.site.storeCheckIntervalMinutes, 7);
+    assert.equal(pages.home.scheduledCheckMinutes, 7);
+    assert.equal(getStoreCheckIntervalMs(pages.site), 420_000);
+    assert.deepEqual(normalizeSitePagesConfig(pages), pages);
+    const request = new Request("https://example.test/api/public/status");
+    const response = await handleApiRequest(request, env, new URL(request.url));
+    assert.equal((await response!.json() as { scheduledIntervalMs: number }).scheduledIntervalMs, 420_000);
+    const html = renderToStaticMarkup(createElement(HomePageSections, { homePageCopy: pages.home, scheduledIntervalMs: 420_000, previewMode: true }));
+    assert.ok(html.includes("Every 7m"));
+  } finally { db.close(); }
 });

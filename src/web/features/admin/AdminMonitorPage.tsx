@@ -27,9 +27,7 @@ import {
   MonitorLogSource,
 } from "@/lib/api";
 import {
-  CHECK_INTERVAL_LABEL,
-  CHECK_INTERVAL_SHORT,
-  STORE_MONITOR_INTERVAL_MINUTES,
+  formatScheduledCadence,
 } from "../../../shared/appConfig";
 import { formatLocalDateTime, formatLocalTime, safeExternalUrl } from "@/lib/utils";
 import { ADMIN_OVERVIEW_KEY, useAdminOverview } from "./useAdminOverview";
@@ -81,6 +79,8 @@ function formatBytes(bytes: number | null | undefined): string {
 export function AdminMonitorPage() {
   const queryClient = useQueryClient();
   const { data, isLoading } = useAdminOverview();
+  const intervalLabel = formatScheduledCadence(data?.scheduledIntervalMs, false);
+  const intervalShort = formatScheduledCadence(data?.scheduledIntervalMs);
   const [inspectItem, setInspectItem] = useState<ListingItem | null>(null);
   const [inspectLog, setInspectLog] = useState<MonitorLogEntry | null>(null);
   const [logFilter, setLogFilter] = useState<"all" | "success" | "failures">("all");
@@ -335,7 +335,7 @@ export function AdminMonitorPage() {
                 <p className="text-lg font-bold text-white">
                   {monitor?.authoritative === false ? "Blocked / Preserved" : "Authoritative"}
                 </p>
-                <Badge variant="secondary">{CHECK_INTERVAL_SHORT}</Badge>
+                <Badge variant="secondary">{intervalShort}</Badge>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 Latest check source: {formatSourceLabel(monitor?.lastSource)}
@@ -405,12 +405,12 @@ export function AdminMonitorPage() {
                   Cloudflare Scheduled Challenge Active — Scrapling Sync Recommended
                 </p>
                 <p className="text-zinc-300">
-                  Scheduled store checks are triggered externally, {CHECK_INTERVAL_LABEL.toLowerCase()}. Keep the external job&apos;s authentication and trigger interval aligned with the service configuration. Blocked checks preserve verified history.
+                  Expected store checks are triggered externally, {intervalLabel.toLowerCase()}. Set the matching interval in Pages → Shared content. Blocked checks preserve verified history.
                 </p>
                 <p className="text-[11px] text-amber-300/90">
                   {monitor?.lastFetchCronSuccessAt
                     ? `Latest automated Scrapling sync: ${formatLocalDateTime(monitor.lastFetchCronSuccessAt)}`
-                    : `No automated sync recorded yet — waiting for the next ${STORE_MONITOR_INTERVAL_MINUTES}-minute store check.`}
+                    : `No automated sync recorded yet — expected cadence: ${intervalShort.toLowerCase()}.`}
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => void copyCronEndpoint()} className="shrink-0">

@@ -1,5 +1,5 @@
-// Single source for the service's monitoring cadence. Keep the external job's
-// trigger in sync separately; changing this value cannot reschedule that job.
+// Fallback for installations without a saved Shared-content cadence. The editor
+// describes the external job; it cannot reschedule that independently managed job.
 export const STORE_MONITOR_INTERVAL_MINUTES = 15;
 export const SCHEDULED_CRON_INTERVAL_MS = STORE_MONITOR_INTERVAL_MINUTES * 60 * 1000;
 export const SCHEDULED_CRON_EXPRESSION = `*/${STORE_MONITOR_INTERVAL_MINUTES} * * * *`;
@@ -16,11 +16,19 @@ export const DEFAULT_PUBLIC_ORIGIN = "https://everfall-limited-watcher.itschase.
 
 // Refresh only the recognized built-in workflow sentence in older saved pages.
 // Other numbers (vehicle delivery estimates, for example) are unrelated.
-export function refreshStoreMonitorCadenceCopy(text: string): string {
+export function normalizeStoreCheckMinutes(value: unknown, fallback = STORE_MONITOR_INTERVAL_MINUTES): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 1440 ? value : fallback;
+}
+
+export function getStoreCheckIntervalMs(site?: { storeCheckIntervalMinutes?: number } | null): number {
+  return normalizeStoreCheckMinutes(site?.storeCheckIntervalMinutes) * 60_000;
+}
+
+export function refreshStoreMonitorCadenceCopy(text: string, intervalMs = SCHEDULED_CRON_INTERVAL_MS): string {
   return text.replace(
     /(Automated runners inspect the Everfall Limited Cars category\s*\()every\s+\d+\s+minutes?(\))/gi,
     (_match, prefix: string, suffix: string) =>
-      `${prefix}${CHECK_INTERVAL_LABEL.toLowerCase()}${suffix}`
+      `${prefix}${formatScheduledCadence(intervalMs, false).toLowerCase()}${suffix}`
   );
 }
 

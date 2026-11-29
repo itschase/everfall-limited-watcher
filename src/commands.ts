@@ -10,6 +10,7 @@ import {
   getPendingWidgetConfirmation,
   deletePendingWidgetConfirmation,
   GuildConfig,
+  getPresentationConfig,
 } from "./kv";
 import {
   buildWidgetMessagePayload,
@@ -19,7 +20,7 @@ import {
   resolvePublicOrigin,
 } from "./scraper";
 import { fetchDiscordWithRetry, validateBotChannelPermissions } from "./discord";
-import { CHECK_INTERVAL_LABEL } from "./shared/appConfig";
+import { formatScheduledCadence, getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getD1Database } from "./d1";
 
 const EPHEMERAL_FLAG = 64;
@@ -96,7 +97,7 @@ function buildNotConfiguredEmbed() {
   };
 }
 
-function buildHelpEmbed(guildConfig: GuildConfig | null) {
+function buildHelpEmbed(guildConfig: GuildConfig | null, intervalMs: number) {
   const channelText = guildConfig?.channelId
     ? `<#${guildConfig.channelId}>`
     : "*Not set yet (select from dropdown below)*";
@@ -114,7 +115,7 @@ function buildHelpEmbed(guildConfig: GuildConfig | null) {
     fields: [
       {
         name: "⚙️ Current Server Settings",
-        value: `• **Alert Channel:** ${channelText}\n• **Mention Roles:** ${rolesText}\n• **Auto-Sweep Cadence:** ${CHECK_INTERVAL_LABEL} (Store Monitor)`,
+        value: `• **Alert Channel:** ${channelText}\n• **Mention Roles:** ${rolesText}\n• **Expected Cadence:** ${formatScheduledCadence(intervalMs, false)} (Store Monitor)`,
         inline: false,
       },
       {
@@ -347,7 +348,7 @@ export async function handleInteraction(
       return jsonResponse(
         {
           flags: EPHEMERAL_FLAG,
-          embeds: [buildHelpEmbed(cfg)],
+          embeds: [buildHelpEmbed(cfg, getStoreCheckIntervalMs((await getPresentationConfig(env)).pages?.site))],
           components: actionComponents,
         },
         7
@@ -609,7 +610,7 @@ export async function handleInteraction(
       const cfg = await getGuildConfig(env, guild_id);
       return jsonResponse({
         flags: EPHEMERAL_FLAG,
-        embeds: [buildHelpEmbed(cfg)],
+        embeds: [buildHelpEmbed(cfg, getStoreCheckIntervalMs((await getPresentationConfig(env)).pages?.site))],
         components: actionComponents,
       });
     }

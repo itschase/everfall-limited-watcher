@@ -1,4 +1,5 @@
 import { getD1Database, getMonitorStateValue, setMonitorStateValue } from "./d1";
+import { getPresenceSnapshot } from "./presenceSnapshot";
 import {
   buildRichPresenceActivity,
   buildRichPresenceWebhookPayload,
@@ -26,29 +27,6 @@ const ACTIVITY_TYPES: Record<RichPresenceActivityType, number> = {
   custom: 4,
   competing: 5,
 };
-
-interface PublicStatusResponse {
-  lastCheckedAt?: number | null;
-  lastSuccessAt?: number | null;
-  scheduledIntervalMs?: number;
-  totalCount?: number;
-  availableCount?: number;
-  soldOutCount?: number;
-  monitorHealth?: string | { status?: string; label?: string };
-  botStatus?: string;
-}
-
-interface PublicListingsResponse {
-  listings?: Array<{
-    id?: string;
-    name?: string;
-    isAvailable?: boolean;
-    detectedAt?: number;
-  }>;
-  totalCount?: number;
-  availableCount?: number;
-  soldOutCount?: number;
-}
 
 interface GatewayStatus {
   connected: boolean;
@@ -132,49 +110,6 @@ function getPublicOrigin(env: PresenceEnvironment): string {
   }
 }
 
-function buildSnapshot(
-  status: PublicStatusResponse,
-  listings: PublicListingsResponse,
-  publicOrigin: string,
-  now: number
-): RichPresenceSnapshot {
-  const latestListing = [...(listings.listings || [])].sort(
-    (a, b) => (b.detectedAt || 0) - (a.detectedAt || 0)
-  )[0];
-  const health = status.monitorHealth;
-  const monitorStatus =
-    typeof health === "string"
-      ? health
-      : health?.label || health?.status || status.botStatus || "Unknown";
-  return {
-    now,
-    lastCheckedAt: status.lastCheckedAt ?? null,
-    lastSuccessAt: status.lastSuccessAt ?? null,
-    scheduledIntervalMs: status.scheduledIntervalMs,
-    totalCount: listings.totalCount ?? status.totalCount,
-    availableCount: listings.availableCount ?? status.availableCount,
-    soldOutCount: listings.soldOutCount ?? status.soldOutCount,
-    monitorStatus,
-    latestListing: latestListing
-      ? {
-          id: latestListing.id,
-          name: latestListing.name,
-          isAvailable: latestListing.isAvailable,
-          detectedAt: latestListing.detectedAt,
-        }
-      : null,
-    siteUrl: publicOrigin,
-  };
-}
-
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, {
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(`Request failed (${response.status}).`);
-  return (await response.json()) as T;
-}
-
 function validateWebhookUrl(raw: string): string {
   let url: URL;
   try {
@@ -250,10 +185,13 @@ export class RichPresenceGateway {
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private lastGatewayConnectAt = 0;
   private activitySignature = "";
+  private lastPresenceSentAt = 0;
+  private presenceRetryAt = 0;
   private webhookSignature = "";
   private messageQueue: Promise<void> = Promise.resolve();
   private reconnectAttempts = 0;
   private syncInFlight: Promise<void> | null = null;
+  private syncRequested = false;
 
   constructor(state: DurableState, env: PresenceEnvironment) {
     this.storage = state.storage;
@@ -296,7 +234,8 @@ export class RichPresenceGateway {
   }
 
   private async scheduleNextSync(): Promise<void> {
-    await this.storage.setAlarm(Date.now() + SYNC_INTERVAL_MS);
+    const next = Date.now() + SYNC_INTERVAL_MS;
+    await this.storage.setAlarm(this.presenceRetryAt ? Math.min(next, Math.max(Date.now() + 100, this.presenceRetryAt)) : next);
   }
 
   private clearHeartbeatTimer(): void {
@@ -606,7 +545,16 @@ export class RichPresenceGateway {
     };
     const signature = JSON.stringify(presence);
     if (signature !== this.activitySignature) {
+      // Discord permits five presence updates per 20 seconds. Keep spacing
+      // conservative and let the next alarm render the newest persisted check.
+      if (Date.now() - this.lastPresenceSentAt < 5_000) {
+        this.presenceRetryAt = this.lastPresenceSentAt + 5_000;
+        await this.scheduleNextSync();
+        return;
+      }
       this.sendGateway(3, presence);
+      this.lastPresenceSentAt = Date.now();
+      this.presenceRetryAt = 0;
       this.activitySignature = signature;
     }
     const activityLabel = activity
@@ -722,8 +670,10 @@ export class RichPresenceGateway {
   }
 
   private async syncNow(): Promise<void> {
-    if (this.syncInFlight) return this.syncInFlight;
-    this.syncInFlight = this.performSync();
+    if (this.syncInFlight) { this.syncRequested = true; return this.syncInFlight; }
+    this.syncInFlight = (async () => {
+      do { this.syncRequested = false; await this.performSync(); } while (this.syncRequested);
+    })();
     try {
       await this.syncInFlight;
     } finally {
@@ -739,12 +689,9 @@ export class RichPresenceGateway {
       if (!this.enabled || !this.gatewayReady) return;
 
       const publicOrigin = getPublicOrigin(this.env);
-      const [status, listings] = await Promise.all([
-        fetchJson<PublicStatusResponse>(`${publicOrigin}/api/public/status`),
-        fetchJson<PublicListingsResponse>(`${publicOrigin}/api/public/listings`),
-      ]);
-      const snapshot = buildSnapshot(status, listings, publicOrigin, Date.now());
+      const snapshot = await getPresenceSnapshot(this.env, publicOrigin);
       await this.syncPresence(config, snapshot);
+      if (this.presenceRetryAt) return;
       let webhookUrl = "";
       try {
         webhookUrl = this.getWebhookUrl();

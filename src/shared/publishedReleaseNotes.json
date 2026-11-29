@@ -1,5 +1,25 @@
 [
   {
+    "version": "2026.11.29",
+    "title": "Store timing and Discord status controls",
+    "summary": "Keep website timing and Discord activity aligned with your store checker.",
+    "date": "2026-11-29",
+    "published": true,
+    "highlights": [],
+    "additions": [
+      "Set the expected store-check interval in Pages → Shared content.",
+      "Show “Last Checked” with an Eastern Time clock directly in your bot's activity name.",
+      "Choose Eastern Time, fixed EST, or UTC; use a 12-hour or 24-hour clock and optional seconds.",
+      "Insert check time, date, source, interval, and next-check variables into activity text or status cards."
+    ],
+    "improvements": [
+      "Recorded checks refresh the bot status promptly, including checks received from the external monitor.",
+      "Activity previews use the latest recorded check. A failed check remains distinct from a successful stock verification.",
+      "Website timing labels and Discord countdowns use the shared expected interval. Your external checker's schedule is still managed separately."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.11.28",
     "title": "More control over your website content",
     "summary": "Edit more of your website in Pages, with shorter default copy and complete legal-document previews.",

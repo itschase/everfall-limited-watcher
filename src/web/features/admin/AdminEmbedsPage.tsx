@@ -29,7 +29,8 @@ import {
   WidgetTemplateConfig,
 } from "@/lib/api";
 import {
-  CHECK_INTERVAL_LABEL,
+  formatScheduledCadence,
+  getStoreCheckIntervalMs,
   DEFAULT_PUBLIC_ORIGIN,
   STORE_CATEGORY_URL,
 } from "../../../shared/appConfig";
@@ -988,7 +989,7 @@ export function AdminEmbedsPage() {
       store_url: STORE_CATEGORY_URL,
       listing_url: pres.source.url,
       website_url: typeof window !== "undefined" ? window.location.origin : "",
-      check_interval: CHECK_INTERVAL_LABEL,
+      check_interval: formatScheduledCadence(getStoreCheckIntervalMs(bundle.pages?.site), false),
       last_store_check: mon?.checkedAt ? `<t:${Math.floor(mon.checkedAt / 1000)}:R>` : "just now",
       last_successful_check: mon?.lastSuccessAt
         ? `<t:${Math.floor(mon.lastSuccessAt / 1000)}:R>`

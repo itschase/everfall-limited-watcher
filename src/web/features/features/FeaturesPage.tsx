@@ -16,6 +16,7 @@ import { useSession } from "@/features/auth/useAuthActions";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageSeo } from "@/components/seo/PageSeo";
 import { FeaturesPageSections } from "./FeaturesPageSections";
+import { getStoreCheckIntervalMs } from "../../../shared/appConfig";
 
 export function FeaturesPage() {
   const queryClient = useQueryClient();
@@ -120,6 +121,7 @@ export function FeaturesPage() {
 
       <FeaturesPageSections
         featuresCopy={featuresCopy}
+        scheduledIntervalMs={getStoreCheckIntervalMs(presentationData?.pages?.site || statusHeartbeat?.pages?.site)}
         listings={listings}
         inStockTemplate={inStockTemplate}
         soldOutTemplate={soldOutTemplate}

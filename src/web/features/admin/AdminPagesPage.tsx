@@ -1,6 +1,7 @@
 import { LEGAL_BODY_LIMIT, LEGAL_SECTION_LIMIT, legalContentErrors } from "../../../shared/legalContent";
 import { QueryState } from "@/components/common/QueryState";
-import { CHECK_INTERVAL_LABEL } from "../../../shared/appConfig";
+import { formatScheduledCadence, getStoreCheckIntervalMs } from "../../../shared/appConfig";
+import { StoreCheckIntervalControl } from "./StoreCheckIntervalControl";
 import { PageExtensionsEditor } from "./PageExtensionsEditor";
 import { ResponsivePreview } from "@/components/common/ResponsivePreview";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -979,7 +980,7 @@ export function AdminPagesPage() {
                 listings={publicListings}
                 botStatus={listingsData?.botStatus || "online"}
                 monitorHealth={listingsData?.monitorHealth}
-                scheduledIntervalMs={listingsData?.scheduledIntervalMs}
+                scheduledIntervalMs={getStoreCheckIntervalMs(pagesDraft.site)}
                 lastCheckedAt={listingsData?.lastCheckedAt || null}
                 lastVerifiedSuccessAt={listingsData?.lastSuccessAt || null}
                 previewMode
@@ -990,6 +991,7 @@ export function AdminPagesPage() {
             {tab === "features" && (
               <FeaturesPageSections
                 featuresCopy={pagesDraft.features}
+                scheduledIntervalMs={getStoreCheckIntervalMs(pagesDraft.site)}
                 listings={publicListings}
                 inStockTemplate={inStockTemplate}
                 soldOutTemplate={soldOutTemplate}
@@ -1921,7 +1923,7 @@ export function AdminPagesPage() {
   <IconPicker value={pagesDraft.home.heroBadgeIcon || "none"} fallback="none" onChange={heroBadgeIcon => patchHome({ heroBadgeIcon })} />
   <label className="space-y-1 text-sm">Badge appearance<Select value={pagesDraft.home.heroBadgeStyle || "subtle"} onValueChange={heroBadgeStyle => patchHome({ heroBadgeStyle: heroBadgeStyle as any })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="subtle">Subtle</SelectItem><SelectItem value="outline">Outline</SelectItem><SelectItem value="solid">Solid Zinc</SelectItem></SelectContent></Select></label>
   <label className="flex items-center justify-between gap-3">Show Scheduled Store Check<Switch checked={pagesDraft.home.showScheduledCheck !== false} onCheckedChange={showScheduledCheck => patchHome({ showScheduledCheck })} /></label>
-  <div className="space-y-1 text-sm"><p className="font-medium">Monitoring interval</p><p className="text-muted-foreground">{CHECK_INTERVAL_LABEL}</p><p className="text-xs text-muted-foreground">Shared across the service. The external scheduler trigger is managed separately.</p></div>
+  <div className="space-y-1 text-sm"><p className="font-medium">Expected monitoring interval</p><p className="text-muted-foreground">{formatScheduledCadence(getStoreCheckIntervalMs(pagesDraft.site), false)}</p><p className="text-xs text-muted-foreground">Edit in Shared content to match your external checker.</p></div>
   <label className="space-y-1 text-sm">Indicator label<Input value={pagesDraft.home.scheduledCheckLabel ?? "Scheduled Store Check"} onChange={e => patchHome({ scheduledCheckLabel: e.target.value })} maxLength={80} /></label>
 </CardContent></Card>
 <PageExtensionsEditor page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
@@ -2490,6 +2492,9 @@ export function AdminPagesPage() {
 
             {/* ==================== TAB 4 & 5: LEGAL PAGES ==================== */}
             <TabsContent value="site" className="space-y-4">
+              <Card><CardHeader><CardTitle>Store check timing</CardTitle><CardDescription>One expected interval for the website and Discord status.</CardDescription></CardHeader><CardContent>
+                <StoreCheckIntervalControl value={pagesDraft.site.storeCheckIntervalMinutes} onChange={storeCheckIntervalMinutes => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, storeCheckIntervalMinutes } }))} />
+              </CardContent></Card>
               <Card><CardHeader><CardTitle>Shared website content</CardTitle><CardDescription>Control the footer, creator sections and member page introductions. Empty descriptions stay empty.</CardDescription></CardHeader><CardContent className="space-y-4">
                 {([['footerText', 'Footer notice'], ['creatorContactHeading', 'Creator contact heading'], ['historyHeading', 'History heading'], ['historyDescription', 'History introduction'], ['dashboardHeading', 'Server Manager heading'], ['dashboardDescription', 'Server Manager introduction'], ['changelogHeading', 'Changelog heading'], ['changelogDescription', 'Changelog introduction']] as const).map(([field, label]) => <div className="space-y-1.5" key={field}><Label htmlFor={`site-${field}`}>{label}</Label><textarea id={`site-${field}`} rows={field === 'footerText' ? 3 : 2} maxLength={field === 'footerText' ? 1200 : 400} value={pagesDraft.site[field]} className={TEXTAREA_CLS} onChange={event => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, [field]: event.target.value } }))} /></div>)}
                 {([['showCreatorFooter', 'Show creator profile in footer'], ['showCreatorContact', 'Show creator contact on About']] as const).map(([field, label]) => <div className="flex items-center justify-between gap-4" key={field}><Label htmlFor={`site-${field}`}>{label}</Label><Switch id={`site-${field}`} checked={pagesDraft.site[field]} onCheckedChange={checked => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, [field]: checked } }))} /></div>)}

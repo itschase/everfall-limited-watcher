@@ -9,7 +9,8 @@ export type RichPresenceActivityType =
   | "custom";
 
 export type RichPresenceStatus = "online" | "idle" | "dnd" | "invisible";
-export type RichPresenceTimestampMode = "none" | "last-check" | "next-check";
+export type RichPresenceTimestampMode = "none" | "last-check" | "next-check" | "last-check-time";
+export type PresenceTimeZone = "America/New_York" | "UTC" | "Etc/GMT+5";
 
 export interface RichPresenceConfig {
   enabled: boolean;
@@ -17,6 +18,9 @@ export interface RichPresenceConfig {
   activityType: RichPresenceActivityType;
   activityName: string;
   activityState: string;
+  timeZone: PresenceTimeZone;
+  timeFormat: "12h" | "24h";
+  showSeconds: boolean;
   streamUrl: string;
   webhookCardEnabled: boolean;
   webhookTitle: string;
@@ -30,6 +34,7 @@ export interface RichPresenceSnapshot {
   now?: number;
   lastCheckedAt?: number | null;
   lastSuccessAt?: number | null;
+  lastCheckSource?: string | null;
   scheduledIntervalMs?: number | null;
   totalCount?: number;
   availableCount?: number;
@@ -57,6 +62,9 @@ export const DEFAULT_RICH_PRESENCE_CONFIG: RichPresenceConfig = {
   activityType: "watching",
   activityName: "Everfall Limited Watcher",
   activityState: "Monitoring {available_count} in-stock listings",
+  timeZone: "America/New_York",
+  timeFormat: "12h",
+  showSeconds: false,
   streamUrl: "",
   webhookCardEnabled: false,
   webhookTitle: "Everfall Limited Watcher",
@@ -70,11 +78,17 @@ export const RICH_PRESENCE_VARIABLES = [
   { token: "{latest_listing}", description: "Name of the newest listing." },
   { token: "{latest_listing_id}", description: "ID of the newest listing." },
   { token: "{latest_listing_status}", description: "In Stock or Sold Out for the newest listing." },
-  { token: "{last_checked_at}", description: "UTC time of the latest store check." },
+  { token: "{last_checked_at}", description: "Latest store-check time using your time zone and clock format." },
+  { token: "{last_checked_et}", description: "Latest store-check time in Eastern Time (EST/EDT)." },
+  { token: "{last_checked_utc}", description: "Latest store-check time in UTC." },
+  { token: "{last_checked_date}", description: "Date of the latest check in your selected time zone." },
+  { token: "{check_source}", description: "Source of the latest check, including Scrapling or manual." },
+  { token: "{check_interval}", description: "Expected interval saved in Pages → Shared content." },
+  { token: "{next_check_at}", description: "Next expected check time using your selected clock." },
   { token: "{last_checked_relative}", description: "Discord relative timestamp for the latest check." },
   { token: "{time_since_check}", description: "Elapsed time since the latest store check." },
   { token: "{next_check_in}", description: "Time until the next expected store check." },
-  { token: "{last_success_at}", description: "UTC time of the latest successful store check." },
+  { token: "{last_success_at}", description: "Latest successful check time using your selected clock." },
   { token: "{available_count}", description: "Current in-stock listing count." },
   { token: "{sold_out_count}", description: "Current sold-out listing count." },
   { token: "{total_count}", description: "Total listing count." },
@@ -97,7 +111,9 @@ const VALID_TIMESTAMP_MODES = new Set<RichPresenceTimestampMode>([
   "none",
   "last-check",
   "next-check",
+  "last-check-time",
 ]);
+const VALID_TIME_ZONES = new Set<PresenceTimeZone>(["America/New_York", "UTC", "Etc/GMT+5"]);
 const KNOWN_TOKENS = new Set(
   RICH_PRESENCE_VARIABLES.map(({ token }) => token.slice(1, -1))
 );
@@ -157,6 +173,9 @@ export function normalizeRichPresenceConfig(value: unknown): RichPresenceConfig 
       128
     ),
     activityState: normalizeText(raw.activityState, DEFAULT_RICH_PRESENCE_CONFIG.activityState, 128),
+    timeZone: VALID_TIME_ZONES.has(raw.timeZone as PresenceTimeZone) ? raw.timeZone as PresenceTimeZone : DEFAULT_RICH_PRESENCE_CONFIG.timeZone,
+    timeFormat: raw.timeFormat === "24h" ? "24h" : "12h",
+    showSeconds: raw.showSeconds === true,
     streamUrl: getHttpsUrl(raw.streamUrl),
     webhookCardEnabled: raw.webhookCardEnabled === true,
     webhookTitle: normalizeText(raw.webhookTitle, DEFAULT_RICH_PRESENCE_CONFIG.webhookTitle, 256),
@@ -181,6 +200,9 @@ export function validateRichPresenceConfig(value: unknown): string[] {
   const raw = asRecord(value);
   const config = normalizeRichPresenceConfig(raw);
   const errors: string[] = [];
+  if (raw.timeZone !== undefined && !VALID_TIME_ZONES.has(raw.timeZone as PresenceTimeZone)) errors.push("Choose a supported time zone.");
+  if (raw.timeFormat !== undefined && raw.timeFormat !== "12h" && raw.timeFormat !== "24h") errors.push("Choose a 12-hour or 24-hour clock.");
+  if (raw.showSeconds !== undefined && typeof raw.showSeconds !== "boolean") errors.push("Show seconds must be a boolean.");
 
   if (typeof raw.enabled !== "boolean") errors.push("Enabled must be a boolean.");
   if (!VALID_STATUSES.has(raw.status as RichPresenceStatus)) errors.push("Choose a valid bot status.");
@@ -255,17 +277,20 @@ function formatDuration(milliseconds: number): string {
   return `${remainder}s`;
 }
 
-function formatUtcTime(timestamp: number | null | undefined): string {
+function formatCheckTime(timestamp: number | null | undefined, config: RichPresenceConfig, timeZone = config.timeZone): string {
   if (!timestamp || !Number.isFinite(timestamp)) return "Not checked";
   const time = new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "UTC",
+    ...(config.showSeconds ? { second: "2-digit" as const } : {}),
+    hourCycle: config.timeFormat === "24h" ? "h23" : "h12",
+    timeZone,
+    timeZoneName: "short",
   }).format(new Date(timestamp));
-  return `${time} UTC`;
+  return time.replace("GMT-5", "EST");
 }
 
-function templateValues(snapshot: RichPresenceSnapshot): Record<string, string> {
+function templateValues(snapshot: RichPresenceSnapshot, config: RichPresenceConfig): Record<string, string> {
   const now = snapshot.now ?? Date.now();
   const checkedAt = snapshot.lastCheckedAt ?? null;
   const nextCheckAt =
@@ -281,7 +306,13 @@ function templateValues(snapshot: RichPresenceSnapshot): Record<string, string> 
         ? "In Stock"
         : "Sold Out"
       : "Unknown",
-    last_checked_at: formatUtcTime(checkedAt),
+    last_checked_at: formatCheckTime(checkedAt, config),
+    last_checked_et: formatCheckTime(checkedAt, config, "America/New_York"),
+    last_checked_utc: formatCheckTime(checkedAt, config, "UTC"),
+    last_checked_date: checkedAt ? new Intl.DateTimeFormat("en-US", { timeZone: config.timeZone, year: "numeric", month: "short", day: "numeric" }).format(new Date(checkedAt)) : "Not checked",
+    check_source: ({ scrapling: "Scrapling", "cron-fetch": "Store monitor", manual: "Manual", scheduled: "Scheduled", "slash-check": "Discord /check" } as Record<string, string>)[snapshot.lastCheckSource || ""] || "Unknown",
+    check_interval: snapshot.scheduledIntervalMs ? `${Math.round(snapshot.scheduledIntervalMs / 60_000)}m` : "Unknown",
+    next_check_at: nextCheckAt ? formatCheckTime(nextCheckAt, config) : "Unknown",
     last_checked_relative: checkedAt
       ? `<t:${Math.floor(checkedAt / 1000)}:R>`
       : "Not checked",
@@ -291,7 +322,7 @@ function templateValues(snapshot: RichPresenceSnapshot): Record<string, string> 
         ? formatDuration(nextCheckAt - now)
         : "Due now"
       : "Unknown",
-    last_success_at: formatUtcTime(snapshot.lastSuccessAt),
+    last_success_at: formatCheckTime(snapshot.lastSuccessAt, config),
     available_count: String(Math.max(0, snapshot.availableCount ?? 0)),
     sold_out_count: String(Math.max(0, snapshot.soldOutCount ?? 0)),
     total_count: String(Math.max(0, snapshot.totalCount ?? 0)),
@@ -320,7 +351,7 @@ export function buildRichPresenceActivity(
   const config = normalizeRichPresenceConfig(configValue);
   if (!config.enabled) return null;
 
-  const values = templateValues(snapshot);
+  const values = templateValues(snapshot, config);
   const name = resolveRichPresenceTemplate(config.activityName, values).slice(0, 128);
   const state = resolveRichPresenceTemplate(config.activityState, values).slice(0, 128);
   if (!name) return null;
@@ -340,7 +371,7 @@ export function buildRichPresenceWebhookPayload(
   const config = normalizeRichPresenceConfig(configValue);
   if (!config.webhookCardEnabled) return null;
 
-  const values = templateValues(snapshot);
+  const values = templateValues(snapshot, config);
   const activity = buildRichPresenceActivity({ ...config, enabled: true }, snapshot);
   values.activity_name = activity?.name || config.activityName;
   values.activity_state = activity?.state || config.activityState;
@@ -349,7 +380,9 @@ export function buildRichPresenceWebhookPayload(
     resolveRichPresenceTemplate(config.webhookDescription, values).slice(0, 4096) ||
     "Store monitoring status is available on the website.";
   const fields: Array<{ name: string; value: string; inline: boolean }> = [];
-  if (config.webhookTimestampMode === "last-check" && snapshot.lastCheckedAt) {
+  if (config.webhookTimestampMode === "last-check-time" && snapshot.lastCheckedAt) {
+    fields.push({ name: "Last store check", value: formatCheckTime(snapshot.lastCheckedAt, config), inline: true });
+  } else if (config.webhookTimestampMode === "last-check" && snapshot.lastCheckedAt) {
     fields.push({
       name: "Last store check",
       value: `<t:${Math.floor(snapshot.lastCheckedAt / 1000)}:R>`,

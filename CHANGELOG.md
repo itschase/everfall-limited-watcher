@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-29 — Editable expected check interval and Discord check clocks
+
+- Added a validated 1–1,440 minute expected check interval in Pages → Shared content. Public timing APIs, page previews, Features/monitor labels, Discord help, and announcement/widget interval variables use the saved setting. Existing settings retain their fallback until edited. External schedules and storefront request cooldowns remain separately managed.
+- Added Eastern Time (EST/EDT), fixed EST, UTC, 12/24-hour format, optional seconds, check-date/source/interval/next-clock variables, a Last Checked activity-name preset, clickable variable insertion, and previews based on recorded monitor data.
+- Recorded store checks now request a private Durable Object presence refresh. The updater reads current D1 state and one newest listing rather than cached public endpoints/full catalog responses, distinguishes attempts from successful verification, coalesces concurrent refreshes, and spaces changed activities at least five seconds apart. Failed presence refreshes do not fail saved monitor results.
+- Reviewed both managed legal routes and published policies: this change formats existing operational timestamps and status data without changing OAuth scopes, personal/server data categories, cookies, log retention, external services, or deletion behavior. No policy text or owner-authored clauses need replacement.
+- Corrected the author and committer on the two preceding published commits to the owner's verified GitHub no-reply identity, using the explicitly approved history rewrite and an exact force-with-lease check. Runtime file contents were unchanged by that rewrite.
+
 ## 2026-11-29 — Cloudflare build status notifications
 
 - Added an isolated queue consumer and event subscription for Everfall Limited Watcher build started, succeeded, failed, and canceled statuses. The existing EmoteDepot notifier and application configuration remain separate.
@@ -257,6 +265,23 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.29 | 2026-11-29 | Store timing and Discord status controls
+
+Keep website timing and Discord activity aligned with your store checker.
+
+### New additions
+
+- Set the expected store-check interval in Pages → Shared content.
+- Show “Last Checked” with an Eastern Time clock directly in your bot's activity name.
+- Choose Eastern Time, fixed EST, or UTC; use a 12-hour or 24-hour clock and optional seconds.
+- Insert check time, date, source, interval, and next-check variables into activity text or status cards.
+
+### Improvements
+
+- Recorded checks refresh the bot status promptly, including checks received from the external monitor.
+- Activity previews use the latest recorded check. A failed check remains distinct from a successful stock verification.
+- Website timing labels and Discord countdowns use the shared expected interval. Your external checker's schedule is still managed separately.
 
 ## 2026.11.28 | 2026-11-28 | More control over your website content
 

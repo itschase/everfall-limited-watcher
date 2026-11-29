@@ -36,7 +36,7 @@ import {
   fetchDiscordWithRetry,
   validateBotChannelPermissions,
 } from "./discord";
-import { MIN_STORE_CHECK_INTERVAL_MS } from "./shared/appConfig";
+import { getStoreCheckIntervalMs, MIN_STORE_CHECK_INTERVAL_MS } from "./shared/appConfig";
 import { getD1Database } from "./d1";
 import {
   AnnouncementTemplate,
@@ -1105,6 +1105,7 @@ export async function dispatchListingToGuild(
         ? []
         : config?.roleIds || [];
   const messagePayload = buildCarDropPayload({
+    scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
     override: overridesMap[car.id] || null,
     template,
@@ -1213,6 +1214,7 @@ export async function updateSentListingEmbedForGuild(
       : presentationBundle.announcements.inStock;
 
   const messagePayload = buildCarDropPayload({
+    scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
     override: overridesMap[car.id] || null,
     template,
@@ -1786,6 +1788,7 @@ export async function buildWidgetMessagePayload(
     resolveEffectiveWidgetTemplate(bundle, options?.templateId, guildCfg?.widgetTemplateId);
 
   return buildWidgetPayload({
+    scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
     records: snapshot.records.map((rec) => ({
       id: rec.id,
       firstSeenAt: rec.firstSeenAt,
@@ -1850,6 +1853,7 @@ export async function deployStatusWidgetToChannel(
 
   const now = Date.now();
   const payload = buildWidgetPayload({
+    scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
     records: recordsForWidget,
     monitorStatus,
     template,
@@ -1981,6 +1985,7 @@ export async function refreshWidgetById(
   const now = Date.now();
   const payload = {
     ...buildWidgetPayload({
+      scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
       records: recordsForWidget,
       monitorStatus,
       template,
@@ -2140,6 +2145,7 @@ export async function refreshAllWidgets(
     const now = Date.now();
     const payload = {
       ...buildWidgetPayload({
+        scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
         records: recordsForWidget,
         monitorStatus,
         template,
@@ -2405,6 +2411,7 @@ export async function publishActiveListingsToGuildOnSetup(
       const template =
         car.isAvailable === false ? bundle.announcements.soldOut : bundle.announcements.inStock;
       const payload = buildCarDropPayload({
+        scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
         car,
         override: overridesMap[car.id] || null,
         template,

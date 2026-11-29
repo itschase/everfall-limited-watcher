@@ -5,6 +5,7 @@ import { getMonitorStateValue, setMonitorStateValue } from "../../d1";
 import { createSessionToken } from "../../admin";
 import { handleApiRequest } from "../../api";
 import { RichPresenceGateway } from "../../richPresenceGateway";
+import { getMonitorStatus, setMonitorStatus, upsertListingRecord } from "../../kv";
 import {
   buildRichPresenceActivity,
   buildRichPresenceWebhookPayload,
@@ -56,6 +57,19 @@ test("activity templates render current listing and check timing without allowin
     type: "watching",
     state: "7 in stock; checked 2m 5s ago",
   });
+});
+
+test("check clocks handle Eastern daylight saving, fixed EST, UTC, formats and missing checks", () => {
+  const config = { ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true, activityName: "Last Checked: {last_checked_at}", activityState: "{last_checked_date} · {check_source} · {next_check_at}" };
+  const winter = { lastCheckedAt: Date.parse("2026-11-29T17:04:05Z"), scheduledIntervalMs: 7 * 60_000, lastCheckSource: "scrapling" };
+  assert.equal(buildRichPresenceActivity(config, winter)?.name, "Last Checked: 12:04 PM EST");
+  assert.match(buildRichPresenceActivity(config, winter)!.state!, /Nov 29, 2026 · Scrapling · 12:11 PM EST/);
+  const summer = { ...winter, lastCheckedAt: Date.parse("2026-07-29T17:04:05Z") };
+  assert.equal(buildRichPresenceActivity(config, summer)?.name, "Last Checked: 1:04 PM EDT");
+  assert.equal(buildRichPresenceActivity({ ...config, timeZone: "Etc/GMT+5" }, summer)?.name, "Last Checked: 12:04 PM EST");
+  assert.equal(buildRichPresenceActivity({ ...config, timeZone: "UTC", timeFormat: "24h", showSeconds: true }, winter)?.name, "Last Checked: 17:04:05 UTC");
+  assert.equal(buildRichPresenceActivity(config, {})?.name, "Last Checked: Not checked");
+  assert.match(validateRichPresenceConfig({ ...config, timeZone: "Invalid/Zone", timeFormat: "bad" }).join(" "), /time zone/);
 });
 
 test("webhook cards include relative timing and an optional link button", () => {
@@ -130,6 +144,16 @@ test("Durable Object stays disabled without opening a Gateway connection", async
   }
 });
 
+test("an unavailable presence updater cannot discard a recorded store check", async () => {
+  const db = createLocalD1(":memory:");
+  const env = { DB: db, RICH_PRESENCE_GATEWAY: { idFromName: () => "fixture", get: () => ({ fetch: async () => { throw new Error("Unavailable"); } }) } };
+  try {
+    await setMonitorStatus(env, { checkedAt: 1_800_000_000_000, lastSource: "scrapling", listingCount: 0, authoritative: false });
+    assert.equal((await getMonitorStatus(env))?.checkedAt, 1_800_000_000_000);
+    assert.equal((await getMonitorStatus(env))?.authoritative, false);
+  } finally { db.close(); }
+});
+
 test("Durable Object identifies, heartbeats, and updates the bot's activity", async () => {
   const db = createLocalD1(":memory:");
   const values = new Map<string, unknown>();
@@ -142,6 +166,7 @@ test("Durable Object identifies, heartbeats, and updates the bot's activity", as
   }> = [];
   const originalWebSocket = globalThis.WebSocket;
   const originalFetch = globalThis.fetch;
+  const originalNow = Date.now;
   class MockGatewaySocket extends EventTarget {
     static CONNECTING = 0;
     static OPEN = 1;
@@ -182,25 +207,11 @@ test("Durable Object identifies, heartbeats, and updates the bot's activity", as
   }
 
   globalThis.WebSocket = MockGatewaySocket as unknown as typeof WebSocket;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(init?.cache, undefined);
-    const path = new URL(input.toString()).pathname;
-    const data =
-      path === "/api/public/status"
-        ? {
-            lastCheckedAt: Date.now() - 60_000,
-            scheduledIntervalMs: 7 * 60_000,
-            availableCount: 2,
-          }
-        : {
-            listings: [{ id: "7815819", name: "Seraph GTS", isAvailable: true }],
-          };
-    return new Response(JSON.stringify(data), {
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
+  globalThis.fetch = (async () => { throw new Error("Presence must not fetch cached public endpoints"); }) as typeof fetch;
 
   try {
+    await upsertListingRecord({ DB: db }, "7815819", { name: "Seraph GTS" }, true);
+    await setMonitorStatus({ DB: db }, { checkedAt: Date.now() - 60_000, listingCount: 1, authoritative: true, lastSource: "scrapling", listingSummary: { total: 1, available: 1, soldOut: 0 } });
     await setMonitorStateValue(db, "bot_rich_presence_config", {
       ...DEFAULT_RICH_PRESENCE_CONFIG,
       enabled: true,
@@ -253,6 +264,24 @@ test("Durable Object identifies, heartbeats, and updates the bot's activity", as
     assert.deepEqual(presence.activities, [
       { name: "Watching Seraph GTS", type: 3, state: "Checked 1m 0s ago" },
     ]);
+    await setMonitorStateValue(db, "bot_rich_presence_config", {
+      ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true,
+      activityName: "Last Checked: {last_checked_at}", activityState: "{check_source} · {monitor_status}",
+    });
+    let now = originalNow() + 6_000;
+    Date.now = () => now;
+    const eventEnv = { DB: db, RICH_PRESENCE_GATEWAY: {
+      idFromName: () => "singleton", get: () => ({ fetch: (request: Request) => gateway.fetch(request) }),
+    } };
+    await setMonitorStatus(eventEnv, { checkedAt: now, lastSuccessAt: now, authoritative: true, listingCount: 1, lastSource: "scrapling" });
+    const afterScrapling = socket.sent.filter(item => item.op === 3);
+    assert.equal((afterScrapling.at(-1)!.d as { activities: Array<{ state: string }> }).activities[0].state, "Scrapling · Verified");
+    await setMonitorStatus(eventEnv, { checkedAt: now + 1, lastSuccessAt: now, authoritative: false, listingCount: 1, lastSource: "manual" });
+    assert.equal(socket.sent.filter(item => item.op === 3).length, afterScrapling.length);
+    now += 6_000;
+    await gateway.alarm();
+    const afterManual = socket.sent.filter(item => item.op === 3);
+    assert.equal((afterManual.at(-1)!.d as { activities: Array<{ state: string }> }).activities[0].state, "Manual · Not verified");
     socket.receive({ op: 1, d: null, s: 8 });
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(socket.sent.some((payload) => payload.op === 1));
@@ -265,6 +294,7 @@ test("Durable Object identifies, heartbeats, and updates the bot's activity", as
       new Request("https://presence.internal/ensure", { method: "POST" }),
     );
   } finally {
+    Date.now = originalNow;
     globalThis.WebSocket = originalWebSocket;
     globalThis.fetch = originalFetch;
     db.close();

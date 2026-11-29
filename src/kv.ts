@@ -22,6 +22,7 @@ import {
   setMonitorStateValue,
 } from "./d1";
 import { withKvMetrics } from "./kvMetrics";
+import { refreshPresenceAfterCheck } from "./presenceEvents";
 
 export type GuildConfig = {
   customizations?: import("./shared/customizations").ServerCustomizations;
@@ -1228,6 +1229,13 @@ export async function getCatalogSummary(env: any): Promise<{
   };
 }
 
+export async function getLatestListingRecord(env: any): Promise<ListingRecord | null> {
+  const db = getD1Database(env);
+  if (!db) return (await getCatalogSnapshot(env)).records.sort((a, b) => b.firstSeenAt - a.firstSeenAt)[0] || null;
+  await ensureListingsMigrated(db, env.DISCORD_BOT as KVNamespace | undefined);
+  return listingRowToRecord(await db.prepare("SELECT id, first_seen_at, last_seen_at, last_verified_at, sold_out_at, is_available, last_http_status, payload_json FROM listings ORDER BY first_seen_at DESC, id DESC LIMIT 1").first());
+}
+
 export async function getListingHistory(env: any): Promise<ListingRecord[]> {
   const snapshot = await getCatalogSnapshot(env);
   return snapshot.records;
@@ -1240,9 +1248,11 @@ export async function setMonitorStatus(env: any, status: MonitorStatus): Promise
     await ensureD1Schema(db);
     await setMonitorStateValue(db, "monitor:last_check", status);
     await setMonitorStateValue(db, "migration:monitor_status", { done: true, migratedAt: Date.now() });
+    await refreshPresenceAfterCheck(env);
     return;
   }
   if (kv) await kv.put("monitor:last_check", JSON.stringify(status));
+  if (kv) await refreshPresenceAfterCheck(env);
 }
 
 export async function getMonitorStatus(env: any): Promise<MonitorStatus | null> {

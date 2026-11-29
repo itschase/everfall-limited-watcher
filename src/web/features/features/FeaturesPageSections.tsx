@@ -41,7 +41,7 @@ import {
   DEFAULT_SOLD_OUT_TEMPLATE,
   DEFAULT_WIDGET_TEMPLATE,
 } from "../../../shared/presentation";
-import { CHECK_INTERVAL_LABEL, refreshStoreMonitorCadenceCopy } from "../../../shared/appConfig";
+import { formatScheduledCadence, SCHEDULED_CRON_INTERVAL_MS, refreshStoreMonitorCadenceCopy } from "../../../shared/appConfig";
 import { cn, formatLocalDateTime, safeExternalUrl } from "@/lib/utils";
 import { SiteIcon } from "@/components/common/SiteIcon";
 import {
@@ -92,6 +92,7 @@ const SERVER_CONTROL_FEATURES = [
 
 export function FeaturesPageSections({
   featuresCopy,
+  scheduledIntervalMs = SCHEDULED_CRON_INTERVAL_MS,
   listings = [],
   inStockTemplate = DEFAULT_IN_STOCK_TEMPLATE,
   soldOutTemplate = DEFAULT_SOLD_OUT_TEMPLATE,
@@ -103,6 +104,7 @@ export function FeaturesPageSections({
   previewMode = false,
 }: {
   featuresCopy: FeaturesPageContentConfig;
+  scheduledIntervalMs?: number;
   listings?: ListingItem[];
   inStockTemplate?: AnnouncementTemplate;
   soldOutTemplate?: AnnouncementTemplate;
@@ -420,7 +422,7 @@ export function FeaturesPageSections({
                               <div className="flex items-start justify-between gap-4">
                                 <dt className="text-muted-foreground">Verification Cadence</dt>
                                 <dd className="text-right font-medium text-white">
-                                  {CHECK_INTERVAL_LABEL} &amp; synced on change
+                                  {formatScheduledCadence(scheduledIntervalMs, false)} &amp; synced on change
                                 </dd>
                               </div>
                               <div className="flex items-start justify-between gap-4">
@@ -536,7 +538,7 @@ export function FeaturesPageSections({
                         </div>
                         <h3 className="mt-4 text-base font-semibold text-white">{item.title}</h3>
                         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                          {refreshStoreMonitorCadenceCopy(item.description)}
+                          {refreshStoreMonitorCadenceCopy(item.description, scheduledIntervalMs)}
                         </p>
                       </div>
                     </Card>

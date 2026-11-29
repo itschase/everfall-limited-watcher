@@ -5,8 +5,8 @@ import { refreshPublicCopy } from "./publicCopy";
 import { normalizePageExtensions, PublicPageExtensions } from "./pageSections";
 import {
   CHECK_INTERVAL_LABEL,
+  formatScheduledCadence,
   refreshStoreMonitorCadenceCopy,
-  STORE_MONITOR_INTERVAL_MINUTES,
   DEFAULT_PUBLIC_ORIGIN,
   STORE_CATEGORY_URL as SHARED_STORE_CATEGORY_URL,
   STORE_HOME_URL as SHARED_STORE_HOME_URL,
@@ -284,7 +284,7 @@ export interface HomePageContentConfig extends PublicPageExtensions {
   heroBadgeIcon?: SiteIconKey;
   heroBadgeStyle?: "subtle" | "outline" | "solid";
   showScheduledCheck?: boolean;
-  /** Legacy display fields; normalized to the shared source cadence. */
+  /** Legacy display fields; normalized to the saved Shared-content cadence. */
   scheduledCheckMode?: "automatic" | "custom";
   scheduledCheckLabel?: string;
   scheduledCheckMinutes?: number;
@@ -1245,6 +1245,7 @@ function matchesSectionCondition(
 }
 
 export interface BuildCarDropPayloadParams {
+  scheduledIntervalMs?: number;
   car: ListingSourceInput & {
     isAvailable?: boolean;
     detectedAt?: number;
@@ -1343,7 +1344,7 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
     store_url: STORE_CATEGORY_URL,
     listing_url: listingUrl,
     website_url: websiteUrl,
-    check_interval: CHECK_INTERVAL_LABEL,
+    check_interval: formatScheduledCadence(params.scheduledIntervalMs, false),
     last_store_check: monitorCheckedSec ? `<t:${monitorCheckedSec}:R>` : "",
     last_successful_check: monitorVerifiedSec ? `<t:${monitorVerifiedSec}:R>` : "",
     monitor_state: monitorState,
@@ -1605,6 +1606,7 @@ export interface WidgetBuildInputListing {
 }
 
 export interface BuildWidgetPayloadParams {
+  scheduledIntervalMs?: number;
   records: WidgetBuildInputListing[];
   monitorStatus?: {
     checkedAt?: number;
@@ -1763,7 +1765,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
       ? sanitizeHttpUrl(heroPres?.source.url, `${STORE_HOME_URL}package/${heroRec.id}`)
       : STORE_CATEGORY_URL,
     website_url: websiteUrl,
-    check_interval: CHECK_INTERVAL_LABEL,
+    check_interval: formatScheduledCadence(params.scheduledIntervalMs, false),
     last_store_check: `<t:${checkedSec}:R>`,
     last_successful_check: verifiedSec ? `<t:${verifiedSec}:R>` : "",
     monitor_state: statusText,
@@ -2459,9 +2461,10 @@ export function normalizeSitePagesConfig(
   const homeSrc = (src.home || {}) as Partial<HomePageContentConfig>;
   const featSrc = (src.features || {}) as Partial<FeaturesPageContentConfig>;
   const aboutSrc = (src.about || {}) as Partial<AboutPageContentConfig>;
+  const site = normalizeSiteContent(src.site, fallback.site || DEFAULT_SITE_CONTENT);
 
   return {
-    site: normalizeSiteContent(src.site, fallback.site || DEFAULT_SITE_CONTENT),
+    site,
     home: {
       ...normalizePageExtensions(homeSrc, fallback.home),
       sectionText: { ...PUBLIC_SECTION_COPY.home, ...normalizePageExtensions(homeSrc, fallback.home).sectionText },
@@ -2488,7 +2491,7 @@ export function normalizeSitePagesConfig(
       showScheduledCheck: homeSrc.showScheduledCheck ?? fallback.home.showScheduledCheck ?? true,
       scheduledCheckMode: "automatic",
       scheduledCheckLabel: sanitizePlainPageText(homeSrc.scheduledCheckLabel, fallback.home.scheduledCheckLabel || "Scheduled Store Check", 80),
-      scheduledCheckMinutes: STORE_MONITOR_INTERVAL_MINUTES,
+      scheduledCheckMinutes: site.storeCheckIntervalMinutes,
       badgeText: typeof homeSrc.badgeText === "string" && !homeSrc.badgeText.trim() ? "" : sanitizePlainPageText(homeSrc.badgeText, fallback.home.badgeText, 80),
       primaryCtaLabel: sanitizePlainPageText(
         homeSrc.primaryCtaLabel,
@@ -2615,7 +2618,7 @@ export function normalizeSitePagesConfig(
         featSrc.workflowSteps ?? fallback.features.workflowSteps ?? defFeat.workflowSteps,
         fallback.features.workflowSteps || defFeat.workflowSteps || [],
         8
-      ).map((step) => ({ ...step, description: refreshStoreMonitorCadenceCopy(step.description) })),
+      ).map((step) => ({ ...step, description: refreshStoreMonitorCadenceCopy(step.description, site.storeCheckIntervalMinutes * 60_000) })),
       ctaTitle: sanitizePlainPageText(featSrc.ctaTitle, fallback.features.ctaTitle, 140),
       ctaDescription: sanitizePlainPageText(featSrc.ctaDescription, fallback.features.ctaDescription, 340),
       spacingPreset: sanitizeSpacingPreset(featSrc.spacingPreset, fallback.features.spacingPreset || "standard"),
