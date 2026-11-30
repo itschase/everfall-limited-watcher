@@ -1,6 +1,7 @@
 import { getD1Database, getMonitorStateValue, setMonitorStateValue } from "./d1";
 import { getPresenceSnapshot } from "./presenceSnapshot";
 import type { SavedStoreMonitoring } from "./presenceEvents";
+import { readReleaseQueueStatus, type QueueBinding } from "./releaseQueueClient";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import {
@@ -76,7 +77,7 @@ interface DurableState {
   storage: DurableStorage;
 }
 
-interface PresenceEnvironment {
+interface PresenceEnvironment extends QueueBinding {
   DB?: D1Database;
   DISCORD_BOT?: KVNamespace;
   DISCORD_BOT_TOKEN?: string;
@@ -259,18 +260,25 @@ export class RichPresenceGateway {
   }
 
   private async loadMonitoringSnapshot(siteUrl: string): Promise<RichPresenceSnapshot> {
+    const release = await readReleaseQueueStatus(this.env);
+    const queueTiming = release?.ready ? release.timing : null;
     const previous = this.monitoring;
     let next: SavedStoreMonitoring;
     let snapshot: RichPresenceSnapshot;
     try {
       const current = await getPresenceSnapshot(this.env, siteUrl, false);
       snapshot = current;
-      const timing = current.storeCheckTiming;
+      const timing = queueTiming && (queueTiming.lastCheckedAt ?? 0) >= (current.lastCheckedAt ?? 0)
+        ? queueTiming : current.storeCheckTiming;
+      snapshot = { ...current, ...timing, storeCheckTiming: timing };
       next = {
         timing,
-        unavailableSince: isAwaitingStoreVerification(timing, previous.unavailableSince) ? previous.unavailableSince : null,
+        unavailableSince: !queueTiming && isAwaitingStoreVerification(timing, previous.unavailableSince) ? previous.unavailableSince : null,
       };
     } catch {
+      if (queueTiming) {
+        return { siteUrl, ...queueTiming, storeMonitoringState: getStoreMonitoringHealth(queueTiming).state };
+      }
       let timing = previous.timing;
       if (!timing && !previous.unavailableSince && this.env.DISCORD_BOT) {
         try {

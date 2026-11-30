@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.11.30.5",
+    "title": "Release alerts continue during archive interruptions",
+    "summary": "Verified new vehicle alerts can reach Discord while the website history catches up.",
+    "date": "2026-11-30",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "The Store Monitoring box shows the latest check and indicates when a history update is pending.",
+      "Release history saves the original check and Discord delivery details when the archive becomes available."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.11.30.4",
     "title": "Clearer live store status",
     "summary": "Discord and the homepage now show when live store updates are temporarily unavailable and when they resume.",

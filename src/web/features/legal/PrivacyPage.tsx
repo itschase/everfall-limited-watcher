@@ -16,7 +16,12 @@ export function PrivacyPage() {
   return (
     <PublicLayout>
       <PageSeo title={`${config.heading} | Everfall Limited Watcher`} description={config.subheading || config.heading} />
-      <LegalPageSections kind="privacy" config={config} signInNotice="Popup sign-in handoffs are sent only to this application's origin. The application checks the sending origin and login window before accepting a handoff. These checks do not add OAuth permissions, collected data, or cookies." />
+      <LegalPageSections
+        kind="privacy"
+        config={config}
+        signInNotice="Popup sign-in handoffs are sent only to this application's origin. The application checks the sending origin and login window before accepting a handoff. These checks do not add OAuth permissions, collected data, or cookies."
+        deliveryNotice="We keep a separate copy of configured Discord server, channel, and role IDs so verified release alerts can continue during an archive interruption. The delivery queue holds sent message IDs and timestamps until they are saved to the regular delivery history."
+      />
     </PublicLayout>
   );
 }

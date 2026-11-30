@@ -15,6 +15,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from typing import Any
 
 from scrapling.fetchers import StealthyFetcher
@@ -172,6 +173,13 @@ def parse_package_details(pkg_id: str) -> dict[str, Any]:
 
 def get_currently_available_ids() -> list[str]:
     try:
+        req = urllib.request.Request(f"{PUBLIC_ORIGIN}/api/public/current-vehicle-ids")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [value for value in data.get("ids", []) if isinstance(value, str) and re.fullmatch(r"\d+", value)]
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        pass
+    try:
         req = urllib.request.Request(
             f"{PUBLIC_ORIGIN}/api/public/listings",
             headers={"Accept": "application/json", "User-Agent": "EverfallLimitedWatcher-Sync/1.0"},
@@ -218,11 +226,20 @@ def post_sync_to_worker(payload: dict[str, Any]) -> tuple[int, str]:
             "User-Agent": "EverfallLimitedWatcher-Scrapling/1.0",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.status, resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as err:
-        return err.code, err.read().decode("utf-8", errors="replace")
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as err:
+            with err:
+                result = (err.code, err.read().decode("utf-8", errors="replace"))
+            if err.code not in (502, 503, 504):
+                return result
+        except (urllib.error.URLError, TimeoutError):
+            result = (503, "The Worker could not be reached.")
+        if attempt < 2:
+            time.sleep(2 ** attempt)
+    return result
 
 
 def get_runner_metadata() -> tuple[str, str | None]:
@@ -385,6 +402,8 @@ def main() -> int:
             "confirmedSoldOutIds": [],
         }
 
+    verified_payload["scanId"] = str(uuid.uuid4())
+    verified_payload["observedAt"] = time.time_ns() // 1_000_000
     worker_status, worker_body = post_sync_to_worker(verified_payload)
     print(f"Worker sync status={worker_status}: {worker_body}")
 

@@ -119,6 +119,7 @@ import { getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getPresenceSnapshot } from "./presenceSnapshot";
 import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
+import { readReleaseQueueStatus } from "./releaseQueueClient";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -444,6 +445,12 @@ export async function handleApiRequest(
     });
   }
 
+  if (method === "GET" && url.pathname === "/api/public/current-vehicle-ids") {
+    const release = await readReleaseQueueStatus(env);
+    if (!release?.ready) return json({ error: "Verified vehicle IDs are temporarily unavailable." }, 503);
+    return json({ ids: release.availableIds });
+  }
+
   // 1b. Lightweight Public Monitor Heartbeat & Catalog Version (edge-cached & busted on change)
   if (method === "GET" && (url.pathname === "/api/public/status" || url.pathname === "/api/public/heartbeat")) {
     const compact = url.pathname === "/api/public/heartbeat";
@@ -458,6 +465,18 @@ export async function handleApiRequest(
       }
     }
 
+    const releaseStatus = compact ? readReleaseQueueStatus(env) : null;
+    const queuedHeartbeat = async () => {
+      const release = await releaseStatus;
+      if (!release?.ready || !release.timing) return null;
+      const timing = release.timing;
+      return json({
+        ok: true, historyPending: true,
+        monitorHealth: getStoreMonitoringHealth(timing),
+        lastCheckedAt: timing.lastCheckedAt, lastSuccessAt: timing.lastSuccessAt,
+        scheduledIntervalMs: timing.scheduledIntervalMs, authoritative: timing.authoritative,
+      });
+    };
     const savedMonitoring = compact ? readSavedStoreMonitoring(env) : null;
     const heartbeatInputs = await Promise.all([
       getMonitorStatus(env),
@@ -471,6 +490,8 @@ export async function handleApiRequest(
       return null;
     });
     if (!heartbeatInputs) {
+      const queued = await queuedHeartbeat();
+      if (queued) return queued;
       const saved = await savedMonitoring;
       const timing = saved?.timing ?? getStoreCheckTiming(null, getStoreCheckIntervalMs());
       return json({
@@ -483,21 +504,29 @@ export async function handleApiRequest(
       }, 503);
     }
     const [monitorStatus, presentation, botHealth, saved] = heartbeatInputs;
-    const timing = getStoreCheckTiming(monitorStatus, getStoreCheckIntervalMs({ storeCheckIntervalMinutes: presentation.minutes }));
-    const awaitingVerification = isAwaitingStoreVerification(timing, saved?.unavailableSince);
+    const release = await releaseStatus;
+    const timing = release?.ready && release.timing && (release.timing.lastCheckedAt ?? 0) >= (monitorStatus?.checkedAt ?? 0)
+      ? release.timing : getStoreCheckTiming(monitorStatus, getStoreCheckIntervalMs({ storeCheckIntervalMinutes: presentation.minutes }));
+    const awaitingVerification = !release?.ready && isAwaitingStoreVerification(timing, saved?.unavailableSince);
     let catalogVersion = monitorStatus?.catalogVersion ?? 0;
     let listingSummary = monitorStatus?.listingSummary;
 
     if (!catalogVersion || !listingSummary) {
-      await ensureHistoricalKnownListingsPreserved(env, origin);
-      const snapshot = await getCatalogSnapshot(env);
-      catalogVersion = snapshot.version;
-      const available = snapshot.records.filter((r) => r.isAvailable).length;
-      listingSummary = {
-        total: snapshot.records.length,
-        available,
-        soldOut: snapshot.records.length - available,
-      };
+      try {
+        await ensureHistoricalKnownListingsPreserved(env, origin);
+        const snapshot = await getCatalogSnapshot(env);
+        catalogVersion = snapshot.version;
+        const available = snapshot.records.filter((r) => r.isAvailable).length;
+        listingSummary = {
+          total: snapshot.records.length,
+          available,
+          soldOut: snapshot.records.length - available,
+        };
+      } catch (error) {
+        const queued = await queuedHeartbeat();
+        if (queued) return queued;
+        throw error;
+      }
     }
 
     const res = publicCachedJson(
@@ -509,7 +538,8 @@ export async function handleApiRequest(
         scheduledIntervalMs: timing.scheduledIntervalMs,
         lastCheckedAt: timing.lastCheckedAt,
         lastSuccessAt: timing.lastSuccessAt,
-        authoritative: monitorStatus?.authoritative ?? null,
+        authoritative: timing.lastCheckedAt ? timing.authoritative : null,
+        historyPending: release?.historyPending || undefined,
         catalogVersion,
         presentationVersion: presentation.version,
         totalCount: listingSummary.total,

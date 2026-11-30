@@ -23,6 +23,17 @@ import {
 } from "./d1";
 import { withKvMetrics } from "./kvMetrics";
 import { refreshPresenceAfterCheck } from "./presenceEvents";
+import { getReleaseDestination, releaseQueueRequest } from "./releaseQueueClient";
+import { getStoreCheckIntervalMs } from "./shared/appConfig";
+
+async function syncReleasePresentation(env: any, bundle: PresentationConfigBundle): Promise<void> {
+  if (!env.RELEASE_QUEUE) return;
+  await releaseQueueRequest(env, "/presentation", {
+    template: bundle.announcements.inStock,
+    intervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
+    updatedAt: bundle.updatedAt,
+  }).catch(() => console.warn("Could not refresh the release announcement template."));
+}
 
 export type GuildConfig = {
   customizations?: import("./shared/customizations").ServerCustomizations;
@@ -707,6 +718,8 @@ export async function setGuildConfig(env: any, guildId: string, cfg: GuildConfig
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
     await ensureGuildsMigrated(db, kv);
+    const revision = env.RELEASE_QUEUE ? crypto.randomUUID() : null;
+    if (revision) await releaseQueueRequest(env, "/destination/suspend", { guildId, revision });
     await db
       .prepare(
         `INSERT INTO guilds (guild_id, channel_id, environment, widget_template_id, config_json, updated_at)
@@ -727,6 +740,9 @@ export async function setGuildConfig(env: any, guildId: string, cfg: GuildConfig
         Date.now()
       )
       .run();
+    if (revision) {
+      await releaseQueueRequest(env, "/destination/confirm", { guildId, revision, destination: getReleaseDestination(cfg) });
+    }
     return;
   }
 
@@ -886,6 +902,7 @@ export async function upsertListingRecord(
   isAvailable: boolean,
   options: {
     firstSeenAtOverride?: number;
+    observedAt?: number;
     lastHttpStatus?: number;
     markVerified?: boolean;
     minWriteIntervalMs?: number;
@@ -893,7 +910,8 @@ export async function upsertListingRecord(
 ): Promise<ListingRecord> {
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
-  const now = Date.now();
+  const mutationAt = Date.now();
+  const now = options.observedAt ?? mutationAt;
 
   if (db) {
     await ensureListingsMigrated(db, kv);
@@ -902,6 +920,7 @@ export async function upsertListingRecord(
       .bind(listingId)
       .first();
     const existing = listingRowToRecord(existingRow);
+    if (existing && options.observedAt && (!existing.isAvailable || (existing.lastVerifiedAt ?? existing.lastSeenAt) >= now)) return existing;
 
     const firstSeenAt = existing?.firstSeenAt || options.firstSeenAtOverride || now;
     const mergedPayload =
@@ -968,7 +987,8 @@ export async function upsertListingRecord(
            sold_out_at = excluded.sold_out_at,
            is_available = excluded.is_available,
            last_http_status = excluded.last_http_status,
-           payload_json = excluded.payload_json`
+           payload_json = excluded.payload_json
+         WHERE ? IS NULL OR (listings.is_available = 1 AND listings.last_verified_at < ?)`
       )
       .bind(
         record.id,
@@ -978,12 +998,14 @@ export async function upsertListingRecord(
         record.soldOutAt ?? null,
         record.isAvailable ? 1 : 0,
         record.lastHttpStatus ?? null,
-        JSON.stringify(record.payload || {})
+        JSON.stringify(record.payload || {}),
+        options.observedAt ?? null,
+        options.observedAt ?? null
       )
       .run();
 
     if (semanticChanged) {
-      await setMonitorStateValue(db, "catalog:version", now, now);
+      await setMonitorStateValue(db, "catalog:version", mutationAt, mutationAt);
     } else {
       const existingVer = await getMonitorStateValue<number>(db, "catalog:version");
       if (!existingVer) {
@@ -1086,11 +1108,13 @@ export async function setListingAvailability(
   env: any,
   listingId: string,
   isAvailable: boolean,
-  lastHttpStatus?: number
+  lastHttpStatus?: number,
+  observedAt?: number,
 ): Promise<void> {
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
-  const now = Date.now();
+  const mutationAt = Date.now();
+  const now = observedAt ?? mutationAt;
 
   if (db) {
     await ensureListingsMigrated(db, kv);
@@ -1100,18 +1124,19 @@ export async function setListingAvailability(
       .first();
     const record = listingRowToRecord(existingRow);
     if (!record) return;
+    if (observedAt && (record.lastVerifiedAt ?? record.lastSeenAt) >= observedAt) return;
     const availabilityChanged = record.isAvailable !== isAvailable;
     const nextSoldOutAt = !isAvailable ? record.soldOutAt || now : null;
     await db
       .prepare(
         `UPDATE listings
          SET is_available = ?, last_seen_at = ?, last_verified_at = ?, sold_out_at = ?, last_http_status = COALESCE(?, last_http_status)
-         WHERE id = ?`
+         WHERE id = ? AND (? IS NULL OR last_verified_at < ?)`
       )
-      .bind(isAvailable ? 1 : 0, now, now, nextSoldOutAt, lastHttpStatus ?? null, listingId)
+      .bind(isAvailable ? 1 : 0, now, now, nextSoldOutAt, lastHttpStatus ?? null, listingId, observedAt ?? null, observedAt ?? null)
       .run();
     if (availabilityChanged) {
-      await setMonitorStateValue(db, "catalog:version", now, now);
+      await setMonitorStateValue(db, "catalog:version", mutationAt, mutationAt);
     }
     return;
   }
@@ -1273,18 +1298,25 @@ export async function getListingHistory(env: any): Promise<ListingRecord[]> {
   return snapshot.records;
 }
 
-export async function setMonitorStatus(env: any, status: MonitorStatus): Promise<void> {
+export async function setMonitorStatus(env: any, status: MonitorStatus, refreshPresence = true): Promise<void> {
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
     await ensureD1Schema(db);
-    await setMonitorStateValue(db, "monitor:last_check", status);
+    if (refreshPresence) {
+      await setMonitorStateValue(db, "monitor:last_check", status);
+    } else {
+      await db.prepare(`INSERT INTO monitor_state (key, value_json, updated_at) VALUES ('monitor:last_check', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
+        WHERE COALESCE(json_extract(monitor_state.value_json, '$.checkedAt'), 0) <= ?`)
+        .bind(JSON.stringify(status), Date.now(), status.checkedAt).run();
+    }
     await setMonitorStateValue(db, "migration:monitor_status", { done: true, migratedAt: Date.now() });
-    await refreshPresenceAfterCheck(env);
+    if (refreshPresence) await refreshPresenceAfterCheck(env);
     return;
   }
   if (kv) await kv.put("monitor:last_check", JSON.stringify(status));
-  if (kv) await refreshPresenceAfterCheck(env);
+  if (kv && refreshPresence) await refreshPresenceAfterCheck(env);
 }
 
 export async function getMonitorStatus(env: any): Promise<MonitorStatus | null> {
@@ -2348,7 +2380,9 @@ export async function savePresentationPages(
   // templates, and settings cannot be replaced by this request's stale snapshot.
   await db.prepare(`UPDATE monitor_state SET updated_at = ?, value_json = json_set(value_json, ${assignments.join(", ")}, '$.version', COALESCE(json_extract(value_json, '$.version'), 1) + 1, '$.updatedAt', ?) WHERE key = ?`)
     .bind(now, ...values, now, PRESENTATION_CONFIG_KEY).run();
-  return getPresentationConfig(env);
+  const saved = await getPresentationConfig(env);
+  if (keys.includes("site")) await syncReleasePresentation(env, saved);
+  return saved;
 }
 
 export async function setPresentationConfig(
@@ -2366,6 +2400,7 @@ export async function setPresentationConfig(
   if (db) {
     await ensurePresentationMigrated(db, kv);
     await setMonitorStateValue(db, PRESENTATION_CONFIG_KEY, next, next.updatedAt);
+    await syncReleasePresentation(env, next);
     return next;
   }
   if (kv) {
@@ -2484,7 +2519,7 @@ const DELIVERY_LOG_KEY = "dispatch:logs";
 const MONITOR_LOG_KEY = "monitor:logs";
 const MONITOR_LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
-export async function appendDeliveryLog(env: any, entry: DeliveryLogEntry): Promise<void> {
+export async function appendDeliveryLog(env: any, entry: DeliveryLogEntry, requireWrite = false): Promise<void> {
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
@@ -2510,6 +2545,7 @@ export async function appendDeliveryLog(env: any, entry: DeliveryLogEntry): Prom
         ),
       ]);
     } catch (err) {
+      if (requireWrite) throw err;
       console.error("Failed to persist delivery log to D1:", err);
     }
     return;
@@ -2555,7 +2591,7 @@ export async function getDeliveryLogs(env: any): Promise<DeliveryLogEntry[]> {
   }
 }
 
-export async function appendMonitorLog(env: any, entry: MonitorLogEntry): Promise<void> {
+export async function appendMonitorLog(env: any, entry: MonitorLogEntry, requireWrite = false): Promise<void> {
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   const cutoff = Date.now() - MONITOR_LOG_RETENTION_MS;
@@ -2584,6 +2620,7 @@ export async function appendMonitorLog(env: any, entry: MonitorLogEntry): Promis
         ),
       ]);
     } catch (err) {
+      if (requireWrite) throw err;
       console.error("Failed to persist store monitor log to D1:", err);
     }
     return;

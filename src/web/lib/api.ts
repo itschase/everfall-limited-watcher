@@ -238,6 +238,7 @@ export interface PublicListingsResponse {
 
 export interface PublicStatusResponse {
   ok: boolean;
+  historyPending?: boolean;
   botStatus: BotStatus;
   botHealth?: BotHealthSnapshot;
   monitorStatus: MonitorStatus | null;

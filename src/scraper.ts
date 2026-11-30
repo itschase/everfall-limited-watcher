@@ -52,6 +52,7 @@ import {
 } from "./shared/presentation";
 import { VehicleMetadataOverride } from "./shared/features";
 import { pinListingMessage, runServerAutomations } from "./serverAutomation";
+import { getReleaseDestination, type ReleaseDestination, type ReleaseReceipt, type StoreScan } from "./releaseQueueClient";
 
 export interface CarListing {
   price?: ListingPrice;
@@ -379,7 +380,7 @@ export async function ensureHistoricalKnownListingsPreserved(
   historicalSeededStores.add(kv as object);
 }
 
-type StoreFetchResult = {
+export type StoreFetchResult = {
   listings: CarListing[];
   notice?: string;
   authoritative: boolean;
@@ -404,6 +405,7 @@ async function syncListingHistory(
     skipHistoryFetchWhenBlocked?: boolean;
     forceRecordWrite?: boolean;
     source?: MonitorLogSource;
+    observedAt?: number;
   } = {}
 ): Promise<{
   availableListings: CarListing[];
@@ -415,8 +417,9 @@ async function syncListingHistory(
   monitorStatus: MonitorStatus | null;
 }> {
   await ensureHistoricalKnownListingsPreserved(env, options.originHint);
-  const updateMonitorStatus = options.updateMonitorStatus !== false;
   const previousStatus = await getMonitorStatus(env);
+  const updateMonitorStatus = options.updateMonitorStatus !== false &&
+    (!options.observedAt || !previousStatus || previousStatus.checkedAt <= options.observedAt);
   const source = options.source || "other";
 
   if (!result.authoritative && !options.acceptNonAuthoritativeListings) {
@@ -425,7 +428,7 @@ async function syncListingHistory(
     let nextStatus = previousStatus;
     if (updateMonitorStatus) {
       nextStatus = {
-        checkedAt: Date.now(),
+        checkedAt: options.observedAt ?? Date.now(),
         lastSuccessAt: previousStatus?.lastSuccessAt,
         lastFetchCronSuccessAt: previousStatus?.lastFetchCronSuccessAt,
         lastSource: source,
@@ -439,7 +442,7 @@ async function syncListingHistory(
           soldOut: snapshot.records.length - availableCount,
         },
       };
-      await setMonitorStatus(env, nextStatus);
+      await setMonitorStatus(env, nextStatus, !options.observedAt);
       await purgePublicEdgeCaches(options.originHint || env?.PUBLIC_ORIGIN);
     }
     const preserved = options.skipHistoryFetchWhenBlocked ? snapshot.records : [];
@@ -463,6 +466,8 @@ async function syncListingHistory(
 
   for (const listing of result.listings) {
     const existingRecord = historyById.get(listing.id);
+    if (options.observedAt && existingRecord && (!existingRecord.isAvailable ||
+      (existingRecord.lastVerifiedAt ?? existingRecord.lastSeenAt) >= options.observedAt)) continue;
     const archived = await archiveListingImages(
       env,
       listing,
@@ -474,6 +479,7 @@ async function syncListingHistory(
       : existingRecord?.isAvailable ?? true;
     const record = await upsertListingRecord(env, listing.id, archived, isAvailable, {
       lastHttpStatus: 200,
+      observedAt: options.observedAt,
       markVerified: result.authoritative,
       minWriteIntervalMs: options.forceRecordWrite ? undefined : 6 * 60 * 60 * 1000,
     });
@@ -491,15 +497,19 @@ async function syncListingHistory(
   if (result.authoritative) {
     const confirmedSoldOut = new Set(result.confirmedSoldOutIds || []);
     const missingFromCategory = history.filter(
-      (record) => record.isAvailable && !currentIds.has(record.id)
+      (record) => record.isAvailable && !currentIds.has(record.id) &&
+        (!options.observedAt || (record.lastVerifiedAt ?? record.lastSeenAt) < options.observedAt)
     );
     await Promise.all(
       missingFromCategory.map(async (record) => {
         if (confirmedSoldOut.has(record.id)) {
-          await setListingAvailability(env, record.id, false, 404);
+          await setListingAvailability(env, record.id, false, 404, options.observedAt);
           soldOutIds.push(record.id);
           return;
         }
+        // A replay can only apply sold-out evidence from the observed scan.
+        if (options.observedAt && !updateMonitorStatus) return;
+        if (options.observedAt && Date.now() - options.observedAt > 120_000) return;
         // Confirm removal / HTTP 404 directly on the package endpoint before marking Sold Out
         const check = await verifyListingPackageEndpoint(record.id);
         if (check.status === "sold_out") {
@@ -507,7 +517,8 @@ async function syncListingHistory(
             env,
             record.id,
             false,
-            check.httpStatus ?? 404
+            check.httpStatus ?? 404,
+            options.observedAt,
           );
           soldOutIds.push(record.id);
         }
@@ -524,7 +535,7 @@ async function syncListingHistory(
 
   let nextMonitorStatus: MonitorStatus | null = previousStatus;
   if (updateMonitorStatus) {
-    const now = Date.now();
+    const now = options.observedAt ?? Date.now();
     nextMonitorStatus = {
       checkedAt: now,
       lastSuccessAt: result.authoritative ? now : previousStatus?.lastSuccessAt,
@@ -533,7 +544,7 @@ async function syncListingHistory(
           ? now
           : previousStatus?.lastFetchCronSuccessAt,
       lastSource: source,
-      listingCount: enriched.length,
+      listingCount: currentIds.size,
       authoritative: result.authoritative,
       notice: result.notice,
       catalogVersion: latestSnapshot.version || previousStatus?.catalogVersion,
@@ -543,7 +554,7 @@ async function syncListingHistory(
         soldOut: latestSnapshot.records.length - availableSummary,
       },
     };
-    await setMonitorStatus(env, nextMonitorStatus);
+    await setMonitorStatus(env, nextMonitorStatus, !options.observedAt);
     await purgePublicEdgeCaches(options.originHint || env?.PUBLIC_ORIGIN);
   }
   return {
@@ -566,6 +577,7 @@ async function recordMonitorAttempt(
     soldOutListingIds?: string[];
     dispatchedDrops?: number;
     preservedHistoryCount?: number;
+    scan?: Pick<StoreScan, "id" | "observedAt">;
   } = {}
 ): Promise<void> {
   const status: "success" | "blocked" | "error" = fetched.authoritative
@@ -584,8 +596,8 @@ async function recordMonitorAttempt(
         : `Store check returned non-authoritative status (HTTP ${fetched.httpStatus ?? "error"}).`);
 
   await appendMonitorLog(env, {
-    id: crypto.randomUUID(),
-    timestamp: Date.now(),
+    id: extra.scan?.id || crypto.randomUUID(),
+    timestamp: extra.scan?.observedAt ?? Date.now(),
     source,
     status,
     httpStatus: fetched.httpStatus,
@@ -605,7 +617,7 @@ async function recordMonitorAttempt(
     runner: fetched.runner,
     workflowRunUrl: fetched.workflowRunUrl,
     attempts: fetched.attempts,
-  });
+  }, Boolean(extra.scan));
 }
 
 async function getAvailableHistoryListings(env: any): Promise<CarListing[]> {
@@ -2796,6 +2808,8 @@ export async function runCron(
 }
 
 export interface ExternalStoreSyncPayload {
+  scanId?: string;
+  observedAt?: number;
   source?: "scrapling" | "cron-fetch";
   authoritative: boolean;
   httpStatus?: number | null;
@@ -2818,11 +2832,9 @@ export interface ExternalStoreSyncPayload {
   }>;
 }
 
-export async function ingestVerifiedStoreScan(
-  env: any,
-  originHint: string | undefined,
+export function normalizeExternalStoreScan(
   payload: ExternalStoreSyncPayload
-): Promise<{ checked: number; newDrops: number; notice?: string; authoritative: boolean }> {
+): { source: "scrapling" | "cron-fetch"; result: StoreFetchResult } {
   const source: MonitorLogSource = payload.source === "scrapling" ? "scrapling" : "cron-fetch";
   const targetUrl =
     typeof payload.targetUrl === "string" && /^https:\/\//i.test(payload.targetUrl)
@@ -2893,9 +2905,10 @@ export async function ingestVerifiedStoreScan(
         : "External HTTP Cron";
 
   const result: StoreFetchResult = {
-    listings: payload.authoritative ? sanitizedListings : [],
+    listings: [],
     notice: typeof payload.notice === "string" ? payload.notice.slice(0, 400) : undefined,
-    authoritative: Boolean(payload.authoritative),
+    authoritative: payload.authoritative === true && !payload.cloudflareChallenge &&
+      (payload.httpStatus == null || (payload.httpStatus >= 200 && payload.httpStatus < 300)),
     httpStatus: typeof payload.httpStatus === "number" ? payload.httpStatus : null,
     cloudflareChallenge: Boolean(payload.cloudflareChallenge),
     responseLength: typeof payload.responseLength === "number" ? payload.responseLength : null,
@@ -2906,7 +2919,16 @@ export async function ingestVerifiedStoreScan(
     workflowRunUrl,
     attempts: sanitizedAttempts,
   };
+  if (result.authoritative) result.listings = [...new Map(sanitizedListings.map(listing => [listing.id, listing])).values()];
+  return { source, result };
+}
 
+export async function ingestVerifiedStoreScan(
+  env: any,
+  originHint: string | undefined,
+  payload: ExternalStoreSyncPayload,
+): Promise<{ checked: number; newDrops: number; notice?: string; authoritative: boolean }> {
+  const { source, result } = normalizeExternalStoreScan(payload);
   const synced = await syncListingHistory(env, result, {
     originHint,
     skipHistoryFetchWhenBlocked: true,
@@ -2952,4 +2974,111 @@ export async function ingestVerifiedStoreScan(
     notice: result.notice,
     authoritative: result.authoritative,
   };
+}
+
+export async function loadReleaseQueueBaseline(env: any) {
+  if (!getD1Database(env)) throw new Error("The archive binding is unavailable.");
+  await ensureHistoricalKnownListingsPreserved(env, env.PUBLIC_ORIGIN);
+  const [catalog, presentation, guildIds, status] = await Promise.all([
+    getCatalogSnapshot(env), getPresentationConfig(env), getAllGuildIds(env), getMonitorStatus(env),
+  ]);
+  const guilds = await Promise.all(guildIds.map(async guildId => ({
+    guildId,
+    destination: getReleaseDestination(await getGuildConfig(env, guildId)),
+    sent: await getGuildSentMessages(env, guildId),
+  })));
+  return {
+    knownIds: [...new Set([...catalog.records.map(item => item.id), ...guilds.flatMap(item => Object.keys(item.sent))])],
+    availableIds: catalog.records.filter(item => item.isAvailable).map(item => item.id),
+    destinations: Object.fromEntries(guilds.filter(item => item.destination).map(item => [item.guildId, item.destination!])),
+    template: presentation.announcements.inStock,
+    updatedAt: presentation.updatedAt,
+    intervalMs: getStoreCheckIntervalMs(presentation.pages?.site),
+    status,
+  };
+}
+
+export async function sendQueuedRelease(
+  env: any, listing: CarListing, destination: ReleaseDestination, template: AnnouncementTemplate,
+  observedAt: number, intervalMs: number, nonce: string,
+) {
+  if (!env.DISCORD_BOT_TOKEN) return { ok: false, httpStatus: 401, error: "The Discord bot is unavailable." };
+  const payload = buildCarDropPayload({
+    car: { ...listing, detectedAt: observedAt, lastVerifiedAt: observedAt, isAvailable: true },
+    template,
+    roleIds: destination.roleIds,
+    portalOrigin: resolvePublicOrigin(env),
+    isTest: false,
+    scheduledIntervalMs: intervalMs,
+    monitorStatus: { checkedAt: observedAt, lastSuccessAt: observedAt, authoritative: true },
+    fallbackStoreEmojiId: env.DISCORD_STORE_EMOJI_ID || "1571981507973746868",
+  });
+  return sendDiscordChannelMessage(env.DISCORD_BOT_TOKEN, destination.channelId, {
+    ...payload, nonce, enforce_nonce: true,
+  });
+}
+
+export async function persistQueuedStoreScan(env: any, scan: StoreScan, receipts: ReleaseReceipt[]) {
+  if (!getD1Database(env)) throw new Error("The archive binding is unavailable.");
+  const synced = await syncListingHistory(env, scan.result, {
+    originHint: env.PUBLIC_ORIGIN,
+    source: scan.source,
+    observedAt: scan.observedAt,
+    skipHistoryFetchWhenBlocked: true,
+  });
+  for (const receipt of receipts) {
+    if (receipt.messageId) {
+      const existing = await getTrackedListingMessage(env, receipt.guildId, receipt.listingId);
+      if (!existing?.messageId) {
+        await markListingSentToGuild(env, receipt.guildId, receipt.listingId, {
+          channelId: receipt.channelId, messageId: receipt.messageId, sentAtOverride: receipt.timestamp,
+        });
+      }
+    }
+    await appendDeliveryLog(env, {
+      id: `${scan.id}:${receipt.guildId}:${receipt.listingId}`,
+      listingId: receipt.listingId,
+      listingName: scan.result.listings.find(item => item.id === receipt.listingId)?.name || receipt.listingId,
+      guildId: receipt.guildId,
+      channelId: receipt.channelId,
+      messageId: receipt.messageId,
+      environment: receipt.environment,
+      method: "auto",
+      status: receipt.messageId ? "delivered" : "failed",
+      error: receipt.error,
+      timestamp: receipt.timestamp,
+    }, true);
+  }
+  await recordMonitorAttempt(env, scan.source, scan.result, synced.newDiscoveries, {
+    scan,
+    soldOutListingIds: synced.soldOutIds,
+    dispatchedDrops: receipts.filter(receipt => receipt.messageId).length,
+    preservedHistoryCount: synced.totalHistoryCount,
+  });
+  return synced;
+}
+
+export async function updateAfterQueuedStoreScan(env: any, soldOutIds: string[]) {
+  const [snapshot, monitorStatus] = await Promise.all([getCatalogSnapshot(env), getMonitorStatus(env)]);
+  for (const id of soldOutIds) await updateSoldOutListingEmbeds(env, id);
+  await catchUpSoldOutEdits(env);
+  await runServerAutomations(env, snapshot);
+  await refreshAllWidgets(env, env.PUBLIC_ORIGIN, {
+    trigger: "cron-fetch",
+    catalogChanged: true,
+    preloadedSnapshot: snapshot,
+    preloadedMonitorStatus: monitorStatus,
+  });
+}
+
+export async function fetchStoreScanForQueue(previouslyAvailable: string[]): Promise<StoreFetchResult> {
+  const result = await fetchStoreListings("cron-fetch");
+  if (!result.authoritative) return result;
+  const active = new Set(result.listings.map(listing => listing.id));
+  const missing = previouslyAvailable.filter(id => !active.has(id));
+  const confirmed = await Promise.all(missing.map(async id => {
+    const check = await verifyListingPackageEndpoint(id);
+    return check.status === "sold_out" ? [id] : [];
+  }));
+  return { ...result, confirmedSoldOutIds: confirmed.flat() };
 }

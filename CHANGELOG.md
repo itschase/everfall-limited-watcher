@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 — Release delivery independent of the archive
+
+- Persist authenticated external scans and send new release announcements through a SQLite-backed Durable Object. Seed known vehicle IDs and server destinations from the existing archive, then retain delivery receipts until they can be copied to D1.
+- Update storefront health from the latest accepted scan and retry archive synchronization independently. Keep the last successful store check and separate pending-history status visible during an archive interruption.
+- Retain the configured scrape schedule, server mention settings, and existing restrictions on test notifications.
+
 ## 2026-11-30 — Automatic store monitoring status
 
 - Share monitor availability rules across Discord presence and the homepage, using the configured check interval and a 15-minute grace period for overdue checks.
@@ -300,6 +306,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30.5 | 2026-11-30 | Release alerts continue during archive interruptions
+
+Verified new vehicle alerts can reach Discord while the website history catches up.
+
+### Improvements
+
+- The Store Monitoring box shows the latest check and indicates when a history update is pending.
+- Release history saves the original check and Discord delivery details when the archive becomes available.
 
 ## 2026.11.30.4 | 2026-11-30 | Clearer live store status
 

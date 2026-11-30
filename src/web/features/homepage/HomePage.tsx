@@ -147,6 +147,7 @@ export function HomePage() {
         hasMoreArchive={Boolean(listingsData?.hasMoreArchive)}
         botStatus={botStatus}
         monitorHealth={monitorHealth}
+        historyPending={statusHeartbeat?.historyPending}
         scheduledIntervalMs={scheduledIntervalMs}
         lastCheckedAt={lastCheckedAt}
         lastVerifiedSuccessAt={lastVerifiedSuccessAt}

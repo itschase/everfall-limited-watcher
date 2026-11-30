@@ -79,6 +79,7 @@ export function HomePageSections({
   hasMoreArchive = false,
   botStatus = "online",
   monitorHealth = { state: "monitoring_pending", label: "Awaiting first check" },
+  historyPending = false,
   scheduledIntervalMs = SCHEDULED_CRON_INTERVAL_MS,
   lastCheckedAt = null,
   lastVerifiedSuccessAt = null,
@@ -106,6 +107,7 @@ export function HomePageSections({
   hasMoreArchive?: boolean;
   botStatus?: BotStatus;
   monitorHealth?: MonitorHealth;
+  historyPending?: boolean;
   scheduledIntervalMs?: number;
   lastCheckedAt?: number | null;
   lastVerifiedSuccessAt?: number | null;
@@ -202,6 +204,7 @@ export function HomePageSections({
           {monitoringUnavailable && lastVerifiedSuccessAt && <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
             Last verified · {formatStoreCheckEastern(lastVerifiedSuccessAt)}
           </p>}
+          {historyPending && <p className="mt-0.5 text-[11px] text-amber-300">History update pending</p>}
         </div>
       </div>
     </div>

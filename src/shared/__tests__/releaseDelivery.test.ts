@@ -7,10 +7,12 @@ import { handleApiRequest } from "../../api";
 import { setCachedUserGuilds } from "../../d1";
 import { decodeListingImage, initWebp } from "../../eventImage";
 import { encodeListingCover, getListingCover, initListingCoverEncoder, listingCoverKey } from "../../listingCover";
-import { appendDeliveryLog, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, upsertListingRecord } from "../../kv";
+import { appendDeliveryLog, getListingRecordById, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, upsertListingRecord } from "../../kv";
 import { createLocalD1 } from "../../localD1";
 import { ensureHistoricalKnownListingsPreserved, ingestVerifiedStoreScan } from "../../scraper";
 import app from "../../index";
+import { ReleaseQueue } from "../../releaseQueue";
+import { readReleaseQueueStatus } from "../../releaseQueueClient";
 
 const origin = "https://watcher.example.test";
 const listingId = "9000001";
@@ -20,6 +22,135 @@ const channel = "333333333333333333";
 const message = "444444444444444444";
 const member = "555555555555555555";
 const secret = "fixture-secret";
+
+test("verified releases arrive and notify Discord without D1, then replay history and the original receipt", async (t) => {
+  const db = createLocalD1();
+  t.after(() => db.close());
+  const prepare = db.prepare.bind(db);
+  let offline = false;
+  db.prepare = (sql: string) => {
+    if (offline) throw new Error("D1_ERROR: daily row read limit");
+    return prepare(sql);
+  };
+  const values = new Map<string, unknown>();
+  const work: Promise<unknown>[] = [];
+  let alarm: number | null = null;
+  const state = {
+    waitUntil(task: Promise<unknown>) { work.push(task); },
+    storage: {
+      async get<T>(key: string) { return structuredClone(values.get(key)) as T | undefined; },
+      async put(key: string | Record<string, unknown>, value?: unknown) {
+        for (const [id, data] of Object.entries(typeof key === "string" ? { [key]: value } : key)) values.set(id, structuredClone(data));
+      },
+      async delete(keys: string | string[]) { for (const key of [keys].flat()) values.delete(key); },
+      async list<T>({ prefix, limit }: { prefix: string; limit?: number }) {
+        return new Map([...values.keys()].sort().filter(key => key.startsWith(prefix)).slice(0, limit)
+          .map(key => [key, structuredClone(values.get(key)) as T]));
+      },
+      async getAlarm() { return alarm; },
+      async setAlarm(time: number) { alarm = time; },
+    },
+  };
+  const flush = async () => {
+    while (work.length) await Promise.all(work.splice(0));
+  };
+  const appEnv = { DB: db, PUBLIC_ORIGIN: origin, CRON_SECRET: secret, DISCORD_BOT_TOKEN: "fixture-bot" };
+  let queue = new ReleaseQueue(state, appEnv);
+  const env = {
+    ...appEnv,
+    RELEASE_QUEUE: { idFromName: () => "fixture", get: () => ({ fetch: (request: Request) => queue.fetch(request) }) },
+  };
+  await setGuildConfig(env, first, { channelId: channel, roleIds: [member] });
+  await upsertListingRecord(env, "7815819", { name: "Previously recorded" }, false);
+  await markListingSentToGuild(env, first, "7815819", { channelId: channel, messageId: message });
+
+  const sends: { nonce: string; enforce_nonce: boolean; allowed_mentions: { roles: string[] } }[] = [];
+  const edits: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === "POST" && url.endsWith(`/channels/${channel}/messages`)) {
+      sends.push(JSON.parse(String(init.body)));
+      // Discord accepted the first POST and its response was interrupted.
+      if (sends.length === 1) throw new Error("connection interrupted");
+      return Response.json({ id: message });
+    }
+    if (init?.method === "PATCH" && url.endsWith(`/channels/${channel}/messages/${message}`)) {
+      edits.push(url);
+      return Response.json({ id: message });
+    }
+    return Response.json([]);
+  });
+
+  // While D1 is unavailable on a cold start, scans are durable and dispatch
+  // waits for a trustworthy list of destinations and previously seen IDs.
+  offline = true;
+  const observedAt = Date.now();
+  const scanId = crypto.randomUUID();
+  const normal = {
+    verifiedStoreSync: true, authoritative: true, source: "scrapling", observedAt, scanId,
+    listings: [{ id: listingId, name: "Outage release", price: { amount: 92, currency: "USD" } }],
+  };
+  const post = (body: unknown, authorized = true) => app.fetch(new Request(`${origin}/cron`, {
+    method: "POST", body: JSON.stringify(body),
+    headers: { Authorization: authorized ? `Bearer ${secret}` : "invalid", "Content-Type": "application/json" },
+  }), env, state);
+  assert.equal((await post(normal, false)).status, 401);
+  assert.equal((await post({ ...normal, scanId: crypto.randomUUID(), observedAt: observedAt - 1, listings: [] })).status, 202);
+  await flush();
+  assert.equal((await readReleaseQueueStatus(env))?.ready, false);
+  assert.equal(sends.length, 0);
+
+  // Seed the saved settings, then detect and send a new release during the
+  // next outage. An interrupted response must reuse the same Discord nonce.
+  offline = false;
+  await queue.alarm();
+  assert.equal((await readReleaseQueueStatus(env))?.ready, true);
+  assert.equal(sends.length, 0);
+  assert.equal(await getListingRecordById(env, listingId), null);
+
+  offline = true;
+  assert.equal((await post(normal)).status, 202);
+  await flush();
+  assert.equal(sends.length, 1);
+  queue = new ReleaseQueue(state, appEnv);
+  assert.equal((await post(normal)).status, 202);
+  await flush();
+  assert.equal(sends.length, 2);
+  assert.equal(sends[0].nonce, sends[1].nonce);
+  assert.equal(sends[1].enforce_nonce, true);
+  assert.deepEqual(sends[1].allowed_mentions.roles, [member]);
+  assert.doesNotMatch(JSON.stringify(sends[1]), /92\.00|92 USD/);
+  assert.equal((await readReleaseQueueStatus(env))?.deliveriesPending, false);
+  const heartbeatUrl = new URL("/api/public/heartbeat", origin);
+  const heartbeat = await handleApiRequest(new Request(heartbeatUrl), env, heartbeatUrl);
+  assert.equal(heartbeat?.status, 200);
+  const health = await heartbeat!.json() as any;
+  assert.equal(health.monitorHealth.label, "Online");
+  assert.equal(health.lastCheckedAt, observedAt);
+  assert.equal(health.historyPending, true);
+  assert.equal(health.availableCount, undefined);
+  const ids = await app.fetch(new Request(`${origin}/api/public/current-vehicle-ids`), env, state);
+  assert.deepEqual(await ids.json(), { ids: [listingId] });
+
+  // A second verified scan catches a sellout before D1 recovers.
+  assert.equal((await post({
+    ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 1,
+    listings: [], confirmedSoldOutIds: [listingId],
+  })).status, 202);
+  await flush();
+  offline = false;
+  await queue.alarm();
+  await queue.alarm();
+  await queue.alarm();
+  assert.equal(sends.length, 2);
+  assert.equal(edits.length, 1);
+  assert.equal((await readReleaseQueueStatus(env))?.historyPending, false);
+  const archived = await getListingRecordById(env, listingId);
+  assert.equal(archived?.firstSeenAt, observedAt);
+  assert.equal(archived?.soldOutAt, observedAt + 1);
+  assert.equal((await getTrackedListingMessage(env, first, listingId))?.messageId, message);
+  assert.equal((await getTrackedListingMessage(env, first, listingId))?.isSoldOutRendered, true);
+});
 
 test("private receipts enforce guild authorization and repair only the tracked sold-out message", async (t) => {
   const db = createLocalD1();

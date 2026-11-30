@@ -1,0 +1,70 @@
+import type { GuildConfig, MonitorStatus } from "./kv";
+import type { StoreFetchResult } from "./scraper";
+import type { StoreCheckTiming } from "./shared/storeMonitoring";
+
+export interface ReleaseDestination {
+  channelId: string;
+  roleIds: string[];
+  environment: "production" | "test";
+  pin: boolean;
+}
+
+export function getReleaseDestination(config: GuildConfig | null): ReleaseDestination | null {
+  if (!config?.channelId) return null;
+  return {
+    channelId: config.channelId,
+    roleIds: config.roleIds || [],
+    environment: config.environment === "test" ? "test" : "production",
+    pin: config.customizations?.autoPinListings === true,
+  };
+}
+
+export interface ReleaseQueueStatus {
+  ready: boolean;
+  timing: StoreCheckTiming | null;
+  availableIds: string[];
+  historyPending: boolean;
+  deliveriesPending: boolean;
+}
+
+export interface ReleaseReceipt {
+  guildId: string;
+  listingId: string;
+  channelId: string;
+  messageId?: string;
+  environment: ReleaseDestination["environment"];
+  timestamp: number;
+  error?: string;
+}
+
+export interface QueueBinding {
+  RELEASE_QUEUE?: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(request: Request): Promise<Response> };
+  };
+}
+
+export async function releaseQueueRequest<T>(env: QueueBinding, path: string, body?: unknown): Promise<T> {
+  const binding = env.RELEASE_QUEUE;
+  if (!binding) throw new Error("Release queue binding is unavailable.");
+  const response = await binding.get(binding.idFromName("store-releases")).fetch(
+    new Request(`https://releases.internal${path}`, body === undefined
+      ? { signal: AbortSignal.timeout(2_000) }
+      : { method: "POST", body: JSON.stringify(body) }),
+  );
+  if (response.ok) return await response.json() as T;
+  await response.body?.cancel();
+  throw new Error(`Release queue request failed with HTTP ${response.status}.`);
+}
+
+export async function readReleaseQueueStatus(env: QueueBinding): Promise<ReleaseQueueStatus | null> {
+  if (!env.RELEASE_QUEUE) return null;
+  return releaseQueueRequest<ReleaseQueueStatus>(env, "/status").catch(() => null);
+}
+
+export interface StoreScan {
+  id: string;
+  observedAt: number;
+  source: NonNullable<MonitorStatus["lastSource"]>;
+  result: StoreFetchResult;
+}

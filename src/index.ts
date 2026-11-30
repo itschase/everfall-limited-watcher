@@ -2,6 +2,8 @@ import { handleInteraction } from "./commands";
 import {
   runCron,
   ingestVerifiedStoreScan,
+  normalizeExternalStoreScan,
+  fetchStoreScanForQueue,
   getArchivedListingImage,
   ensureHistoricalKnownListingsPreserved,
 } from "./scraper";
@@ -29,6 +31,20 @@ import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getListingCover } from "./listingCover";
 import { databaseUnavailableReason } from "./databaseAvailability";
+import { readReleaseQueueStatus, releaseQueueRequest, type StoreScan } from "./releaseQueueClient";
+
+async function acceptStoreScan(env: any, scan: StoreScan): Promise<Response> {
+  try {
+    const queued = await releaseQueueRequest<Record<string, unknown>>(env, "/scan", scan);
+    return Response.json({ ok: true, mode: "release-queue", ...queued }, {
+      status: 202, headers: { "Cache-Control": "no-store" },
+    });
+  } catch {
+    return Response.json({ ok: false, error: "The store check could not be saved. Retry shortly." }, {
+      status: 503, headers: { "Cache-Control": "no-store" },
+    });
+  }
+}
 
 function getLogoBinaryResponse(): Response {
   const b64Data = EF_LOGO_BASE64.replace(/^data:image\/webp;base64,/, "");
@@ -159,6 +175,18 @@ export default {
             });
           }
           if (body?.verifiedStoreSync === true) {
+            if (env.RELEASE_QUEUE) {
+              const { observedAt, scanId } = body;
+              const now = Date.now();
+              if (observedAt !== undefined && (!Number.isSafeInteger(observedAt) || observedAt <= 0 || observedAt > now + 60_000)) {
+                return Response.json({ ok: false, error: "Invalid store check time." }, { status: 400 });
+              }
+              return acceptStoreScan(env, {
+                ...normalizeExternalStoreScan(body),
+                observedAt: observedAt ?? now,
+                id: typeof scanId === "string" && /^[a-f0-9-]{36}$/.test(scanId) ? scanId : crypto.randomUUID(),
+              });
+            }
             try {
               const syncResult = await ingestVerifiedStoreScan(env, origin, body);
               return Response.json({ ok: true, mode: "external-sync", ...syncResult }, { headers: { "Cache-Control": "no-store" } });
@@ -167,6 +195,19 @@ export default {
             }
           }
         }
+      }
+      if (env.RELEASE_QUEUE) {
+        const queue = await readReleaseQueueStatus(env);
+        if (!queue) return Response.json({ ok: false, error: "Store monitoring is temporarily unavailable." }, { status: 503 });
+        if (queue.timing?.lastCheckedAt && Date.now() - queue.timing.lastCheckedAt < 60_000) {
+          return Response.json({ ok: true, checked: 0, newDrops: 0, authoritative: queue.timing.authoritative });
+        }
+        return acceptStoreScan(env, {
+          source: "cron-fetch",
+          id: crypto.randomUUID(),
+          result: await fetchStoreScanForQueue(queue.availableIds),
+          observedAt: Date.now(),
+        });
       }
       try {
         const result = await runCron(env, origin, "cron-fetch");
@@ -304,6 +345,9 @@ export default {
   },
 
   async scheduled(_controller: any, env: any, _ctx: ExecutionContext): Promise<void> {
+    if (env.RELEASE_QUEUE) {
+      _ctx.waitUntil(releaseQueueRequest(env, "/ensure", {}).catch(() => console.warn("Could not wake the release queue.")));
+    }
     const namespace = env.RICH_PRESENCE_GATEWAY;
     if (!namespace) {
       console.error("Rich Presence Durable Object binding is not configured.");

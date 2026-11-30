@@ -9,3 +9,4 @@ import { initListingCoverEncoder } from "./listingCover";
 await Promise.all([initWebp(webpModule), initListingCoverEncoder(webpEncoderModule)]);
 export default app;
 export { RichPresenceGateway } from "./richPresenceGateway";
+export { ReleaseQueue } from "./releaseQueue";
