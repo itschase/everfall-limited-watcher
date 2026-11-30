@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.11.30.1",
+    "title": "Safer handling of uploads and website files",
+    "summary": "The standalone website server now checks upload sizes and file locations more carefully.",
+    "date": "2026-11-30",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Oversized requests receive a clear size-limit response instead of continuing to consume server memory.",
+      "Website files must stay inside the public build directory."
+    ]
+  },
+  {
     "version": "2026.11.30",
     "title": "Safer sign-in and isolated test notifications",
     "summary": "Sign-in and server controls now apply stricter checks to protect your account and keep tests out of production servers.",

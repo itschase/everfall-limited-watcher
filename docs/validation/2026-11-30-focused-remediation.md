@@ -20,3 +20,10 @@ Reviewed clean source ref `e746649fc2f4181cf4b013bf6c26daf50447866b` and the res
 ## Remaining verification boundaries
 
 The deployed popup flow in embedded preview and production needs browser verification after release. The review did not establish dependency vulnerability status, full scraper correctness, database concurrency guarantees, reverse-proxy configuration or complete security coverage. Discord signature verification was inspected but replay handling was not changed; no captured signed requests or production probes were used.
+
+## Second pass: standalone Node wrapper
+
+- The Node wrapper buffered the complete body of every application POST/PUT before authentication with no size limit. An unauthenticated sender could grow the retained buffer by continuing to send data. It now rejects declared or streamed bodies over 26 MiB with HTTP 413 and connection closure, preserving the image API's 25 MiB allowance. Premature stream closure also rejects the pending read.
+- Static file serving used `candidate.startsWith(DIST_CLIENT_DIR)`. On Windows, a URL path such as `/C:/app/dist/client-private/secret.txt` can resolve to an absolute path outside `C:\app\dist\client` while satisfying that prefix. Disclosure required an existing readable sibling file and knowledge of its path. The fix uses `path.relative`, rejects parent traversal and absolute relative results, and is tested with both Windows and POSIX path implementations. It does not claim to harden symlinked deployment directories against a local filesystem attacker.
+- New stream regressions use tiny in-memory bodies; no large payload, deployed endpoint or real server availability probe is needed. Local test execution retains the sandbox limitation described above. The first remediation commit `5b022ac` passed GitHub's existing npm and Bun jobs, including 93 tests, lint, both builds and the Worker dry run. The second patch has its own commit checks.
+- No additional policy change is needed: this pass changes input limits and public-file containment, without changing collected data, cookies, retention or deletion behavior.

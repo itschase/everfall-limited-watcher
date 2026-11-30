@@ -7,6 +7,7 @@ import type { ViteDevServer } from "vite";
 import worker from "./index";
 import { initWebp } from "./eventImage";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
+import { readRequestBody, RequestBodyTooLargeError, resolveStaticFilePath } from "./nodeHttpSafety";
 
 interface MemoryKVEntry {
   value: string | Uint8Array;
@@ -277,11 +278,11 @@ async function getViteDevServer(): Promise<ViteDevServer | null> {
 
 function serveFromDist(urlPath: string): Response {
   const cleanPath = urlPath.split("?")[0].replace(/^\/+/, "");
-  const candidate = path.resolve(DIST_CLIENT_DIR, cleanPath);
+  const candidate = resolveStaticFilePath(DIST_CLIENT_DIR, urlPath);
 
   if (
     cleanPath &&
-    candidate.startsWith(DIST_CLIENT_DIR) &&
+    candidate &&
     fs.existsSync(candidate) &&
     fs.statSync(candidate).isFile()
   ) {
@@ -387,15 +388,6 @@ const ctx: ExecutionContext = {
   passThroughOnException() {},
 };
 
-function readRequestBody(req: http.IncomingMessage): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
-  });
-}
-
 function isViteDirectRequest(urlPath: string): boolean {
   const clean = urlPath.split("?")[0];
   return (
@@ -470,6 +462,15 @@ async function startServer() {
       const responseBuffer = Buffer.from(await webResponse.arrayBuffer());
       res.end(responseBuffer);
     } catch (err) {
+      if (err instanceof RequestBodyTooLargeError && !res.headersSent) {
+        res.writeHead(413, {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Connection": "close",
+          "Cache-Control": "no-store",
+        });
+        res.end("Request body too large.");
+        return;
+      }
       console.error("Unhandled request error:", err);
       if (!res.headersSent) {
         res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 — Bound Node request bodies and static-file paths
+
+- Cap Node-wrapper request bodies at 26 MiB, checking both declared length and accumulated stream bytes. Oversized bodies stop buffering and receive HTTP 413 with connection closure; aborted bodies reject rather than retaining a pending body-read promise. The limit preserves the image API's existing 25 MiB allowance.
+- Replace the static-file string-prefix check with a relative-path directory-boundary check. On Windows, an absolute drive path embedded in a URL could previously resolve to an existing sibling such as `dist/client-private` and pass the `dist/client` prefix check. Regression coverage runs Windows and POSIX path semantics on either CI platform.
+- Keep the implementation in a Node-only module; Worker modules and bindings are unchanged. Added bounded stream tests for exact-limit, declared/chunked overflow and premature-close cases. Both legal routes were reviewed: no scopes, data collection, cookies, retention, external services or deletion behavior changed, so no further policy update is required.
+
 ## 2026-11-30 — Sign-in isolation and test-notification authorization
 
 - Restricted OAuth popup handoff delivery to the callback's own origin. The receiver now requires the active popup, the exact application origin, a handoff token and a supported local destination. Production and preview origins follow the same rule without a wildcard or forwarding-header allowlist.
@@ -273,6 +279,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30.1 | 2026-11-30 | Safer handling of uploads and website files
+
+The standalone website server now checks upload sizes and file locations more carefully.
+
+### Fixes
+
+- Oversized requests receive a clear size-limit response instead of continuing to consume server memory.
+- Website files must stay inside the public build directory.
 
 ## 2026.11.30 | 2026-11-30 | Safer sign-in and isolated test notifications
 
