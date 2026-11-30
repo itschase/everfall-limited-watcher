@@ -6,6 +6,7 @@ import { createLocalD1 } from "./localD1";
 import type { ViteDevServer } from "vite";
 import worker from "./index";
 import { initWebp } from "./eventImage";
+import { initListingCoverEncoder } from "./listingCover";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import { readRequestBody, RequestBodyTooLargeError, resolveStaticFilePath } from "./nodeHttpSafety";
 
@@ -404,6 +405,7 @@ const HOST = "0.0.0.0";
 
 async function startServer() {
   await initWebp(await WebAssembly.compile(fs.readFileSync(path.resolve(import.meta.dirname, "../node_modules/@jsquash/webp/codec/dec/webp_dec.wasm"))));
+  await initListingCoverEncoder(await WebAssembly.compile(fs.readFileSync(path.resolve(import.meta.dirname, "../node_modules/@jsquash/webp/codec/enc/webp_enc.wasm"))));
   const vite = await getViteDevServer();
   env.ASSETS = createAssetsFetcher(vite);
 

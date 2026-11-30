@@ -1,13 +1,20 @@
-import jpeg from "jpeg-js";
+import createWebpEncoder from "@jsquash/webp/codec/enc/webp_enc.js";
+import { defaultOptions } from "@jsquash/webp/meta.js";
+import { initEmscriptenModule } from "@jsquash/webp/utils.js";
 import { decodeListingImage } from "./eventImage";
 
 const COVER_WIDTH = 640;
 const COVER_HEIGHT = 460;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_SOURCE_PIXELS = 8_000_000;
+let encoder: Awaited<ReturnType<typeof createWebpEncoder>> | undefined;
+
+export async function initListingCoverEncoder(module: WebAssembly.Module) {
+  encoder = await initEmscriptenModule(createWebpEncoder, module);
+}
 
 export function listingCoverKey(listingId: string, index: number) {
-  return `media-cover:v1:${listingId}:${index}`;
+  return `media-cover:v2:${listingId}:${index}`;
 }
 
 function canDecodeCover(source: ArrayBuffer): boolean {
@@ -38,7 +45,7 @@ function canDecodeCover(source: ArrayBuffer): boolean {
 }
 
 export async function encodeListingCover(source: ArrayBuffer): Promise<Uint8Array | null> {
-  if (!canDecodeCover(source)) return null;
+  if (!encoder || !canDecodeCover(source)) return null;
   const image = await decodeListingImage(source);
   if (image.width * image.height > MAX_SOURCE_PIXELS) return null;
   const scale = Math.min(1, COVER_WIDTH / image.width, COVER_HEIGHT / image.height);
@@ -62,8 +69,8 @@ export async function encodeListingCover(source: ArrayBuffer): Promise<Uint8Arra
       data[dest + 3] = 255;
     }
   }
-  const encoded = jpeg.encode({ width, height, data }, 76).data;
-  return encoded.byteLength < source.byteLength ? encoded : null;
+  const encoded = encoder.encode(data, width, height, { ...defaultOptions, quality: 76, method: 2 });
+  return encoded && encoded.byteLength < source.byteLength ? encoded.slice() : null;
 }
 
 export async function getListingCover(bucket: R2Bucket | undefined, id: string, index: number, request: Request): Promise<Response> {
@@ -74,8 +81,8 @@ export async function getListingCover(bucket: R2Bucket | undefined, id: string, 
   const coverKey = listingCoverKey(id, index);
   const source = await bucket.head(sourceKey);
   if (!source || source.size > MAX_SOURCE_BYTES) return fallback();
-  const etag = `"cover-v1-${source.etag}"`;
-  const headers = { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=600", ETag: etag };
+  const etag = `"cover-v2-${source.etag}"`;
+  const headers = { "Content-Type": "image/webp", "Cache-Control": "public, max-age=600", ETag: etag };
   const cached = await bucket.get(coverKey);
   if (cached?.customMetadata?.sourceEtag === source.etag) {
     if (request.headers.get("If-None-Match") === etag) {
@@ -97,7 +104,7 @@ export async function getListingCover(bucket: R2Bucket | undefined, id: string, 
   if (!bytes) return fallback();
   // If the original changed while the cover was built, use the current original.
   if ((await bucket.head(sourceKey))?.etag !== source.etag) return fallback();
-  await bucket.put(coverKey, bytes, { httpMetadata: { contentType: "image/jpeg" }, customMetadata: { sourceEtag: source.etag } });
+  await bucket.put(coverKey, bytes, { httpMetadata: { contentType: "image/webp" }, customMetadata: { sourceEtag: source.etag } });
   if ((await bucket.head(sourceKey))?.etag !== source.etag) return fallback();
   return new Response(bytes as Uint8Array<ArrayBuffer>, { headers });
 }

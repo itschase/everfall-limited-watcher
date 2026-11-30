@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import jpeg from "jpeg-js";
 import { createSessionToken } from "../../admin";
 import { handleApiRequest } from "../../api";
 import { setCachedUserGuilds } from "../../d1";
-import { encodeListingCover, getListingCover, listingCoverKey } from "../../listingCover";
+import { decodeListingImage, initWebp } from "../../eventImage";
+import { encodeListingCover, getListingCover, initListingCoverEncoder, listingCoverKey } from "../../listingCover";
 import { appendDeliveryLog, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, upsertListingRecord } from "../../kv";
 import { createLocalD1 } from "../../localD1";
 import { ingestVerifiedStoreScan } from "../../scraper";
@@ -114,12 +116,15 @@ test("homepage catalog is capped and keeps prices and presentation settings out 
 });
 
 test("a revisioned cover shrinks the source and refreshes when the original is replaced", async () => {
+  const codec = new URL("../../../node_modules/@jsquash/webp/codec/", import.meta.url);
+  await initWebp(await WebAssembly.compile(await readFile(new URL("dec/webp_dec.wasm", codec))));
+  await initListingCoverEncoder(await WebAssembly.compile(await readFile(new URL("enc/webp_enc.wasm", codec))));
   const width = 1000, height = 600;
   const pixels = new Uint8Array(width * height * 4).map((_, i) => (i * 11 + Math.floor(i / 127) * 43) % 256);
   const bytes = Uint8Array.from(jpeg.encode({ data: pixels, width, height }, 90).data);
   const resized = await encodeListingCover(bytes.buffer);
   assert.ok(resized && resized.byteLength < bytes.byteLength);
-  assert.equal(jpeg.decode(resized).width, 640);
+  assert.equal((await decodeListingImage(Uint8Array.from(resized).buffer)).width, 640);
   const id = "9000001";
   const files = new Map<string, { etag: string; bytes: Uint8Array; customMetadata?: Record<string, string> }>();
   const sourceKey = `media:${id}:0`;
@@ -141,12 +146,12 @@ test("a revisioned cover shrinks the source and refreshes when the original is r
   };
   const url = `${origin}/media/listings/${id}/0/cover/1`;
   const firstCover = await getListingCover(bucket, id, 0, new Request(url));
-  assert.equal(firstCover.headers.get("etag"), '"cover-v1-first"');
+  assert.equal(firstCover.headers.get("etag"), '"cover-v2-first"');
   assert.equal(files.get(listingCoverKey(id, 0))?.customMetadata?.sourceEtag, "first");
-  assert.equal((await getListingCover(bucket, id, 0, new Request(url, { headers: { "If-None-Match": '"cover-v1-first"' } }))).status, 304);
+  assert.equal((await getListingCover(bucket, id, 0, new Request(url, { headers: { "If-None-Match": '"cover-v2-first"' } }))).status, 304);
   files.set(sourceKey, { etag: "second", bytes });
   const secondCover = await getListingCover(bucket, id, 0, new Request(url.replace(/1$/, "2")));
-  assert.equal(secondCover.headers.get("etag"), '"cover-v1-second"');
+  assert.equal(secondCover.headers.get("etag"), '"cover-v2-second"');
   files.delete(sourceKey);
   assert.equal((await getListingCover(bucket, id, 0, new Request(url))).status, 302);
 });
