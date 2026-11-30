@@ -1,4 +1,5 @@
 import { ListingPrice } from "./ListingPrice";
+import { VehicleTechnicalDetails } from "./VehicleTechnicalDetails";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -282,13 +283,9 @@ export function VehicleDetailCard({
                 {images.length} angle{images.length === 1 ? "" : "s"}
               </p>
             </div>
-            <details className="min-w-0">
-              <summary className="cursor-pointer text-muted-foreground">Technical Details</summary>
-              <span className="mt-2 block text-muted-foreground">Last store response</span>
-              <p className="mt-1 font-mono font-medium text-zinc-200">
-                {listing.lastHttpStatus ? `HTTP ${listing.lastHttpStatus}` : "Archived Record"}
-              </p>
-            </details>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <VehicleTechnicalDetails key={listing.id} listing={listing} />
+            </div>
             {presentation.effective.tradingRestriction && (
               <div>
                 <span className="text-muted-foreground">Trading Rule</span>

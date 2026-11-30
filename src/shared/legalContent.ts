@@ -2,7 +2,7 @@ import type { LegalPageContentConfig } from "./presentation";
 import { LEGACY_LEGAL_CONTENT } from "./legacyLegalContent";
 import { safePageDestination } from "./pageSections";
 
-export const LEGAL_CONTENT_VERSION = 2;
+export const LEGAL_CONTENT_VERSION = 3;
 export const LEGAL_SECTION_LIMIT = 24;
 export const LEGAL_BODY_LIMIT = 12000;
 
@@ -10,7 +10,7 @@ const clause = (id: string, heading: string, body: string) => ({ id, heading, bo
 const metadata = {
   contentVersion: LEGAL_CONTENT_VERSION,
   showHeader: true, showSections: true, showContact: true,
-  badgeText: "", subheading: "", effectiveDate: "November 28, 2026",
+  badgeText: "", subheading: "", effectiveDate: "November 30, 2026",
   operatorName: "Chase", operatorCountry: "United States",
   contactEmail: "21324442+itschase@users.noreply.github.com",
   contactUrl: "https://github.com/itschase",
@@ -19,7 +19,13 @@ const metadata = {
   spacingPreset: "standard" as const, sectionAlignment: "left" as const,
 };
 
-export const DEFAULT_LEGAL_CONTENT: Record<"privacy" | "terms", LegalPageContentConfig> = {
+const DELIVERY_DISCLOSURES: Record<string, string> = {
+  "priv-2": "Signed-in server managers can view delivery times, Discord message links and update status for the servers they manage. The service administrator can view tracked deliveries across configured servers.",
+  "priv-3": "Smaller copies of archived images may be stored for vehicle cards.",
+  "terms-3": "The service may retry a sold-out edit on an existing tracked announcement. Server managers may also request that edit for a server they manage.",
+};
+
+const BUILT_IN_LEGAL_CONTENT: Record<"privacy" | "terms", LegalPageContentConfig> = {
   privacy: { ...metadata, heading: "Privacy Policy", sections: [
     clause("priv-1", "Information we collect", "Chase, based in the United States, operates Everfall Limited Watcher. This policy covers the website, Discord bot, and related monitoring tools. Discord sign-in requests the identify and guilds OAuth2 scopes. Discord provides account identifiers, username and available profile appearance, and basic information about your servers. We use management permissions to determine which servers you may configure. Bot installation uses the bot and applications.commands scopes; channel, role, message and event access also depends on Discord permissions. These permissions are distinct from your sign-in scopes."),
     clause("priv-2", "How information is used", "We use account and server information to authenticate users, verify access, display account appearance, save configuration, and deliver requested Discord features. Stored server information includes server, channel and role identifiers, notification preferences, message and event identifiers, widget settings, synchronization results and automation errors. Optional pinning, sticky widgets and scheduled events use these records and relevant channel permissions. Sticky positioning inspects recent channel message identifiers and types; the service does not maintain an archive of member chat content. Administrator-selected message recovery may inspect a specified message to verify authorship and reconnect updates."),
@@ -44,9 +50,34 @@ export const DEFAULT_LEGAL_CONTENT: Record<"privacy" | "terms", LegalPageContent
   ] },
 };
 
+function addDeliveryDisclosure(section: LegalPageContentConfig["sections"][number]) {
+  const disclosure = DELIVERY_DISCLOSURES[section.id];
+  return disclosure ? { ...section, body: `${section.body} ${disclosure}` } : section;
+}
+
+export const DEFAULT_LEGAL_CONTENT: typeof BUILT_IN_LEGAL_CONTENT = {
+  privacy: { ...BUILT_IN_LEGAL_CONTENT.privacy, sections: BUILT_IN_LEGAL_CONTENT.privacy.sections.map(addDeliveryDisclosure) },
+  terms: { ...BUILT_IN_LEGAL_CONTENT.terms, sections: BUILT_IN_LEGAL_CONTENT.terms.sections.map(addDeliveryDisclosure) },
+};
+
 /** Upgrade only exact built-ins. Never replace owner-authored clauses or metadata. */
 export function migrateLegalContent(input: Partial<LegalPageContentConfig> | undefined, kind: "privacy" | "terms"): Partial<LegalPageContentConfig> | undefined {
   if (!input || input.contentVersion === LEGAL_CONTENT_VERSION) return input;
+  if (input.contentVersion === 2) {
+    let changed = false;
+    const sections = Array.isArray(input.sections) ? input.sections.map(section => {
+      if (!section) return section;
+      const builtIn = BUILT_IN_LEGAL_CONTENT[kind].sections.find(candidate => candidate.id === section.id);
+      if (!builtIn || section.heading !== builtIn.heading || section.body !== builtIn.body) return section;
+      const updated = addDeliveryDisclosure(section);
+      changed ||= updated !== section;
+      return updated;
+    }) : undefined;
+    return {
+      ...input, sections, contentVersion: LEGAL_CONTENT_VERSION,
+      ...(changed && input.effectiveDate === "November 28, 2026" ? { effectiveDate: metadata.effectiveDate } : {}),
+    };
+  }
   const legacy = LEGACY_LEGAL_CONTENT[kind];
   const defaults = DEFAULT_LEGAL_CONTENT[kind];
   const sections = input.sections;

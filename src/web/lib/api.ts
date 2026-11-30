@@ -195,8 +195,22 @@ export interface ListingItem {
   soldOutAt: number | null;
   lastHttpStatus: number | null;
   readiness: "ready" | "incomplete";
+  coverUrl?: string;
   presentation?: NormalizedListingPresentation;
 }
+
+export interface ListingDeliveryReceipt {
+  guildId: string;
+  guildName: string;
+  channelName: string | null;
+  messageUrl: string;
+  sentAt: number;
+  updatedSoldOutAt: number | null;
+  soldOutUpdated: boolean;
+  needsSoldOutUpdate: boolean;
+}
+
+export type HomeListingsResponse = Pick<PublicListingsResponse, "listings" | "catalogVersion" | "hasMoreArchive">;
 
 export interface PublicListingsResponse {
   listings: ListingItem[];

@@ -39,7 +39,7 @@ export function FeaturesPage() {
 
   const { data: statusHeartbeat } = useQuery({
     queryKey: ["public-status"],
-    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/status"),
+    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/heartbeat", { credentials: "omit", cache: "default" }),
     staleTime: 30_000,
     refetchInterval: 45_000,
     refetchIntervalInBackground: false,

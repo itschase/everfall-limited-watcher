@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 — Tracked sold-out repair and faster public archive loading
+
+- Expose saved Discord delivery records on vehicle details through a private, per-listing endpoint with server authorization. Allow targeted sold-out edits and bounded automatic catch-up for recently failed edits, with no new announcement or role mention.
+- Summarize retained monitor and delivery logs in Admin and flag incomplete listing details or gallery media that still relies on the storefront.
+- Start the homepage catalog request before the route chunk loads. Serve a bounded catalog query and a compact heartbeat, keep the last loaded catalog on refresh errors, and use revisioned smaller covers while preserving the original galleries.
+- Document the visibility of tracked delivery records and the use of smaller archived image copies in the built-in Privacy Policy and Terms, preserving owner-edited clauses.
+
 ## 2026-11-30 — Bound Node request bodies and static-file paths
 
 - Cap Node-wrapper request bodies at 26 MiB, checking both declared length and accumulated stream bytes. Oversized bodies stop buffering and receive HTTP 413 with connection closure; aborted bodies reject rather than retaining a pending body-read promise. The limit preserves the image API's existing 25 MiB allowance.
@@ -279,6 +286,24 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30.2 | 2026-11-30 | Faster vehicle browsing and clearer Discord updates
+
+Vehicles load sooner on the homepage, and server managers can check and repair their Discord announcements from vehicle details.
+
+### New additions
+
+- Server managers can open the original Discord announcement from a vehicle’s Technical Details and retry a missed sold-out update.
+- The monitoring dashboard summarizes recent checks and deliveries and flags vehicle details or photos that need attention.
+
+### Improvements
+
+- The homepage starts loading vehicles sooner and uses smaller covers. Full-size photos are still available in the gallery.
+- The watcher can catch up a missed sold-out edit on the original announcement without pinging members again.
+
+### Fixes
+
+- A loading failure shows a Retry button. If the archive was already loaded, its vehicles stay visible during a failed refresh.
 
 ## 2026.11.30.1 | 2026-11-30 | Safer handling of uploads and website files
 

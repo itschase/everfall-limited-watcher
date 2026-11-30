@@ -8,6 +8,8 @@ import {
   getDeliveryLogs,
   getGuildConfig,
   getGuildSentMessages,
+  getPendingSoldOutEdits,
+  getTrackedListingMessage,
   getListingHistory,
   getListingOverridesMap,
   getListingRecordById,
@@ -1180,7 +1182,7 @@ export async function updateSentListingEmbedForGuild(
   env: any,
   car: CarListing,
   guildId: string,
-  options: { overrideMessageId?: string; overrideChannelId?: string } = {}
+  options: { overrideMessageId?: string; overrideChannelId?: string; method?: "auto" | "manual" } = {}
 ): Promise<{ ok: boolean; messageId?: string; channelId?: string; error?: string; skippedNotSent?: boolean }> {
   const token = env.DISCORD_BOT_TOKEN;
   if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured." };
@@ -1237,7 +1239,7 @@ export async function updateSentListingEmbedForGuild(
     guildId,
     channelId: ref.channelId,
     messageId: ref.messageId,
-    method: "manual",
+    method: options.method ?? "manual",
     environment,
     status: res.ok ? "updated" : "failed",
     httpStatus: res.httpStatus,
@@ -1266,11 +1268,27 @@ export async function updateSoldOutListingEmbeds(
   env: any,
   listingId: string
 ): Promise<number> {
-  const history = await getListingHistory(env);
-  const record = history.find((r) => r.id === listingId);
-  if (!record) return 0;
+  const record = await getListingRecordById(env, listingId);
+  if (!record || record.isAvailable) return 0;
+  const car = soldOutListing(record);
+  const guildIds = await getAllGuildIds(env);
+  let updatedCount = 0;
 
-  const car: CarListing = {
+  for (const guildId of guildIds) {
+    const meta = await getTrackedListingMessage(env, guildId, listingId);
+    if (!meta?.messageId || !meta.channelId || meta.isSoldOutRendered) continue;
+    const res = await updateSentListingEmbedForGuild(env, car, guildId, {
+      overrideChannelId: meta.channelId,
+      overrideMessageId: meta.messageId,
+      method: "auto",
+    });
+    if (res.ok) updatedCount++;
+  }
+  return updatedCount;
+}
+
+function soldOutListing(record: import("./kv").ListingRecord): CarListing {
+  return {
     ...record.payload,
     id: record.id,
     detectedAt: record.firstSeenAt,
@@ -1279,21 +1297,33 @@ export async function updateSoldOutListingEmbeds(
     isAvailable: record.isAvailable,
   };
 
-  const guildIds = await getAllGuildIds(env);
-  let updatedCount = 0;
+}
 
-  for (const guildId of guildIds) {
-    const sentMap = await getGuildSentMessages(env, guildId);
-    const meta = sentMap[listingId];
-    if (!meta?.messageId || meta.isSoldOutRendered) continue;
-    const res = await updateSentListingEmbedForGuild(env, car, guildId, {
-      overrideChannelId: meta.channelId,
-      overrideMessageId: meta.messageId,
-    });
-    if (res.ok) updatedCount++;
+export async function retryTrackedSoldOutEdit(env: any, listingId: string, guildId: string, method: "auto" | "manual" = "manual") {
+  const [record, meta] = await Promise.all([
+    getListingRecordById(env, listingId),
+    getTrackedListingMessage(env, guildId, listingId),
+  ]);
+  if (!record || !meta?.messageId || !meta.channelId) return { status: 404, error: "No tracked announcement was found." };
+  if (record.isAvailable) return { status: 409, error: "This vehicle is still recorded as in stock." };
+  if (meta.isSoldOutRendered) return { status: 200 };
+  const edit = await updateSentListingEmbedForGuild(env, soldOutListing(record), guildId, {
+    overrideChannelId: meta.channelId, overrideMessageId: meta.messageId, method,
+  });
+  return edit.ok ? { status: 200 } : { status: 502, error: edit.error || "Discord could not update the tracked announcement." };
+}
+
+async function catchUpSoldOutEdits(env: any) {
+  if (!env.DISCORD_BOT_TOKEN) return;
+  const now = Date.now();
+  const pending = await getPendingSoldOutEdits(env, now);
+  if (pending.length === 0) return;
+  const logs = await getDeliveryLogs(env);
+  for (const { guild_id: guildId, listing_id: listingId } of pending) {
+    const previous = logs.find(log => log.guildId === guildId && log.listingId === listingId && log.status === "failed" && log.messageId && log.method !== "test");
+    if (previous && (previous.httpStatus === 403 || previous.httpStatus === 404 || now - previous.timestamp < 25 * 60_000)) continue;
+    await retryTrackedSoldOutEdit(env, listingId, guildId, "auto");
   }
-
-  return updatedCount;
 }
 
 export interface ParsedDiscordMessageRef {
@@ -2751,6 +2781,7 @@ export async function runCron(
     }
 
     if (checkedStore) {
+      await catchUpSoldOutEdits(env).catch(error => console.error("Sold-out catch-up failed:", error));
       if (snapshot) await runServerAutomations(env, snapshot);
       await refreshAllWidgets(env, originHint, {
         trigger: source,
@@ -2896,6 +2927,7 @@ export async function ingestVerifiedStoreScan(
         await updateSoldOutListingEmbeds(env, soldId);
       }
     }
+    await catchUpSoldOutEdits(env).catch(error => console.error("Sold-out catch-up failed:", error));
   }
 
   await recordMonitorAttempt(env, source, result, synced.newDiscoveries, {

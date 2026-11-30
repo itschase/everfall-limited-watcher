@@ -68,6 +68,8 @@ export function HomePageSections({
   listings = [],
   isLoading = false,
   isFetching = false,
+  listingsFailed = false,
+  onRetryListings,
   isStatusFetching = false,
   hasListingsData = true,
   hasMoreArchive = false,
@@ -91,6 +93,8 @@ export function HomePageSections({
   listings?: ListingItem[];
   isLoading?: boolean;
   isFetching?: boolean;
+  listingsFailed?: boolean;
+  onRetryListings?: () => void;
   isStatusFetching?: boolean;
   hasListingsData?: boolean;
   hasMoreArchive?: boolean;
@@ -377,13 +381,24 @@ export function HomePageSections({
                 </div>
               </div>
 
+              {listingsFailed && (
+                <Card className="mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="status">
+                  <p className="text-sm text-muted-foreground">
+                    {hasListingsData ? "Couldn’t refresh the archive. Showing the last loaded vehicles." : "Couldn’t load vehicles."}
+                  </p>
+                  <Button variant="outline" size="sm" disabled={isFetching} onClick={onRetryListings}>
+                    {isFetching ? "Retrying…" : "Retry"}
+                  </Button>
+                </Card>
+              )}
+
               {isLoading ? (
-                <div className="mt-8 grid gap-6 md:grid-cols-3">
+                <div className="mt-8 grid gap-6 md:grid-cols-3" aria-busy="true" aria-label="Loading vehicles">
                   {[0, 1, 2].map((skeleton) => (
                     <Skeleton key={skeleton} className="h-[420px] w-full rounded-xl" />
                   ))}
                 </div>
-              ) : filteredListings.length === 0 ? (
+              ) : listingsFailed && !hasListingsData ? null : filteredListings.length === 0 ? (
                 <Card className={cn("mt-8 p-10 text-center", surfaceCls)}>
                   <p className="text-sm font-semibold text-white">
                     {statusFilter === "all" ? homePageCopy.archiveEmptyTitle : "No Matching Releases"}

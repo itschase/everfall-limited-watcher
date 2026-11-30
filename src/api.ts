@@ -2,6 +2,7 @@ import { legalContentErrors } from "./shared/legalContent";
 import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getEffectiveListingPrice, getListingPriceOverrides, setManualListingPrice } from "./listingPrices";
 import { normalizeListingPrice } from "./shared/listingPrice";
+import { listingCoverKey } from "./listingCover";
 import { checkAutomationReadiness } from "./automationReadiness";
 import { runServerAutomations } from "./serverAutomation";
 import {
@@ -23,10 +24,15 @@ import {
   getGuildConfig,
   getGuildSentMessages,
   getListingHistory,
+  getListingRecordById,
+  getListingOverride,
   getListingOverridesMap,
+  getRecentCatalog,
+  getTrackedListingMessage,
   getMonitorLogs,
   getMonitorStatus,
   getPresentationConfig,
+  getPresentationHeartbeat,
   getWidgetDeployment,
   getWidgetDeploymentById,
   ListingRecord,
@@ -67,6 +73,7 @@ import {
   refreshAllWidgets,
   refreshWidgetById,
   resolvePublicOrigin,
+  retryTrackedSoldOutEdit,
   sendDiscordChannelMessage,
   updateSentListingEmbedForGuild,
 } from "./scraper";
@@ -385,7 +392,8 @@ export async function handleApiRequest(
   }
 
   // 1b. Lightweight Public Monitor Heartbeat & Catalog Version (edge-cached & busted on change)
-  if (method === "GET" && url.pathname === "/api/public/status") {
+  if (method === "GET" && (url.pathname === "/api/public/status" || url.pathname === "/api/public/heartbeat")) {
+    const compact = url.pathname === "/api/public/heartbeat";
     const edgeCache = getEdgeCache();
     const cacheKey = getPublicCacheRequest(env, url);
     if (edgeCache) {
@@ -397,9 +405,10 @@ export async function handleApiRequest(
       }
     }
 
-    const [monitorStatus, presentationBundle, botHealth] = await Promise.all([
+    const [monitorStatus, presentation, botHealth] = await Promise.all([
       getMonitorStatus(env),
-      getPresentationConfig(env),
+      compact ? getPresentationHeartbeat(env).then(summary => ({ ...summary, bundle: null }))
+        : getPresentationConfig(env).then(bundle => ({ version: bundle.version, minutes: bundle.pages?.site?.storeCheckIntervalMinutes, bundle })),
       checkBotHealthSnapshot(env, false),
     ]);
     let catalogVersion = monitorStatus?.catalogVersion ?? 0;
@@ -421,20 +430,18 @@ export async function handleApiRequest(
       {
         ok: true,
         botStatus: getBotStatus(env, monitorStatus, botHealth),
-        botHealth,
-        monitorStatus,
+        ...(compact ? { monitorStatus: monitorStatus && { checkedAt: monitorStatus.checkedAt, lastSuccessAt: monitorStatus.lastSuccessAt, lastSource: monitorStatus.lastSource, listingCount: monitorStatus.listingCount, authoritative: monitorStatus.authoritative } } : { botHealth, monitorStatus }),
         monitorHealth: computeMonitorHealth(monitorStatus),
-        scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
+        scheduledIntervalMs: getStoreCheckIntervalMs({ storeCheckIntervalMinutes: presentation.minutes }),
         lastCheckedAt: monitorStatus?.checkedAt ?? null,
         lastSuccessAt: monitorStatus?.lastSuccessAt ?? null,
         authoritative: monitorStatus?.authoritative ?? null,
         catalogVersion,
-        presentationVersion: presentationBundle.version,
+        presentationVersion: presentation.version,
         totalCount: listingSummary.total,
         availableCount: listingSummary.available,
         soldOutCount: listingSummary.soldOut,
-        hero: presentationBundle.hero,
-        pages: presentationBundle.pages || DEFAULT_SITE_PAGES_CONFIG,
+        ...(presentation.bundle ? { hero: presentation.bundle.hero, pages: presentation.bundle.pages || DEFAULT_SITE_PAGES_CONFIG } : {}),
       },
       25
     );
@@ -446,6 +453,28 @@ export async function handleApiRequest(
       }
     }
     return res;
+  }
+
+  if (method === "GET" && url.pathname === "/api/public/home-listings") {
+    const cache = getEdgeCache();
+    const key = getPublicCacheRequest(env, url);
+    const hit = await cache?.match(key).catch(() => undefined);
+    if (hit) return hit;
+    await ensureHistoricalKnownListingsPreserved(env, origin);
+    const { records, overrides, version, summary } = await getRecentCatalog(env, 10);
+    const response = publicCachedJson({
+      listings: records.map(record => {
+        const listing = serializeListing(record, overrides[record.id]);
+        const coverPath = typeof listing.images[0] === "string"
+          ? listing.images[0].match(/\/media\/listings\/(\d{1,64})\/([0-9])$/) : null;
+        const coverUrl = coverPath?.[1] === record.id ? `${coverPath[0]}/cover/${version}` : undefined;
+        return { ...listing, coverUrl };
+      }),
+      catalogVersion: version,
+      hasMoreArchive: summary.total > records.length,
+    }, 45);
+    await cache?.put(key, response.clone()).catch(() => undefined);
+    return response;
   }
 
   // 1c. Sanitized Public Presentation Templates (edge-cached & busted on /api/admin/presentation save)
@@ -558,13 +587,12 @@ export async function handleApiRequest(
     }
 
     await ensureHistoricalKnownListingsPreserved(env, origin);
-    const [snapshot, monitorStatus, overridesMap] = await Promise.all([
-      getCatalogSnapshot(env),
+    const [record, monitorStatus, override] = await Promise.all([
+      getListingRecordById(env, packageId),
       getMonitorStatus(env),
-      getListingOverridesMap(env),
+      getListingOverride(env, packageId),
     ]);
 
-    const record = snapshot.records.find((r) => r.id === packageId);
     if (!record) {
       return json(
         {
@@ -578,7 +606,7 @@ export async function handleApiRequest(
     return publicCachedJson(
       {
         ok: true,
-        listing: serializeListing(record, overridesMap[record.id] || null),
+        listing: serializeListing(record, override),
         monitorStatus,
         monitorHealth: computeMonitorHealth(monitorStatus),
         publicOrigin: resolvePublicOrigin(env, origin),
@@ -589,6 +617,41 @@ export async function handleApiRequest(
 
   // Authenticated routes below
   const user = await getCurrentSessionUser(request, env);
+
+  const listingDeliveryMatch = url.pathname.match(/^\/api\/history\/(\d{1,64})\/deliveries(?:\/(\d{17,20})\/retry)?$/);
+  if (listingDeliveryMatch) {
+    if (!user) return json({ error: "Authentication required." }, 401);
+    const [, listingId, guildId] = listingDeliveryMatch;
+    if (method === "POST" && guildId) {
+      if (!user.isAdmin) {
+        const authorization = await requireManagedGuild(env, user, guildId);
+        if (authorization.error) return authorization.error;
+      }
+      const result = await retryTrackedSoldOutEdit(env, listingId, guildId);
+      return result.status === 200 ? json({ ok: true }) : json({ error: result.error }, result.status);
+    }
+    if (method !== "GET" || guildId) return json({ error: "Method not allowed." }, 405);
+    const record = await getListingRecordById(env, listingId);
+    if (!record) return json({ error: "Vehicle not found." }, 404);
+    const guilds: { id: string; name: string }[] = user.isAdmin
+      ? await Promise.all([getAllGuildIds(env), getBotGuilds(env)]).then(([ids, botGuilds]) => {
+        const names = new Map(botGuilds.map(guild => [guild.id, guild.name]));
+        return ids.map(id => ({ id, name: names.get(id) || `Server ${id}` }));
+      })
+      : await getManagedGuildsForUser(env, user.id);
+    const tracked = await Promise.all(guilds.map(async guild => {
+      const message = await getTrackedListingMessage(env, guild.id, listingId);
+      if (!message?.messageId || !message.channelId) return null;
+      const channel = (await getGuildControlOptions(env, guild.id)).channels.find(channel => channel.id === message.channelId);
+      return {
+        guildId: guild.id, guildName: guild.name, channelName: channel?.name ?? null,
+        messageUrl: `https://discord.com/channels/${guild.id}/${message.channelId}/${message.messageId}`,
+        sentAt: message.sentAt, updatedSoldOutAt: message.updatedSoldOutAt ?? null,
+        soldOutUpdated: Boolean(message.isSoldOutRendered), needsSoldOutUpdate: !record.isAvailable && !message.isSoldOutRendered,
+      };
+    }));
+    return json({ deliveries: tracked.filter(Boolean) });
+  }
   if (method === "GET" && url.pathname === "/api/changelog") {
     if (!user) return json({ error: "Authentication required." }, 401);
     return json({ entries: await getReleaseNotes(env) });
@@ -3076,6 +3139,7 @@ export async function handleApiRequest(
           await r2.delete(key).catch(() => null);
           if (kv) await kv.delete(key).catch(() => null);
         }
+        await r2.delete(listingCoverKey(listingId, newIdx)).catch(() => null);
       }
 
       await syncRecordUrlsFromStorage(listingId);
@@ -3123,6 +3187,7 @@ export async function handleApiRequest(
 
       const key = `media:${listingId}:${slotIndex}`;
       await r2.put(key, fileBytes, { httpMetadata: { contentType: mimeType } });
+      await r2.delete(listingCoverKey(listingId, slotIndex)).catch(() => null);
       if (kv) await kv.delete(key).catch(() => null);
 
       await syncRecordUrlsFromStorage(listingId);
@@ -3141,6 +3206,7 @@ export async function handleApiRequest(
       const kv = env.DISCORD_BOT as KVNamespace | undefined;
       const key = `media:${listingId}:${slotIndex}`;
       if (r2) await r2.delete(key).catch(() => null);
+      if (r2) await r2.delete(listingCoverKey(listingId, slotIndex)).catch(() => null);
       if (kv) await kv.delete(key).catch(() => null);
 
       await syncRecordUrlsFromStorage(listingId, slotIndex);

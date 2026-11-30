@@ -31,6 +31,7 @@ import {
 } from "../../../shared/appConfig";
 import { formatLocalDateTime, formatLocalTime, safeExternalUrl } from "@/lib/utils";
 import { ADMIN_OVERVIEW_KEY, useAdminOverview } from "./useAdminOverview";
+import { MonitorStatistics } from "./MonitorStatistics";
 import { AppShell } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -370,6 +371,8 @@ export function AdminMonitorPage() {
             </Card>
           </div>
         )}
+
+        {data && <MonitorStatistics checks={monitorLogs} deliveries={data.deliveryLogs} listings={listings} expectedIntervalMs={data.scheduledIntervalMs} />}
 
         {/* Last Manual Scan / Active Notice Banner */}
         {(lastScanSummary || monitor?.notice) && (

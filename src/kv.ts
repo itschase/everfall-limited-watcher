@@ -331,7 +331,9 @@ export async function purgePublicEdgeCaches(originHint?: string): Promise<void> 
   await Promise.all(
     [...origins].flatMap((origin) => [
       edgeCache.delete(new Request(`${origin}/api/public/status`, { method: "GET" })).catch(() => false),
+      edgeCache.delete(new Request(`${origin}/api/public/heartbeat`, { method: "GET" })).catch(() => false),
       edgeCache.delete(new Request(`${origin}/api/public/listings`, { method: "GET" })).catch(() => false),
+      edgeCache.delete(new Request(`${origin}/api/public/home-listings`, { method: "GET" })).catch(() => false),
       edgeCache.delete(new Request(`${origin}/api/public/presentation`, { method: "GET" })).catch(() => false),
     ])
   );
@@ -1236,6 +1238,36 @@ export async function getLatestListingRecord(env: any): Promise<ListingRecord | 
   return listingRowToRecord(await db.prepare("SELECT id, first_seen_at, last_seen_at, last_verified_at, sold_out_at, is_available, last_http_status, payload_json FROM listings ORDER BY first_seen_at DESC, id DESC LIMIT 1").first());
 }
 
+export async function getRecentCatalog(env: any, limit: number) {
+  const db = getD1Database(env);
+  if (!db) {
+    const snapshot = await getCatalogSnapshot(env);
+    return { version: snapshot.version, summary: summarizeRecords(snapshot.records), records: snapshot.records.slice(0, limit), overrides: await getListingOverridesMap(env) };
+  }
+  await Promise.all([ensureListingsMigrated(db, env.DISCORD_BOT), ensureOverridesMigrated(db, env.DISCORD_BOT)]);
+  const [page, counts, version] = await db.batch<Record<string, unknown>>([
+    db.prepare(`SELECT recent.*, o.data_json AS override_json
+      FROM (SELECT * FROM listings ORDER BY first_seen_at DESC, id DESC LIMIT ?) recent
+      LEFT JOIN listing_overrides o ON o.listing_id = recent.id
+      ORDER BY recent.first_seen_at DESC, recent.id DESC`).bind(limit),
+    db.prepare("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE is_available = 1) AS available FROM listings"),
+    db.prepare("SELECT value_json FROM monitor_state WHERE key = 'catalog:version'"),
+  ]);
+  const overrides: Record<string, VehicleMetadataOverride> = {};
+  const records: ListingRecord[] = [];
+  for (const row of page.results) {
+    const record = listingRowToRecord(row);
+    if (!record) continue;
+    records.push(record);
+    if (typeof row.override_json === "string") {
+      try { overrides[record.id] = JSON.parse(row.override_json); } catch { /* Ignore a damaged override. */ }
+    }
+  }
+  const total = Number(counts.results[0]?.total || 0);
+  const available = Number(counts.results[0]?.available || 0);
+  return { records, overrides, version: Number(version.results[0]?.value_json) || (total ? 1 : 0), summary: { total, available, soldOut: total - available } };
+}
+
 export async function getListingHistory(env: any): Promise<ListingRecord[]> {
   const snapshot = await getCatalogSnapshot(env);
   return snapshot.records;
@@ -1346,6 +1378,39 @@ export async function updateListingImages(
 }
 
 // ---------- Per-Server (Guild) Delivery Tracking ----------
+
+export async function getTrackedListingMessage(env: any, guildId: string, listingId: string): Promise<SentListingMessageMeta | null> {
+  const db = getD1Database(env);
+  if (!db) return (await getGuildSentMessages(env, guildId))[listingId] || null;
+  await ensureGuildMessagesMigrated(db, env.DISCORD_BOT, guildId);
+  const row = await db.prepare("SELECT * FROM guild_messages WHERE guild_id = ? AND listing_id = ?")
+    .bind(guildId, listingId).first<{
+      channel_id: string; message_id: string | null; sent_at: number;
+      updated_at: number | null; updated_sold_out_at: number | null; is_sold_out_rendered: number;
+    }>();
+  if (!row) return null;
+  return {
+    listingId, channelId: row.channel_id, messageId: row.message_id ?? undefined,
+    sentAt: row.sent_at, updatedAt: row.updated_at ?? undefined,
+    updatedSoldOutAt: row.updated_sold_out_at ?? undefined, isSoldOutRendered: Boolean(row.is_sold_out_rendered),
+  };
+}
+
+export async function getPendingSoldOutEdits(env: any, now = Date.now()) {
+  const db = getD1Database(env);
+  if (!db) return [];
+  await ensureD1Schema(db);
+  const { results } = await db.prepare(`
+    SELECT m.guild_id, m.listing_id FROM guild_messages m
+    JOIN listings l ON l.id = m.listing_id
+    JOIN guilds g ON g.guild_id = m.guild_id
+    WHERE l.is_available = 0 AND l.sold_out_at >= ? AND l.sold_out_at < ?
+      AND m.is_sold_out_rendered = 0 AND m.message_id IS NOT NULL AND m.channel_id <> ''
+      AND g.environment = 'production'
+    ORDER BY l.sold_out_at DESC, m.guild_id LIMIT 20
+  `).bind(now - 24 * 60 * 60_000, now - 60_000).all<{ guild_id: string; listing_id: string }>();
+  return results;
+}
 
 export async function getGuildSentMessages(
   env: any,
@@ -2245,6 +2310,21 @@ export async function getPresentationConfig(env: any): Promise<PresentationConfi
   );
   defaults.pages = normalizeSitePagesConfig(defaults.pages, DEFAULT_SITE_PAGES_CONFIG);
   return defaults;
+}
+
+export async function getPresentationHeartbeat(env: any) {
+  const db = getD1Database(env);
+  if (!db) {
+    const bundle = await getPresentationConfig(env);
+    return { version: bundle.version, minutes: bundle.pages?.site?.storeCheckIntervalMinutes };
+  }
+  await ensurePresentationMigrated(db, env.DISCORD_BOT);
+  const row = await db.prepare(`SELECT
+      json_extract(value_json, '$.version') AS version,
+      json_extract(value_json, '$.pages.site.storeCheckIntervalMinutes') AS minutes
+    FROM monitor_state WHERE key = ? AND json_valid(value_json)`)
+    .bind(PRESENTATION_CONFIG_KEY).first<{ version: number | null; minutes: number | null }>();
+  return { version: typeof row?.version === "number" ? row.version : 1, minutes: row?.minutes ?? undefined };
 }
 
 export async function savePresentationPages(

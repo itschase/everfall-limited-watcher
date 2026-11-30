@@ -183,7 +183,7 @@ function createMemoryR2(kv: KVNamespace) {
       };
     },
     async get(key: string) {
-      const res = await kv.getWithMetadata<{ contentType?: string; uploadedAt?: number }>(
+      const res = await kv.getWithMetadata<{ contentType?: string; uploadedAt?: number; customMetadata?: Record<string, string> }>(
         prefix + key,
         "arrayBuffer"
       );
@@ -196,6 +196,7 @@ function createMemoryR2(kv: KVNamespace) {
         etag: `dev-${bytes.byteLength}-${uploaded.getTime()}`,
         httpEtag: `"dev-${bytes.byteLength}-${uploaded.getTime()}"`,
         uploaded,
+        customMetadata: res.metadata?.customMetadata,
         httpMetadata: {
           contentType: res.metadata?.contentType || "image/webp",
         },
@@ -213,7 +214,7 @@ function createMemoryR2(kv: KVNamespace) {
     async put(
       key: string,
       value: ArrayBuffer | ArrayBufferView | string | ReadableStream,
-      options?: { httpMetadata?: { contentType?: string } }
+      options?: R2PutOptions
     ) {
       let buf: ArrayBuffer;
       if (typeof value === "string") {
@@ -229,6 +230,7 @@ function createMemoryR2(kv: KVNamespace) {
         metadata: {
           contentType: options?.httpMetadata?.contentType || "image/webp",
           uploadedAt: Date.now(),
+          customMetadata: options?.customMetadata,
         },
       });
     },

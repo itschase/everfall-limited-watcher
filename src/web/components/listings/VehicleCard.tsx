@@ -170,7 +170,8 @@ export function VehicleCard({
   const [copiedId, setCopiedId] = useState(false);
 
   const safeIdx = images.length > 0 ? Math.min(activeIdx, images.length - 1) : 0;
-  const currentImg = images[safeIdx];
+  const cover = safeIdx === 0 ? listing.coverUrl : undefined;
+  const currentImg = cover && !failedUrls[cover] ? cover : images[safeIdx];
   const imgBroken = !currentImg || failedUrls[currentImg];
   const listingUrl =
     safeExternalUrl(listing.url) ||

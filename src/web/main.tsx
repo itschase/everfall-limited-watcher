@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "./router";
+import { homeListingsQuery } from "./lib/homeListings";
 import "./styles/index.css";
 
 const queryClient = new QueryClient({
@@ -18,6 +19,10 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+if (window.location.pathname === "/") {
+  void queryClient.prefetchQuery(homeListingsQuery);
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

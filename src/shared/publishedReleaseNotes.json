@@ -1,5 +1,24 @@
 [
   {
+    "version": "2026.11.30.2",
+    "title": "Faster vehicle browsing and clearer Discord updates",
+    "summary": "Vehicles load sooner on the homepage, and server managers can check and repair their Discord announcements from vehicle details.",
+    "date": "2026-11-30",
+    "published": true,
+    "highlights": [],
+    "additions": [
+      "Server managers can open the original Discord announcement from a vehicle’s Technical Details and retry a missed sold-out update.",
+      "The monitoring dashboard summarizes recent checks and deliveries and flags vehicle details or photos that need attention."
+    ],
+    "improvements": [
+      "The homepage starts loading vehicles sooner and uses smaller covers. Full-size photos are still available in the gallery.",
+      "The watcher can catch up a missed sold-out edit on the original announcement without pinging members again."
+    ],
+    "fixes": [
+      "A loading failure shows a Retry button. If the archive was already loaded, its vehicles stay visible during a failed refresh."
+    ]
+  },
+  {
     "version": "2026.11.30.1",
     "title": "Safer handling of uploads and website files",
     "summary": "The standalone website server now checks upload sizes and file locations more carefully.",

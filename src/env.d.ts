@@ -55,6 +55,7 @@ interface R2HTTPMetadata {
 
 interface R2PutOptions {
   httpMetadata?: R2HTTPMetadata;
+  customMetadata?: Record<string, string>;
 }
 
 interface R2Object {
@@ -64,6 +65,7 @@ interface R2Object {
   httpEtag?: string;
   uploaded: Date;
   httpMetadata?: R2HTTPMetadata;
+  customMetadata?: Record<string, string>;
 }
 
 interface R2ObjectBody extends R2Object {

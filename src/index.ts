@@ -27,6 +27,7 @@ import { EF_LOGO_BASE64 } from "./assets";
 import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
+import { getListingCover } from "./listingCover";
 
 function getLogoBinaryResponse(): Response {
   const b64Data = EF_LOGO_BASE64.replace(/^data:image\/webp;base64,/, "");
@@ -82,6 +83,25 @@ export default {
       url.pathname === "/icon.png"
     ) {
       return getLogoBinaryResponse();
+    }
+
+    const coverMatch = url.pathname.match(/^\/media\/listings\/(\d{1,64})\/([0-9])\/cover\/\d{1,16}$/);
+    if (coverMatch && request.method === "GET") {
+      const cache = typeof caches !== "undefined" ? (caches as CacheStorage & { default?: Cache }).default : undefined;
+      const cacheKey = new Request(url.origin + url.pathname);
+      const cached = await cache?.match(cacheKey).catch(() => undefined);
+      if (cached) {
+        if (request.headers.get("If-None-Match") === cached.headers.get("ETag")) {
+          await cached.body?.cancel();
+          return new Response(null, { status: 304, headers: cached.headers });
+        }
+        return cached;
+      }
+      const cover = await getListingCover(env.MEDIA_BUCKET, coverMatch[1], Number(coverMatch[2]), request).catch(() =>
+        new Response(null, { status: 302, headers: { Location: `/media/listings/${coverMatch[1]}/${coverMatch[2]}`, "Cache-Control": "no-store" } }),
+      );
+      if (cache && cover.status === 200) ctx.waitUntil(cache.put(cacheKey, cover.clone()).catch(() => undefined));
+      return cover;
     }
 
     const mediaMatch = url.pathname.match(/^\/media\/listings\/(\d+)\/(\d+)$/);

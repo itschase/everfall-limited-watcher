@@ -15,9 +15,11 @@ import {
   BotStatus,
   ListingItem,
   MonitorHealth,
-  PublicListingsResponse,
+  PublicPresentationResponse,
   PublicStatusResponse,
 } from "@/lib/api";
+import { homeListingsQuery } from "@/lib/homeListings";
+import { VehicleTechnicalDetails } from "@/components/listings/VehicleTechnicalDetails";
 import { SCHEDULED_CRON_INTERVAL_MS } from "../../../shared/appConfig";
 import { resolveListingPresentation, sortAndFilterFeatures } from "../../../shared/features";
 import { DEFAULT_SITE_PAGES_CONFIG } from "../../../shared/presentation";
@@ -46,19 +48,17 @@ export function HomePage() {
     if (dest) void navigate({ to: dest as any });
   });
 
-  // Full listings payload fetched once and cached; re-pulled ONLY when catalogVersion advances
-  const { data: listingsData, isLoading, isFetching } = useQuery({
-    queryKey: ["public-listings"],
-    queryFn: () => apiFetch<PublicListingsResponse>("/api/public/listings"),
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+  const { data: listingsData, isPending, isFetching, isError, refetch } = useQuery(homeListingsQuery);
+  const { data: presentationData } = useQuery({
+    queryKey: ["public-presentation"],
+    queryFn: () => apiFetch<PublicPresentationResponse>("/api/public/presentation", { credentials: "omit", cache: "default" }),
+    staleTime: 60_000,
   });
 
   // Lightweight 1-KV-read / edge-cached status heartbeat
-  const { data: statusHeartbeat, isFetching: isStatusFetching } = useQuery({
+  const { data: statusHeartbeat, dataUpdatedAt: statusUpdatedAt, isFetching: isStatusFetching } = useQuery({
     queryKey: ["public-status"],
-    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/status"),
+    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/heartbeat", { credentials: "omit", cache: "default" }),
     staleTime: 30_000,
     refetchInterval: 45_000,
     refetchIntervalInBackground: false,
@@ -69,37 +69,38 @@ export function HomePage() {
     if (!statusHeartbeat || !listingsData) return;
     const nextVersion = statusHeartbeat.catalogVersion || 0;
     const prevVersion = listingsData.catalogVersion || 0;
-    if (nextVersion > 0 && prevVersion > 0 && nextVersion !== prevVersion) {
-      void queryClient.invalidateQueries({ queryKey: ["public-listings"] });
+    if (nextVersion > prevVersion) {
+      void queryClient.invalidateQueries({ queryKey: homeListingsQuery.queryKey, exact: true });
     }
-  }, [statusHeartbeat, listingsData, queryClient]);
+  }, [statusUpdatedAt, statusHeartbeat?.catalogVersion, listingsData?.catalogVersion, queryClient]);
+
+  useEffect(() => {
+    if (presentationData && (statusHeartbeat?.presentationVersion ?? 0) > presentationData.version) {
+      void queryClient.invalidateQueries({ queryKey: ["public-presentation"] });
+    }
+  }, [statusUpdatedAt, statusHeartbeat?.presentationVersion, presentationData?.version, queryClient]);
 
   const allListings = listingsData?.listings || [];
   const botStatus: BotStatus =
-    statusHeartbeat?.botStatus || listingsData?.botStatus || session?.botStatus || "offline";
+    statusHeartbeat?.botStatus || session?.botStatus || "offline";
   const monitorHealth: MonitorHealth =
     statusHeartbeat?.monitorHealth ||
-    listingsData?.monitorHealth ||
     session?.monitorHealth || { state: "monitoring_pending", label: "Monitoring Pending" };
   const scheduledIntervalMs =
     statusHeartbeat?.scheduledIntervalMs ||
-    listingsData?.scheduledIntervalMs ||
     session?.scheduledIntervalMs ||
     SCHEDULED_CRON_INTERVAL_MS;
   const lastCheckedAt =
     statusHeartbeat?.lastCheckedAt ||
-    listingsData?.lastCheckedAt ||
-    statusHeartbeat?.lastSuccessAt ||
-    listingsData?.lastSuccessAt ||
+    session?.monitorStatus?.checkedAt ||
     null;
   const lastVerifiedSuccessAt =
     statusHeartbeat?.lastSuccessAt ||
-    listingsData?.lastSuccessAt ||
-    listingsData?.monitorStatus?.lastSuccessAt ||
+    session?.monitorStatus?.lastSuccessAt ||
     null;
-  const heroConfig = statusHeartbeat?.hero || listingsData?.hero;
+  const heroConfig = presentationData?.hero;
   const homePageCopy =
-    statusHeartbeat?.pages?.home || listingsData?.pages?.home || DEFAULT_SITE_PAGES_CONFIG.home;
+    presentationData?.pages?.home || DEFAULT_SITE_PAGES_CONFIG.home;
 
   const inviteUrl =
     session?.inviteUrl ||
@@ -136,8 +137,10 @@ export function HomePage() {
         homePageCopy={homePageCopy}
         heroConfig={heroConfig}
         listings={allListings}
-        isLoading={isLoading}
+        isLoading={isPending}
         isFetching={isFetching}
+        listingsFailed={isError}
+        onRetryListings={() => void refetch()}
         isStatusFetching={isStatusFetching}
         hasListingsData={Boolean(listingsData)}
         hasMoreArchive={Boolean(listingsData?.hasMoreArchive)}
@@ -250,14 +253,6 @@ export function HomePage() {
                   </p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Store Response</span>
-                  <p className="mt-0.5 font-mono font-medium text-zinc-200">
-                    {selectedListing.lastHttpStatus
-                      ? `HTTP ${selectedListing.lastHttpStatus}`
-                      : "200 OK (Verified)"}
-                  </p>
-                </div>
-                <div>
                   <span className="text-muted-foreground">Archived Views</span>
                   <p className="mt-0.5 font-medium text-zinc-200">
                     {selectedListing.images.length} High-Res Angle
@@ -289,6 +284,8 @@ export function HomePage() {
                   </div>
                 )}
               </div>
+
+              <VehicleTechnicalDetails listing={selectedListing} />
 
               <div className="rounded-lg border border-border/70 bg-card/60 p-3.5">
                 <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
