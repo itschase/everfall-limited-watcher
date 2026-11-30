@@ -1,4 +1,5 @@
 import { legalContentErrors } from "./shared/legalContent";
+import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getEffectiveListingPrice, getListingPriceOverrides, setManualListingPrice } from "./listingPrices";
 import { normalizeListingPrice } from "./shared/listingPrice";
 import { checkAutomationReadiness } from "./automationReadiness";
@@ -246,36 +247,6 @@ function computeMonitorHealth(monitorStatus: MonitorStatus | null): {
   return { state: "verification_blocked", label: "Verification Blocked" };
 }
 
-function isSameOriginMutation(request: Request, origin: string): boolean {
-  const secFetchSite = request.headers.get("sec-fetch-site");
-  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") {
-    return false;
-  }
-  const reqOrigin = request.headers.get("origin");
-  if (reqOrigin) {
-    try {
-      const parsedReq = new URL(reqOrigin).origin;
-      const parsedHost = new URL(origin).origin;
-      const urlOrigin = new URL(request.url).origin;
-      return parsedReq === parsedHost || parsedReq === urlOrigin;
-    } catch {
-      return false;
-    }
-  }
-  const referer = request.headers.get("referer");
-  if (referer) {
-    try {
-      const parsedRef = new URL(referer).origin;
-      const parsedHost = new URL(origin).origin;
-      const urlOrigin = new URL(request.url).origin;
-      return parsedRef === parsedHost || parsedRef === urlOrigin;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
-
 function getReadinessStatus(record: ListingRecord): "ready" | "incomplete" {
   const name = String(record.payload?.name || "").trim();
   const desc = String(record.payload?.description || "").trim();
@@ -363,7 +334,7 @@ export async function handleApiRequest(
 
   const origin = getRequestOrigin(request, env);
 
-  if (method !== "GET" && method !== "HEAD" && !isSameOriginMutation(request, origin)) {
+  if (method !== "GET" && method !== "HEAD" && !isSameOriginMutation(request)) {
     return json({ error: "Cross-origin state-changing request rejected." }, 403);
   }
 
@@ -987,6 +958,9 @@ export async function handleApiRequest(
     const cfg = await getGuildConfig(env, guildId);
     if (!cfg?.channelId) {
       return json({ error: "Save a valid notification channel before sending a test notification." }, 400);
+    }
+    if (cfg.environment !== "test") {
+      return json({ error: "Test notifications require a designated Test server. Ask the administrator to change the server mode first." }, 403);
     }
 
     const perm = await validateBotChannelPermissions(token, guildId, cfg.channelId, {

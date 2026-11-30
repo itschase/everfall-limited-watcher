@@ -151,6 +151,8 @@ test("Discord OAuth state is issued and consumed once through D1 without OAuth-s
     assert.deepEqual(kvOperations, []);
     const callbackHtml = await callbackResponse.text();
     assert.match(callbackHtml, /Discord Connected/);
+    assert.match(callbackHtml, /postMessage\([^\n]+window\.location\.origin\)/);
+    assert.doesNotMatch(callbackHtml, /postMessage\([^\n]+['"]\*['"]/);
     const handoffToken = callbackHtml.match(/var handoff = "([^"]+)";/)?.[1];
     assert.ok(handoffToken);
     assert.equal(
@@ -2207,6 +2209,18 @@ test("Server save & test routes validate Discord channel permissions, preserve p
       "222222222222222222",
       "Invalid save must preserve previously valid channelId"
     );
+
+    // Production servers must be rejected before a Discord call or cooldown write.
+    const productionTestReq = new Request("https://portal.example.com/api/dashboard/servers/111111111111111111/test", {
+      method: "POST",
+      headers: { Cookie: cookieHeader },
+    });
+    const productionTestRes = await handleApiRequest(productionTestReq, env, new URL(productionTestReq.url));
+    assert.equal(productionTestRes?.status, 403);
+    assert.equal(testPostCalls, 0);
+    await setGuildConfig(env, "111111111111111111", {
+      ...(await getGuildConfig(env, "111111111111111111"))!, environment: "test",
+    });
 
     // 2. Permission revocation on configured channel blocks /test BEFORE consuming cooldown, and restoring allows immediate retry
     denyEmbedsOnChannel2 = true;

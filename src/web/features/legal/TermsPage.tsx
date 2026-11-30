@@ -16,7 +16,7 @@ export function TermsPage() {
   return (
     <PublicLayout>
       <PageSeo title={`${config.heading} | Everfall Limited Watcher`} description={config.subheading || config.heading} />
-      <LegalPageSections kind="terms" config={config} />
+      <LegalPageSections kind="terms" config={config} signInNotice="Complete Discord sign-in through the application. Messages from unrelated sites or windows are rejected. Browser requests to change settings must pass origin checks, and test notifications are restricted to servers designated Test." />
     </PublicLayout>
   );
 }

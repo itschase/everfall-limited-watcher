@@ -26,6 +26,7 @@ import { handleApiRequest } from "./api";
 import { EF_LOGO_BASE64 } from "./assets";
 import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
+import { isSameOriginMutation } from "./shared/requestSecurity";
 
 function getLogoBinaryResponse(): Response {
   const b64Data = EF_LOGO_BASE64.replace(/^data:image\/webp;base64,/, "");
@@ -51,6 +52,7 @@ async function isAuthorizedMaintenanceRequest(request: Request, env: any): Promi
   if (cronSecret && (authHeader === `Bearer ${cronSecret}` || headerSecret === cronSecret)) {
     return true;
   }
+  if (request.method !== "POST" || !isSameOriginMutation(request)) return false;
   const user = await verifySessionCookie(
     request.headers.get("Cookie"),
     getSessionSecret(env),

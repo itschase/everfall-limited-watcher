@@ -1,4 +1,5 @@
 // admin.ts – User & Admin Dashboard with Iframe-Safe Discord OAuth2 Authentication
+import { isSameOriginMutation } from "./shared/requestSecurity";
 
 import {
   getAllGuildIds,
@@ -1070,7 +1071,7 @@ export async function handleOAuthCallback(request: Request, env: any): Promise<R
       var handoff = ${JSON.stringify(handoffToken)};
       if (window.opener) {
         try {
-          window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', destination: dest, handoff: handoff }, '*');
+          window.opener.postMessage({ type: 'OAUTH_AUTH_SUCCESS', destination: dest, handoff: handoff }, window.location.origin);
         } catch (e) {}
         window.close();
       } else {
@@ -1085,6 +1086,7 @@ export async function handleOAuthCallback(request: Request, env: any): Promise<R
 }
 
 export async function handleAuthHandoff(request: Request, env: any): Promise<Response> {
+  if (!isSameOriginMutation(request)) return new Response("Forbidden", { status: 403 });
   const sessionSecret = getSessionSecret(env);
   if (!sessionSecret) {
     return new Response(JSON.stringify({ error: "OAuth not configured" }), {
@@ -1737,6 +1739,7 @@ export async function renderDashboard(request: Request, env: any): Promise<Respo
 }
 
 export async function handleSaveConfig(request: Request, env: any): Promise<Response> {
+  if (!isSameOriginMutation(request)) return new Response("Forbidden", { status: 403 });
   const sessionSecret = getSessionSecret(env);
   const user = await verifySessionCookie(
     request.headers.get("Cookie"),
@@ -1779,6 +1782,7 @@ function parseEmbedConfig(formData: FormData): EmbedConfig {
 }
 
 export async function handleSaveGuildSettings(request: Request, env: any): Promise<Response> {
+  if (!isSameOriginMutation(request)) return new Response("Forbidden", { status: 403 });
   const sessionSecret = getSessionSecret(env);
   const user = await verifySessionCookie(
     request.headers.get("Cookie"),
@@ -1833,6 +1837,7 @@ export async function handleSaveGuildSettings(request: Request, env: any): Promi
 }
 
 export async function handleTestAlert(request: Request, env: any): Promise<Response> {
+  if (!isSameOriginMutation(request)) return new Response("Forbidden", { status: 403 });
   const sessionSecret = getSessionSecret(env);
   const user = await verifySessionCookie(
     request.headers.get("Cookie"),
@@ -1879,6 +1884,7 @@ export async function handleTestAlert(request: Request, env: any): Promise<Respo
 }
 
 export async function handleManualPull(request: Request, env: any): Promise<Response> {
+  if (!isSameOriginMutation(request)) return new Response("Forbidden", { status: 403 });
   const sessionSecret = getSessionSecret(env);
   const user = await verifySessionCookie(
     request.headers.get("Cookie"),

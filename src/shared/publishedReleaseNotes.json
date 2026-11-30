@@ -1,5 +1,22 @@
 [
   {
+    "version": "2026.11.30",
+    "title": "Safer sign-in and isolated test notifications",
+    "summary": "Sign-in and server controls now apply stricter checks to protect your account and keep tests out of production servers.",
+    "date": "2026-11-30",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Privacy and Terms explain the sign-in security checks."
+    ],
+    "fixes": [
+      "Popup sign-in accepts completion only from the active login window on the application website.",
+      "Settings and maintenance actions reject unrelated websites trying to act through your browser.",
+      "Test notifications can only be sent to servers designated Test, with a clear explanation when the action is unavailable."
+    ]
+  },
+  {
     "version": "2026.11.29",
     "title": "Store timing and Discord status controls",
     "summary": "Keep website timing and Discord activity aligned with your store checker.",

@@ -992,6 +992,7 @@ function ServerConfigPanel({
                 variant="secondary"
                 size="sm"
                 disabled={
+                  server.config.environment !== "test" ||
                   !server.config.channelId ||
                   Boolean(server.config.channelMissing) ||
                   Boolean(server.config.channelPermissionError) ||
@@ -1012,6 +1013,11 @@ function ServerConfigPanel({
                   </>
                 )}
               </Button>
+              {server.config.environment !== "test" && (
+                <span className="text-xs text-muted-foreground">
+                  Test notifications require a designated Test server.
+                </span>
+              )}
               <a
                 href={server.inviteUrl}
                 target="_blank"

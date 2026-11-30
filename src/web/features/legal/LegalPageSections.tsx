@@ -10,10 +10,12 @@ export function LegalPageSections({
   kind,
   config,
   previewMode = false,
+  signInNotice,
 }: {
   kind: "privacy" | "terms";
   config: LegalPageContentConfig;
   previewMode?: boolean;
+  signInNotice?: string;
 }) {
   const spacing = getSpacingClasses(config.spacingPreset);
   const leftAligned = config.sectionAlignment !== "center";
@@ -62,6 +64,13 @@ export function LegalPageSections({
                 <p className="whitespace-pre-line">{sec.body}</p>
               </section>
             ))}
+
+          {signInNotice && (
+            <section className="space-y-2">
+              <h2 className="text-base font-semibold text-white sm:text-lg">Sign-in security</h2>
+              <p>{signInNotice}</p>
+            </section>
+          )}
 
           {config.showContact !== false && (
             <section className="space-y-2 border-t border-border pt-6">

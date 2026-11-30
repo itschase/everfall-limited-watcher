@@ -42,7 +42,7 @@ The review found no evidence of malicious deployment code in the inspected paths
 
 | Item | Status and next step |
 | --- | --- |
-| OAuth popup messaging | Unresolved source finding, separate from the GitHub restriction. The callback uses a wildcard message target, and receivers need consistent exact-origin and popup-source validation. Implement a focused fix with regression coverage for legitimate preview and production flows. No live exploitation was attempted. |
+| OAuth popup messaging | Addressed in the November 30 source patch: exact application-origin delivery and receiver origin/popup validation, with regression coverage. See [the focused remediation record](2026-11-30-focused-remediation.md) for validation limits. Deployed browser behavior remains unverified. No live exploitation was attempted. |
 | Monitoring and dependency hardening | Challenge handling, the legacy hosted monitoring schedule, and dependency/action pinning were reviewed as follow-up candidates. No causal link to the account flag was established and no changes were made. |
 | D1 efficiency | Only the redundant legal/About status reads were removed. Query budgets, bounded catalog queries, guild batching, cache freshness, and cleanup/write amplification remain planned in [the D1 review](../../design-plans/2026-11-28-d1-efficiency-review.md). No measured production savings are claimed. |
 | Broader content control | Durable legal drafts, revision history, conflict handling, and remaining editor coverage remain planned in [the content roadmap](../../design-plans/2026-11-28-content-control-and-legal-roadmap.md). A suitable private privacy-request channel remains an operator decision; the GitHub no-reply address is not an inbox. |

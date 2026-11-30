@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30 — Sign-in isolation and test-notification authorization
+
+- Restricted OAuth popup handoff delivery to the callback's own origin. The receiver now requires the active popup, the exact application origin, a handoff token and a supported local destination. Production and preview origins follow the same rule without a wildcard or forwarding-header allowlist.
+- Shared browser-provenance validation across JSON APIs, OAuth handoff redemption and legacy configuration/test/pull forms. Reject sibling-site requests without origin proof, and stop treating forwarded host headers as an additional trusted browser origin. Cookie-authenticated maintenance triggers require same-origin POST; explicit maintenance-secret requests retain their existing contract.
+- Block dashboard test notifications unless the saved guild environment is exactly `test`, before Discord permission checks, cooldown reservation or sending. Disable the production-server control with a visible explanation; preserve mention suppression and existing channel permission/cooldown checks.
+- Added regression coverage for popup message forgery, callback target origin, cross-origin legacy/API mutations, cookie-authenticated GET maintenance triggers, and production-to-test transitions. Updated both legal routes with sign-in security disclosures while preserving editable owner-authored clauses, existing scopes, data categories, cookies, retention and deletion behavior.
+- Source review and validation limits are recorded in `docs/validation/2026-11-30-focused-remediation.md`. Local tests/builds were not executed because the security-audit skill requires an OS-enforced execution sandbox unavailable on this host. No dependencies, Cloudflare settings, direct deployments, historical listings or live Discord messages were changed.
+
 ## 2026-11-29 — Editable expected check interval and Discord check clocks
 
 - Added a validated 1–1,440 minute expected check interval in Pages → Shared content. Public timing APIs, page previews, Features/monitor labels, Discord help, and announcement/widget interval variables use the saved setting. Existing settings retain their fallback until edited. External schedules and storefront request cooldowns remain separately managed.
@@ -265,6 +273,20 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30 | 2026-11-30 | Safer sign-in and isolated test notifications
+
+Sign-in and server controls now apply stricter checks to protect your account and keep tests out of production servers.
+
+### Fixes
+
+- Popup sign-in accepts completion only from the active login window on the application website.
+- Settings and maintenance actions reject unrelated websites trying to act through your browser.
+- Test notifications can only be sent to servers designated Test, with a clear explanation when the action is unavailable.
+
+### Improvements
+
+- Privacy and Terms explain the sign-in security checks.
 
 ## 2026.11.29 | 2026-11-29 | Store timing and Discord status controls
 

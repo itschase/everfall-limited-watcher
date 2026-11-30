@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiFetch, SessionResponse } from "@/lib/api";
+import { isOAuthSuccessMessage } from "../../../shared/oauthMessage";
 
 export const SESSION_QUERY_KEY = ["session"] as const;
 
@@ -57,7 +58,7 @@ export function useAuthActions(onSuccess?: (destination?: string) => void) {
     }
 
     const handleMessage = async (event: MessageEvent) => {
-      if (event.data?.type !== "OAUTH_AUTH_SUCCESS") return;
+      if (!isOAuthSuccessMessage(event, window.location.origin, popup)) return;
       window.removeEventListener("message", handleMessage);
       try {
         if (event.data.handoff) {
