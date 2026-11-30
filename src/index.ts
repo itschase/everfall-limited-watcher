@@ -203,8 +203,18 @@ export default {
 
     // 5. Typed JSON REST APIs (must run before static asset / SPA fallback)
     if (url.pathname.startsWith("/api/")) {
-      const apiRes = await handleApiRequest(request, env, url);
-      if (apiRes) return apiRes;
+      try {
+        const apiRes = await handleApiRequest(request, env, url);
+        if (apiRes) return apiRes;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!message.includes("D1_ERROR") || !/daily row (read|write) limit/i.test(message)) throw error;
+        console.warn("Database daily limit reached", { route: url.pathname });
+        return Response.json({ error: "The archive database is temporarily unavailable." }, {
+          status: 503,
+          headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+        });
+      }
     }
 
     if (url.pathname === "/login") {

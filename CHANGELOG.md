@@ -6,6 +6,7 @@
 - Summarize retained monitor and delivery logs in Admin and flag incomplete listing details or gallery media that still relies on the storefront.
 - Start the homepage catalog request before the route chunk loads. Serve a bounded catalog query and a compact heartbeat, keep the last loaded catalog on refresh errors, and use revisioned smaller covers while preserving the original galleries.
 - Generate the small covers with the bundled WebP codec in both runtimes.
+- Return an uncached service-unavailable response when the database account hits a daily quota so the homepage can offer Retry without showing an empty archive.
 - Document the visibility of tracked delivery records and the use of smaller archived image copies in the built-in Privacy Policy and Terms, preserving owner-edited clauses.
 
 ## 2026-11-30 — Bound Node request bodies and static-file paths

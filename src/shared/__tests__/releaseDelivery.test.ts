@@ -10,6 +10,7 @@ import { encodeListingCover, getListingCover, initListingCoverEncoder, listingCo
 import { appendDeliveryLog, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, upsertListingRecord } from "../../kv";
 import { createLocalD1 } from "../../localD1";
 import { ingestVerifiedStoreScan } from "../../scraper";
+import app from "../../index";
 
 const origin = "https://watcher.example.test";
 const listingId = "9000001";
@@ -113,6 +114,18 @@ test("homepage catalog is capped and keeps prices and presentation settings out 
   assert.equal(status.catalogVersion, catalogVersion);
   assert.equal(status.pages, undefined);
   assert.equal(status.hero, undefined);
+});
+
+test("an exhausted database budget returns a retryable error instead of an empty archive", async () => {
+  const request = new Request(`${origin}/api/public/home-listings`);
+  const db = {
+    prepare() { throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit."); },
+    batch() { throw new Error("Unreachable"); },
+  };
+  const response = await app.fetch(request, { DB: db }, { waitUntil() {} });
+  assert.equal(response.status, 503);
+  assert.match(response.headers.get("Cache-Control")!, /no-store/);
+  assert.deepEqual(await response.json(), { error: "The archive database is temporarily unavailable." });
 });
 
 test("a revisioned cover shrinks the source and refreshes when the original is replaced", async () => {
