@@ -23,6 +23,7 @@ import {
   formatScheduledCadence,
   SCHEDULED_CRON_INTERVAL_MS,
 } from "../../../shared/appConfig";
+import { formatStoreCheckEastern } from "../../../shared/storeMonitoring";
 import {
   DEFAULT_HOME_SECTION_ORDER,
   DEFAULT_SITE_PAGES_CONFIG,
@@ -77,7 +78,7 @@ export function HomePageSections({
   hasListingsData = true,
   hasMoreArchive = false,
   botStatus = "online",
-  monitorHealth = { state: "verification_successful", label: "Authoritative Verified" },
+  monitorHealth = { state: "monitoring_pending", label: "Awaiting first check" },
   scheduledIntervalMs = SCHEDULED_CRON_INTERVAL_MS,
   lastCheckedAt = null,
   lastVerifiedSuccessAt = null,
@@ -147,6 +148,8 @@ export function HomePageSections({
   const showListings = homePageCopy.showListingsSection !== false;
   const showFeatures = homePageCopy.showFeaturesSection !== false;
   const showSlashCommands = homePageCopy.showSlashCommands !== false;
+  const monitoringOnline = monitorHealth.state === "verification_successful";
+  const monitoringUnavailable = monitorHealth.state === "data_stale" || monitorHealth.state === "verification_blocked";
 
   const order: HomeSectionKey[] =
     homePageCopy.sectionOrder && homePageCopy.sectionOrder.length > 0
@@ -184,39 +187,22 @@ export function HomePageSections({
 
       <div className="flex flex-col items-center justify-center rounded-xl border border-border/70 bg-card/75 p-3.5 text-center shadow-sm backdrop-blur-sm transition-all hover:border-zinc-700">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="relative flex h-2 w-2">
-            <span
-              className={cn(
-                "absolute inline-flex h-full w-full animate-ping rounded-full opacity-80 duration-1000",
-                monitorHealth.state === "verification_successful"
-                  ? "bg-emerald-400"
-                  : monitorHealth.state === "verification_blocked"
-                    ? "bg-red-400"
-                    : "bg-amber-400"
-              )}
-            />
-            <span
-              className={cn(
-                "relative inline-flex h-2 w-2 rounded-full",
-                monitorHealth.state === "verification_successful"
-                  ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]"
-                  : monitorHealth.state === "verification_blocked"
-                    ? "bg-red-400"
-                    : "bg-amber-400"
-              )}
-            />
-          </span>
-          <Activity className="h-3.5 w-3.5 text-zinc-400" />
-          <span>Monitor Health</span>
+          {monitoringOnline && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />}
+          <Activity aria-hidden="true" className={cn("h-3.5 w-3.5", monitoringUnavailable ? "text-amber-400" : "text-zinc-400")} />
+          <span>Store Monitoring</span>
         </div>
-        <div className="mt-1 font-mono text-sm font-semibold text-white">
-          {monitorHealth.label}
+        <div role="status" className="mt-1">
+          <div className="font-mono text-sm font-semibold text-white">{monitorHealth.label}</div>
+          {(lastCheckedAt || monitoringUnavailable) && <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+            {lastCheckedAt ? `Last check · ${formatStoreCheckEastern(lastCheckedAt)}` : "Last check time unavailable"}
+          </p>}
+          {monitoringOnline && <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Checks {formatScheduledCadence(scheduledIntervalMs, false).toLowerCase()}
+          </p>}
+          {monitoringUnavailable && lastVerifiedSuccessAt && <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+            Last verified · {formatStoreCheckEastern(lastVerifiedSuccessAt)}
+          </p>}
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-          {lastVerifiedSuccessAt
-            ? `Verified ${formatLocalTime(lastVerifiedSuccessAt)}`
-            : `Bot: ${botStatus === "online" ? "Authenticated" : "Offline"}`}
-        </p>
       </div>
     </div>
   );

@@ -117,7 +117,8 @@ import {
 } from "./shared/features";
 import { getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getPresenceSnapshot } from "./presenceSnapshot";
-import { refreshPresenceAfterCheck } from "./presenceEvents";
+import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
+import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -197,7 +198,7 @@ function getRichPresenceGateway(env: any): any | null {
   ) {
     return null;
   }
-  return namespace.get(namespace.idFromName("everfall-bot-presence"));
+  return getPresenceGateway(env);
 }
 
 async function requestRichPresenceGateway(
@@ -457,12 +458,33 @@ export async function handleApiRequest(
       }
     }
 
-    const [monitorStatus, presentation, botHealth] = await Promise.all([
+    const savedMonitoring = compact ? readSavedStoreMonitoring(env) : null;
+    const heartbeatInputs = await Promise.all([
       getMonitorStatus(env),
       compact ? getPresentationHeartbeat(env).then(summary => ({ ...summary, bundle: null }))
         : getPresentationConfig(env).then(bundle => ({ version: bundle.version, minutes: bundle.pages?.site?.storeCheckIntervalMinutes, bundle })),
       checkBotHealthSnapshot(env, false),
-    ]);
+      savedMonitoring,
+    ]).catch(error => {
+      if (!compact) throw error;
+      console.warn("Public store monitoring data could not be read", { reason: databaseUnavailableReason(error) ?? "dependency" });
+      return null;
+    });
+    if (!heartbeatInputs) {
+      const saved = await savedMonitoring;
+      const timing = saved?.timing ?? getStoreCheckTiming(null, getStoreCheckIntervalMs());
+      return json({
+        ok: false,
+        error: "Live store updates are temporarily unavailable.",
+        monitorHealth: getStoreMonitoringHealth(timing, Date.now(), true),
+        lastCheckedAt: timing.lastCheckedAt,
+        lastSuccessAt: timing.lastSuccessAt,
+        scheduledIntervalMs: saved?.timing?.scheduledIntervalMs,
+      }, 503);
+    }
+    const [monitorStatus, presentation, botHealth, saved] = heartbeatInputs;
+    const timing = getStoreCheckTiming(monitorStatus, getStoreCheckIntervalMs({ storeCheckIntervalMinutes: presentation.minutes }));
+    const awaitingVerification = isAwaitingStoreVerification(timing, saved?.unavailableSince);
     let catalogVersion = monitorStatus?.catalogVersion ?? 0;
     let listingSummary = monitorStatus?.listingSummary;
 
@@ -483,10 +505,10 @@ export async function handleApiRequest(
         ok: true,
         botStatus: getBotStatus(env, monitorStatus, botHealth),
         ...(compact ? { monitorStatus: monitorStatus && { checkedAt: monitorStatus.checkedAt, lastSuccessAt: monitorStatus.lastSuccessAt, lastSource: monitorStatus.lastSource, listingCount: monitorStatus.listingCount, authoritative: monitorStatus.authoritative } } : { botHealth, monitorStatus }),
-        monitorHealth: computeMonitorHealth(monitorStatus),
-        scheduledIntervalMs: getStoreCheckIntervalMs({ storeCheckIntervalMinutes: presentation.minutes }),
-        lastCheckedAt: monitorStatus?.checkedAt ?? null,
-        lastSuccessAt: monitorStatus?.lastSuccessAt ?? null,
+        monitorHealth: getStoreMonitoringHealth(timing, Date.now(), awaitingVerification),
+        scheduledIntervalMs: timing.scheduledIntervalMs,
+        lastCheckedAt: timing.lastCheckedAt,
+        lastSuccessAt: timing.lastSuccessAt,
         authoritative: monitorStatus?.authoritative ?? null,
         catalogVersion,
         presentationVersion: presentation.version,
@@ -3289,10 +3311,11 @@ export async function handleApiRequest(
     if (method === "GET" && url.pathname === "/api/admin/bot/presence") {
       const db = getD1Database(env);
       if (!db) return json({ error: "The D1 database binding (DB) is not configured." }, 503);
-      const [storedConfig, storedWebhookState, snapshot] = await Promise.all([
+      const [storedConfig, storedWebhookState, snapshot, savedMonitoring] = await Promise.all([
         getMonitorStateValue<unknown>(db, RICH_PRESENCE_CONFIG_KEY),
         getMonitorStateValue<unknown>(db, RICH_PRESENCE_WEBHOOK_KEY),
         getPresenceSnapshot(env, resolvePublicOrigin(env, origin)),
+        readSavedStoreMonitoring(env),
       ]);
       const webhookState = normalizeRichPresenceWebhookState(storedWebhookState);
       let serviceStatus: RichPresenceGatewayStatus | null = null;
@@ -3322,7 +3345,12 @@ export async function handleApiRequest(
       return json({
         ok: true,
         config: normalizeRichPresenceConfig(storedConfig ?? DEFAULT_RICH_PRESENCE_CONFIG),
-        snapshot,
+        snapshot: {
+          ...snapshot,
+          storeMonitoringState: getStoreMonitoringHealth(
+            snapshot.storeCheckTiming, now, isAwaitingStoreVerification(snapshot.storeCheckTiming, savedMonitoring?.unavailableSince),
+          ).state,
+        },
         service: {
           online: serviceOnline,
           connected: serviceOnline && serviceStatus?.connected === true,

@@ -1,7 +1,10 @@
 import { getD1Database, getMonitorStateValue, setMonitorStateValue } from "./d1";
 import { getPresenceSnapshot } from "./presenceSnapshot";
+import type { SavedStoreMonitoring } from "./presenceEvents";
+import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
+import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import {
-  buildRichPresenceActivity,
+  buildDiscordStorePresence,
   buildRichPresenceWebhookPayload,
   DEFAULT_RICH_PRESENCE_CONFIG,
   normalizeRichPresenceConfig,
@@ -14,6 +17,8 @@ const CONFIG_KEY = "bot_rich_presence_config";
 const WEBHOOK_KEY = "bot_rich_presence_webhook";
 const STATUS_STORAGE_KEY = "rich_presence_status";
 const SESSION_STORAGE_KEY = "rich_presence_gateway_session";
+const CONFIG_BACKUP_KEY = "rich_presence_config_backup";
+const MONITORING_STORAGE_KEY = "store_monitoring_timing";
 const DEFAULT_PUBLIC_ORIGIN = "https://everfall-limited-watcher.itschase.workers.dev";
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 const SYNC_INTERVAL_MS = 60_000;
@@ -27,6 +32,8 @@ const ACTIVITY_TYPES: Record<RichPresenceActivityType, number> = {
   custom: 4,
   competing: 5,
 };
+
+type PresenceConfigBackup = Pick<RichPresenceConfig, "enabled" | "automaticStoreStatus" | "status" | "timeFormat" | "showSeconds" | "webhookCardEnabled">;
 
 interface GatewayStatus {
   connected: boolean;
@@ -71,6 +78,7 @@ interface DurableState {
 
 interface PresenceEnvironment {
   DB?: D1Database;
+  DISCORD_BOT?: KVNamespace;
   DISCORD_BOT_TOKEN?: string;
   DISCORD_STATUS_WEBHOOK_URL?: string;
   PUBLIC_ORIGIN?: string;
@@ -172,6 +180,8 @@ export class RichPresenceGateway {
   private readonly env: PresenceEnvironment;
   private initialized: Promise<void>;
   private status: GatewayStatus = { ...EMPTY_STATUS };
+  private cachedConfig?: PresenceConfigBackup;
+  private monitoring: SavedStoreMonitoring = { timing: null, unavailableSince: null };
   private session: GatewaySession = {
     sessionId: null,
     resumeGatewayUrl: null,
@@ -192,6 +202,7 @@ export class RichPresenceGateway {
   private reconnectAttempts = 0;
   private syncInFlight: Promise<void> | null = null;
   private syncRequested = false;
+  private lastSyncAt = 0;
 
   constructor(state: DurableState, env: PresenceEnvironment) {
     this.storage = state.storage;
@@ -200,9 +211,11 @@ export class RichPresenceGateway {
   }
 
   private async restoreState(): Promise<void> {
-    const [status, session] = await Promise.all([
+    const [status, session, config, monitoring] = await Promise.all([
       this.storage.get<GatewayStatus>(STATUS_STORAGE_KEY),
       this.storage.get<GatewaySession>(SESSION_STORAGE_KEY),
+      this.storage.get<PresenceConfigBackup>(CONFIG_BACKUP_KEY),
+      this.storage.get<SavedStoreMonitoring>(MONITORING_STORAGE_KEY),
     ]);
     this.status = status ? { ...EMPTY_STATUS, ...status } : { ...EMPTY_STATUS };
     this.session = {
@@ -210,6 +223,8 @@ export class RichPresenceGateway {
       resumeGatewayUrl: session?.resumeGatewayUrl ?? null,
       sequence: session?.sequence ?? null,
     };
+    this.cachedConfig = config;
+    if (monitoring) this.monitoring = monitoring;
   }
 
   private async saveStatus(patch: Partial<GatewayStatus>): Promise<void> {
@@ -222,10 +237,62 @@ export class RichPresenceGateway {
   }
 
   private async loadConfig(): Promise<RichPresenceConfig> {
-    const db = getD1Database(this.env);
-    if (!db) throw new Error("The D1 database binding (DB) is not configured.");
-    const stored = await getMonitorStateValue<unknown>(db, CONFIG_KEY);
-    return normalizeRichPresenceConfig(stored ?? DEFAULT_RICH_PRESENCE_CONFIG);
+    try {
+      const db = getD1Database(this.env);
+      if (!db) throw new Error("The D1 database binding (DB) is not configured.");
+      const stored = await getMonitorStateValue<unknown>(db, CONFIG_KEY);
+      const config = normalizeRichPresenceConfig(stored ?? DEFAULT_RICH_PRESENCE_CONFIG);
+      const { enabled, automaticStoreStatus, status, timeFormat, showSeconds, webhookCardEnabled } = config;
+      const backup = { enabled, automaticStoreStatus, status, timeFormat, showSeconds, webhookCardEnabled };
+      if (JSON.stringify(backup) !== JSON.stringify(this.cachedConfig)) {
+        await this.storage.put(CONFIG_BACKUP_KEY, backup);
+        this.cachedConfig = backup;
+      }
+      return config;
+    } catch (error) {
+      if (this.cachedConfig) return { ...DEFAULT_RICH_PRESENCE_CONFIG, ...this.cachedConfig };
+      // A previous activity proves presence was enabled before this version
+      // stored a backup. Disabling presence clears the saved activity.
+      if (this.status.activity) return { ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true };
+      throw error;
+    }
+  }
+
+  private async loadMonitoringSnapshot(siteUrl: string): Promise<RichPresenceSnapshot> {
+    const previous = this.monitoring;
+    let next: SavedStoreMonitoring;
+    let snapshot: RichPresenceSnapshot;
+    try {
+      const current = await getPresenceSnapshot(this.env, siteUrl, false);
+      snapshot = current;
+      const timing = current.storeCheckTiming;
+      next = {
+        timing,
+        unavailableSince: isAwaitingStoreVerification(timing, previous.unavailableSince) ? previous.unavailableSince : null,
+      };
+    } catch {
+      let timing = previous.timing;
+      if (!timing && !previous.unavailableSince && this.env.DISCORD_BOT) {
+        try {
+          const raw = await this.env.DISCORD_BOT.get("monitor:last_check");
+          const legacy = raw ? JSON.parse(raw) : null;
+          if (typeof legacy?.checkedAt === "number") timing = getStoreCheckTiming(legacy, SCHEDULED_CRON_INTERVAL_MS);
+        } catch {
+          // A missing or malformed legacy record does not block the outage status.
+        }
+      }
+      next = { timing, unavailableSince: previous.unavailableSince ?? Date.now() };
+      snapshot = { siteUrl, ...timing };
+    }
+    if (JSON.stringify(next) !== JSON.stringify(previous)) {
+      await this.storage.put(MONITORING_STORAGE_KEY, next);
+      this.monitoring = next;
+    }
+    const timing = next.timing ?? getStoreCheckTiming(null, SCHEDULED_CRON_INTERVAL_MS);
+    return {
+      ...snapshot,
+      storeMonitoringState: getStoreMonitoringHealth(timing, Date.now(), next.unavailableSince !== null).state,
+    };
   }
 
   private getWebhookUrl(): string {
@@ -526,7 +593,7 @@ export class RichPresenceGateway {
     if (!this.gatewayReady || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
       return;
     }
-    const activity = buildRichPresenceActivity(config, snapshot);
+    const { activity, status } = buildDiscordStorePresence(config, snapshot);
     const activities = activity
       ? [
           {
@@ -538,7 +605,7 @@ export class RichPresenceGateway {
         ]
       : [];
     const presence = {
-      status: config.status,
+      status,
       activities,
       since: null,
       afk: false,
@@ -683,14 +750,21 @@ export class RichPresenceGateway {
 
   private async performSync(): Promise<void> {
     await this.initialized;
+    this.lastSyncAt = Date.now();
     try {
+      const publicOrigin = getPublicOrigin(this.env);
+      const monitoring = await this.loadMonitoringSnapshot(publicOrigin);
       const config = await this.loadConfig();
       await this.reconcile(config);
       if (!this.enabled || !this.gatewayReady) return;
 
-      const publicOrigin = getPublicOrigin(this.env);
+      // Apply automatic presence before any reads needed only by templates or
+      // the optional Discord card. Those reads may fail during a store outage.
+      if (config.automaticStoreStatus) await this.syncPresence(config, monitoring);
+      if (!monitoring.storeCheckTiming || this.presenceRetryAt) return;
+      if (config.automaticStoreStatus && !config.webhookCardEnabled) return;
       const snapshot = await getPresenceSnapshot(this.env, publicOrigin);
-      await this.syncPresence(config, snapshot);
+      if (!config.automaticStoreStatus) await this.syncPresence(config, snapshot);
       if (this.presenceRetryAt) return;
       let webhookUrl = "";
       try {
@@ -725,12 +799,14 @@ export class RichPresenceGateway {
       await this.ensureService();
       return jsonResponse(this.status);
     }
+    if (request.method === "GET" && url.pathname === "/monitoring") {
+      return jsonResponse(this.monitoring);
+    }
     if (
       request.method === "POST" &&
       (url.pathname === "/ensure" || url.pathname === "/sync")
     ) {
-      if (url.pathname === "/sync") await this.syncNow();
-      else await this.ensureService();
+      if (url.pathname === "/sync" || Date.now() - this.lastSyncAt >= SYNC_INTERVAL_MS - 5_000) await this.syncNow();
       return jsonResponse(this.status);
     }
     return jsonResponse({ error: "Not found." }, 404);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 — Automatic store monitoring status
+
+- Share monitor availability rules across Discord presence and the homepage, using the configured check interval and a 15-minute grace period for overdue checks.
+- Preserve the last attempt and verification times in the existing presence gateway's independent storage. Keep the heartbeat retryable during an outage and wait for fresh verification before returning to Online.
+- Default enabled Discord presence to automatic monitoring status and retain manual templates as an option in Bot Control.
+
 ## 2026-11-30 — Saved vehicle history during a database outage
 
 - Serve a labeled copy of previously public sold-out records from the existing media bucket on archive read failures, with the two verified preserved vehicles as the initial fallback. Keep live stock and private price and delivery lookups separate.
@@ -294,6 +300,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30.4 | 2026-11-30 | Clearer live store status
+
+Discord and the homepage now show when live store updates are temporarily unavailable and when they resume.
+
+### Improvements
+
+- The bot switches to Idle during a monitoring interruption and returns to Online after a successful store check.
+- The Store Monitoring box preserves the last check time and shows when stock was last verified during an interruption.
 
 ## 2026.11.30.3 | 2026-11-30 | Vehicle history stays visible during outages
 

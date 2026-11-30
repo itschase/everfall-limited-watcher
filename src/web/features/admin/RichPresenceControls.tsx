@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
-  buildRichPresenceActivity,
+  buildDiscordStorePresence,
   DEFAULT_RICH_PRESENCE_CONFIG,
   RICH_PRESENCE_VARIABLES,
   RichPresenceActivityType,
@@ -129,6 +129,7 @@ const PREVIEW_SNAPSHOT = {
   availableCount: 7,
   soldOutCount: 11,
   monitorStatus: "Online",
+  storeMonitoringState: "verification_successful" as const,
   latestListing: {
     id: "7815819",
     name: "Seraph GTS",
@@ -217,7 +218,7 @@ export function RichPresenceControls() {
     if (preset) updateDraft(preset.values);
   };
 
-  const previewActivity = buildRichPresenceActivity(draft, data?.snapshot ? { ...data.snapshot, now: Date.now() } : PREVIEW_SNAPSHOT);
+  const { activity: previewActivity, status: previewStatus } = buildDiscordStorePresence(draft, data?.snapshot ? { ...data.snapshot, now: Date.now() } : PREVIEW_SNAPSHOT);
   const serviceOnline = data?.service.online === true;
   const serviceConnected = serviceOnline && data?.service.connected === true;
   const webhookReady = serviceOnline && data?.service.webhookConfigured === true;
@@ -303,7 +304,7 @@ export function RichPresenceControls() {
               <div>
                 <h3 className="text-sm font-semibold text-white">Bot profile activity</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Disabled clears the activity while leaving the selected online status unchanged.
+                  Show a Discord activity for the bot.
                 </p>
               </div>
               <Switch
@@ -313,7 +314,16 @@ export function RichPresenceControls() {
               />
             </div>
 
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <Label htmlFor="automatic-store-status">Automatic store status</Label>
+                <p className="mt-1 text-xs text-muted-foreground">Switch between Online and Idle and show the last store check in Eastern Time.</p>
+              </div>
+              <Switch id="automatic-store-status" checked={draft.automaticStoreStatus} onCheckedChange={(automaticStoreStatus) => updateDraft({ automaticStoreStatus })} />
+            </div>
+
             <div className="grid gap-4 @xl/card:grid-cols-2">
+              {!draft.automaticStoreStatus && <>
               <div className="space-y-2">
                 <Label htmlFor="presence-preset">Starting preset</Label>
                 <Select onValueChange={applyPreset}>
@@ -400,6 +410,7 @@ export function RichPresenceControls() {
                   {draft.activityState.length}/128
                 </p>
               </div>
+              </>}
 
               <div className="space-y-2">
                 <Label htmlFor="presence-time-zone">Time zone</Label>
@@ -424,7 +435,7 @@ export function RichPresenceControls() {
                 <Switch id="presence-seconds" aria-label="Show seconds in clock times" checked={draft.showSeconds} onCheckedChange={showSeconds => updateDraft({ showSeconds })} />
               </div>
 
-              {draft.activityType === "streaming" && (
+              {!draft.automaticStoreStatus && draft.activityType === "streaming" && (
                 <div className="space-y-2 @xl/card:col-span-2">
                   <Label htmlFor="rich-presence-stream-url">Twitch or YouTube URL</Label>
                   <Input
@@ -443,7 +454,7 @@ export function RichPresenceControls() {
                 {data?.snapshot ? "Preview using latest recorded check" : "Sample preview — no recorded data loaded"}
               </p>
               <p className="mt-1 text-sm font-medium text-zinc-100">
-                {previewActivity
+                {previewActivity?.type === "custom" ? STATUS_OPTIONS.find(option => option.value === previewStatus)?.label : previewActivity
                   ? `${previewActivity.type[0].toUpperCase()}${previewActivity.type.slice(1)} ${previewActivity.name}`
                   : "No activity (disabled)"}
               </p>

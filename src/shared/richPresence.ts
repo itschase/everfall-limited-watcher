@@ -1,4 +1,5 @@
 import { neutralizeDiscordMentions } from "./variables";
+import { formatStoreCheckEastern, type StoreCheckTiming, type StoreMonitoringState } from "./storeMonitoring";
 
 export type RichPresenceActivityType =
   | "playing"
@@ -14,6 +15,7 @@ export type PresenceTimeZone = "America/New_York" | "UTC" | "Etc/GMT+5";
 
 export interface RichPresenceConfig {
   enabled: boolean;
+  automaticStoreStatus: boolean;
   status: RichPresenceStatus;
   activityType: RichPresenceActivityType;
   activityName: string;
@@ -31,6 +33,8 @@ export interface RichPresenceConfig {
 }
 
 export interface RichPresenceSnapshot {
+  storeCheckTiming?: StoreCheckTiming;
+  storeMonitoringState?: StoreMonitoringState;
   now?: number;
   lastCheckedAt?: number | null;
   lastSuccessAt?: number | null;
@@ -58,6 +62,7 @@ export interface RichPresenceActivity {
 
 export const DEFAULT_RICH_PRESENCE_CONFIG: RichPresenceConfig = {
   enabled: false,
+  automaticStoreStatus: true,
   status: "online",
   activityType: "watching",
   activityName: "Everfall Limited Watcher",
@@ -163,6 +168,7 @@ export function normalizeRichPresenceConfig(value: unknown): RichPresenceConfig 
 
   return {
     enabled: raw.enabled === true,
+    automaticStoreStatus: raw.automaticStoreStatus !== false,
     status: VALID_STATUSES.has(status) ? status : DEFAULT_RICH_PRESENCE_CONFIG.status,
     activityType: VALID_ACTIVITY_TYPES.has(activityType)
       ? activityType
@@ -205,6 +211,9 @@ export function validateRichPresenceConfig(value: unknown): string[] {
   if (raw.showSeconds !== undefined && typeof raw.showSeconds !== "boolean") errors.push("Show seconds must be a boolean.");
 
   if (typeof raw.enabled !== "boolean") errors.push("Enabled must be a boolean.");
+  if (raw.automaticStoreStatus !== undefined && typeof raw.automaticStoreStatus !== "boolean") {
+    errors.push("Automatic store status must be a boolean.");
+  }
   if (!VALID_STATUSES.has(raw.status as RichPresenceStatus)) errors.push("Choose a valid bot status.");
   if (!VALID_ACTIVITY_TYPES.has(raw.activityType as RichPresenceActivityType)) {
     errors.push("Choose a valid activity type.");
@@ -361,6 +370,29 @@ export function buildRichPresenceActivity(
     type: config.activityType,
     ...(state ? { state } : {}),
     ...(config.activityType === "streaming" ? { url: config.streamUrl } : {}),
+  };
+}
+
+export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: RichPresenceSnapshot): {
+  status: RichPresenceStatus;
+  activity: RichPresenceActivity | null;
+} {
+  if (!config.enabled || !config.automaticStoreStatus) {
+    return { status: config.status, activity: buildRichPresenceActivity(config, snapshot) };
+  }
+
+  const available = snapshot.storeMonitoringState === "verification_successful";
+  const waiting = snapshot.storeMonitoringState === "monitoring_pending";
+  const checkedAt = snapshot.lastCheckedAt;
+  const lastCheck = checkedAt
+    ? `Last check ${formatStoreCheckEastern(checkedAt, config.showSeconds, config.timeFormat)}`
+    : "No check time available";
+  const state = available ? `Watching Everfall Store · ${lastCheck}`
+    : waiting ? "Awaiting first store check"
+    : `Live updates unavailable · ${lastCheck}`;
+  return {
+    status: available ? "online" : "idle",
+    activity: { name: "Everfall Limited Watcher", type: "custom", state },
   };
 }
 

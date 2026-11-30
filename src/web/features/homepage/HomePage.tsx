@@ -16,7 +16,7 @@ import {
   ListingItem,
   MonitorHealth,
   PublicPresentationResponse,
-  PublicStatusResponse,
+  fetchPublicHeartbeat,
 } from "@/lib/api";
 import { homeListingsQuery } from "@/lib/homeListings";
 import { VehicleTechnicalDetails } from "@/components/listings/VehicleTechnicalDetails";
@@ -55,10 +55,9 @@ export function HomePage() {
     staleTime: 60_000,
   });
 
-  // Lightweight 1-KV-read / edge-cached status heartbeat
-  const { data: statusHeartbeat, dataUpdatedAt: statusUpdatedAt, isFetching: isStatusFetching } = useQuery({
+  const { data: statusHeartbeat, dataUpdatedAt: statusUpdatedAt, isFetching: isStatusFetching, isError: isStatusError } = useQuery({
     queryKey: ["public-status"],
-    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/heartbeat", { credentials: "omit", cache: "default" }),
+    queryFn: ({ signal }) => fetchPublicHeartbeat(signal),
     staleTime: 30_000,
     refetchInterval: 45_000,
     refetchIntervalInBackground: false,
@@ -83,9 +82,9 @@ export function HomePage() {
   const allListings = listingsData?.listings || [];
   const botStatus: BotStatus =
     statusHeartbeat?.botStatus || session?.botStatus || "offline";
-  const monitorHealth: MonitorHealth =
-    statusHeartbeat?.monitorHealth ||
-    session?.monitorHealth || { state: "monitoring_pending", label: "Monitoring Pending" };
+  const monitorHealth: MonitorHealth = isStatusError || (!statusHeartbeat && session?.archiveFallback)
+    ? { state: "data_stale", label: "Temporarily unavailable" }
+    : statusHeartbeat?.monitorHealth || { state: "monitoring_pending", label: "Loading status…" };
   const scheduledIntervalMs =
     statusHeartbeat?.scheduledIntervalMs ||
     session?.scheduledIntervalMs ||

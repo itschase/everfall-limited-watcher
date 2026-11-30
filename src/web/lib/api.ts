@@ -255,6 +255,13 @@ export interface PublicStatusResponse {
   pages?: SitePagesConfig;
 }
 
+export async function fetchPublicHeartbeat(signal?: AbortSignal): Promise<Partial<PublicStatusResponse>> {
+  const response = await fetch("/api/public/heartbeat", { credentials: "omit", signal });
+  const data: Partial<PublicStatusResponse> = await response.json();
+  if (response.ok || (response.status === 503 && data.monitorHealth?.state === "data_stale")) return data;
+  throw new ApiError("Live store updates are temporarily unavailable.", response.status);
+}
+
 export interface PublicPresentationResponse {
   ok: boolean;
   version: number;

@@ -4,7 +4,7 @@ import {
   apiFetch,
   PublicListingsResponse,
   PublicPresentationResponse,
-  PublicStatusResponse,
+  fetchPublicHeartbeat,
 } from "@/lib/api";
 import {
   DEFAULT_IN_STOCK_TEMPLATE,
@@ -39,7 +39,7 @@ export function FeaturesPage() {
 
   const { data: statusHeartbeat } = useQuery({
     queryKey: ["public-status"],
-    queryFn: () => apiFetch<PublicStatusResponse>("/api/public/heartbeat", { credentials: "omit", cache: "default" }),
+    queryFn: ({ signal }) => fetchPublicHeartbeat(signal),
     staleTime: 30_000,
     refetchInterval: 45_000,
     refetchIntervalInBackground: false,
