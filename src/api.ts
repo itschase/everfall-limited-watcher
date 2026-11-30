@@ -3,6 +3,8 @@ import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getEffectiveListingPrice, getListingPriceOverrides, setManualListingPrice } from "./listingPrices";
 import { normalizeListingPrice } from "./shared/listingPrice";
 import { listingCoverKey } from "./listingCover";
+import { databaseUnavailableReason } from "./databaseAvailability";
+import { readPublicArchiveSnapshot, savePublicArchiveSnapshot } from "./publicArchiveSnapshot";
 import { checkAutomationReadiness } from "./automationReadiness";
 import { runServerAutomations } from "./serverAutomation";
 import {
@@ -68,6 +70,7 @@ import {
   dispatchListingToGuild,
   ensureHistoricalKnownListingsPreserved,
   inspectRecoverableDiscordEmbed,
+  KNOWN_LIMITED_CARS,
   manualScanStoreOnly,
   recoverDiscordEmbedTracking,
   refreshAllWidgets,
@@ -297,6 +300,41 @@ function serializeListing(record: ListingRecord, override?: VehicleMetadataOverr
   };
 }
 
+function serializeHomeListing(record: ListingRecord, override: VehicleMetadataOverride | undefined, version: number) {
+  const listing = serializeListing(record, override);
+  const image = listing.images[0];
+  const coverPath = typeof image === "string" ? image.match(/\/media\/listings\/(\d{1,64})\/([0-9])$/) : null;
+  const coverUrl = coverPath?.[1] === record.id ? `${coverPath[0]}/cover/${version}` : undefined;
+  return { ...listing, coverUrl };
+}
+
+const ARCHIVE_MODE_HEALTH = { state: "data_stale", label: "Live verification unavailable" } as const;
+
+async function getSavedPublicArchive(env: any, origin: string) {
+  const saved = await readPublicArchiveSnapshot<ReturnType<typeof serializeHomeListing>>(env.MEDIA_BUCKET).catch(() => null);
+  if (saved) return saved;
+
+  // The two preserved packages were present in the verified public archive on
+  // Nov 30, 2026. These observations are a read-only bootstrap for an empty cache.
+  const catalogVersion = 1795301584446;
+  const observed: Record<string, [number, number]> = {
+    "7815819": [1794869161039, 1794954723216],
+    "7815813": [1794869160136, 1794954723220],
+  };
+  const base = resolvePublicOrigin(env, origin);
+  const listings = KNOWN_LIMITED_CARS.flatMap(car => {
+    const timestamps = observed[car.id];
+    if (!timestamps) return [];
+    const [firstSeenAt, soldOutAt] = timestamps;
+    return [serializeHomeListing({
+      id: car.id, firstSeenAt, lastSeenAt: soldOutAt, soldOutAt, lastVerifiedAt: soldOutAt,
+      isAvailable: false,
+      payload: { ...car, images: car.images.map((_, index) => `${base}/media/listings/${car.id}/${index}`) },
+    }, undefined, catalogVersion)];
+  }).sort((a, b) => b.detectedAt - a.detectedAt);
+  return { listings, catalogVersion, savedAt: 1796018687088 };
+}
+
 async function getCurrentSessionUser(request: Request, env: any): Promise<SessionUser | null> {
   return verifySessionCookie(
     request.headers.get("Cookie"),
@@ -327,7 +365,8 @@ async function requireManagedGuild(env: any, user: SessionUser | null, guildId: 
 export async function handleApiRequest(
   request: Request,
   env: any,
-  url: URL
+  url: URL,
+  ctx?: ExecutionContext,
 ): Promise<Response | null> {
   if (!url.pathname.startsWith("/api/")) return null;
   if (url.pathname === "/api/auth/url" || url.pathname === "/api/auth/handoff") {
@@ -347,13 +386,26 @@ export async function handleApiRequest(
 
   // 1. Public Session & Operational Status
   if (method === "GET" && url.pathname === "/api/session") {
-    const [user, storedCreatorProfile, monitorStatus, botHealth, presentationBundle] = await Promise.all([
-      getCurrentSessionUser(request, env),
+    const user = await getCurrentSessionUser(request, env);
+    const sessionInfo = await Promise.all([
       getCreatorProfile(env),
       getMonitorStatus(env),
-      checkBotHealthSnapshot(env, false),
       getPresentationConfig(env),
-    ]);
+    ]).catch(error => {
+      if (!databaseUnavailableReason(error)) throw error;
+      return null;
+    });
+    if (!sessionInfo) {
+      const appId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID || "1571958001928245378";
+      return json({
+        authenticated: Boolean(user), user, appId,
+        inviteUrl: `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`,
+        monitorStatus: null, monitorHealth: ARCHIVE_MODE_HEALTH, archiveFallback: true,
+        publicOrigin: resolvePublicOrigin(env, origin),
+      });
+    }
+    const [storedCreatorProfile, monitorStatus, presentationBundle] = sessionInfo;
+    const botHealth = await checkBotHealthSnapshot(env, false);
     let creatorProfile = storedCreatorProfile;
     if (
       user &&
@@ -460,16 +512,24 @@ export async function handleApiRequest(
     const key = getPublicCacheRequest(env, url);
     const hit = await cache?.match(key).catch(() => undefined);
     if (hit) return hit;
-    await ensureHistoricalKnownListingsPreserved(env, origin);
-    const { records, overrides, version, summary } = await getRecentCatalog(env, 10);
+    const recent = await ensureHistoricalKnownListingsPreserved(env, origin).then(() => getRecentCatalog(env, 10)).catch(error => {
+      if (!databaseUnavailableReason(error)) throw error;
+      return null;
+    });
+    if (!recent) {
+      const saved = await getSavedPublicArchive(env, origin);
+      return json({ listings: saved.listings, catalogVersion: saved.catalogVersion, hasMoreArchive: false, archiveFallback: true, archiveSavedAt: saved.savedAt });
+    }
+    const { records, overrides, version, summary } = recent;
+    const listings = records.map(record => serializeHomeListing(record, overrides[record.id], version));
+    if (ctx && env.MEDIA_BUCKET) {
+      const soldOut = listings.filter(listing => !listing.isAvailable && listing.soldOutAt).map(listing => ({
+        ...listing, presentation: { ...listing.presentation, override: null },
+      }));
+      ctx.waitUntil(savePublicArchiveSnapshot(env.MEDIA_BUCKET, soldOut, version).catch(error => console.warn("Public archive snapshot could not be saved", error)));
+    }
     const response = publicCachedJson({
-      listings: records.map(record => {
-        const listing = serializeListing(record, overrides[record.id]);
-        const coverPath = typeof listing.images[0] === "string"
-          ? listing.images[0].match(/\/media\/listings\/(\d{1,64})\/([0-9])$/) : null;
-        const coverUrl = coverPath?.[1] === record.id ? `${coverPath[0]}/cover/${version}` : undefined;
-        return { ...listing, coverUrl };
-      }),
+      listings,
       catalogVersion: version,
       hasMoreArchive: summary.total > records.length,
     }, 45);
@@ -586,12 +646,20 @@ export async function handleApiRequest(
       return json({ ok: false, error: "Invalid vehicle package ID." }, 400);
     }
 
-    await ensureHistoricalKnownListingsPreserved(env, origin);
-    const [record, monitorStatus, override] = await Promise.all([
+    const detail = await ensureHistoricalKnownListingsPreserved(env, origin).then(() => Promise.all([
       getListingRecordById(env, packageId),
       getMonitorStatus(env),
       getListingOverride(env, packageId),
-    ]);
+    ])).catch(async error => {
+      if (!databaseUnavailableReason(error)) throw error;
+      const saved = await getSavedPublicArchive(env, origin);
+      const listing = saved.listings.find(item => item.id === packageId);
+      if (!listing) throw error;
+      return json({ ok: true, listing, monitorStatus: null, monitorHealth: ARCHIVE_MODE_HEALTH,
+        publicOrigin: resolvePublicOrigin(env, origin), archiveFallback: true, archiveSavedAt: saved.savedAt });
+    });
+    if (detail instanceof Response) return detail;
+    const [record, monitorStatus, override] = detail;
 
     if (!record) {
       return json(
@@ -672,22 +740,24 @@ export async function handleApiRequest(
   if (method === "GET" && url.pathname === "/api/history") {
     if (!user) return json({ error: "Authentication required." }, 401);
 
-    await ensureHistoricalKnownListingsPreserved(env, origin);
-    const [history, monitorStatus, overridesMap, botHealth] = await Promise.all([
-      getListingHistory(env),
-      getMonitorStatus(env),
-      getListingOverridesMap(env),
-      checkBotHealthSnapshot(env, false),
-    ]);
+    const historyData = await ensureHistoricalKnownListingsPreserved(env, origin).then(() => Promise.all([
+      getListingHistory(env), getMonitorStatus(env), getListingOverridesMap(env),
+    ])).catch(error => {
+      if (!databaseUnavailableReason(error)) throw error;
+      return null;
+    });
+    const saved = historyData ? null : await getSavedPublicArchive(env, origin);
+    const [history, monitorStatus, overridesMap] = historyData ?? [[], null, null];
+    const botHealth = historyData ? await checkBotHealthSnapshot(env, false) : undefined;
 
     const query = (url.searchParams.get("q") || "").trim().toLowerCase();
     const statusFilter = url.searchParams.get("status") || "all";
     const page = Math.max(1, Number(url.searchParams.get("page") || "1") || 1);
     const pageSize = Math.min(48, Math.max(1, Number(url.searchParams.get("pageSize") || "12") || 12));
 
-    const allSerialized = [...history]
+    const allSerialized = saved?.listings ?? [...history]
       .sort((a, b) => b.firstSeenAt - a.firstSeenAt)
-      .map((r) => serializeListing(r, overridesMap[r.id] || null));
+      .map((r) => serializeListing(r, overridesMap?.[r.id]));
 
     const counts = {
       all: allSerialized.length,
@@ -724,7 +794,8 @@ export async function handleApiRequest(
       botStatus: getBotStatus(env, monitorStatus, botHealth),
       botHealth,
       monitorStatus,
-      monitorHealth: computeMonitorHealth(monitorStatus),
+      monitorHealth: saved ? ARCHIVE_MODE_HEALTH : computeMonitorHealth(monitorStatus),
+      ...(saved ? { archiveFallback: true, archiveSavedAt: saved.savedAt } : {}),
     });
   }
 

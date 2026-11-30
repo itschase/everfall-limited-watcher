@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.11.30.3",
+    "title": "Vehicle history stays visible during outages",
+    "summary": "Saved sold-out vehicles and their photo galleries remain available when live history is temporarily unavailable.",
+    "date": "2026-11-30",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "The homepage and History show a labeled saved archive and offer a way to retry live history."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.11.30.2",
     "title": "Faster vehicle browsing and clearer Discord updates",
     "summary": "Vehicles load sooner on the homepage, and server managers can check and repair their Discord announcements from vehicle details.",

@@ -174,13 +174,14 @@ export interface SessionResponse {
   user: SessionUser | null;
   appId: string;
   inviteUrl: string;
-  creatorProfile: CreatorProfile;
-  botStatus: BotStatus;
+  creatorProfile?: CreatorProfile;
+  botStatus?: BotStatus;
   botHealth?: BotHealthSnapshot;
   monitorStatus: MonitorStatus | null;
   monitorHealth?: MonitorHealth;
   scheduledIntervalMs?: number;
   publicOrigin: string;
+  archiveFallback?: boolean;
 }
 
 export interface ListingItem {
@@ -210,7 +211,12 @@ export interface ListingDeliveryReceipt {
   needsSoldOutUpdate: boolean;
 }
 
-export type HomeListingsResponse = Pick<PublicListingsResponse, "listings" | "catalogVersion" | "hasMoreArchive">;
+export interface SavedArchiveState {
+  archiveFallback?: boolean;
+  archiveSavedAt?: number;
+}
+
+export type HomeListingsResponse = Pick<PublicListingsResponse, "listings" | "catalogVersion" | "hasMoreArchive"> & SavedArchiveState;
 
 export interface PublicListingsResponse {
   listings: ListingItem[];
@@ -263,7 +269,7 @@ export interface PublicPresentationResponse {
   pages?: SitePagesConfig;
 }
 
-export interface HistoryResponse {
+export interface HistoryResponse extends SavedArchiveState {
   items: ListingItem[];
   total: number;
   page: number;
@@ -280,7 +286,7 @@ export interface HistoryResponse {
   monitorHealth?: MonitorHealth;
 }
 
-export interface PublicHistoryDetailResponse {
+export interface PublicHistoryDetailResponse extends SavedArchiveState {
   ok: boolean;
   listing: ListingItem;
   monitorStatus: MonitorStatus | null;

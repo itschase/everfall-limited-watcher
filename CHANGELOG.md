@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 — Saved vehicle history during a database outage
+
+- Serve a labeled copy of previously public sold-out records from the existing media bucket on archive read failures, with the two verified preserved vehicles as the initial fallback. Keep live stock and private price and delivery lookups separate.
+- Preserve valid signed cookie sessions when optional database-backed profile and monitoring data are unavailable. The saved archive checks for recovery and normal History access resumes when the database returns.
+
 ## 2026-11-30 — Tracked sold-out repair and faster public archive loading
 
 - Expose saved Discord delivery records on vehicle details through a private, per-listing endpoint with server authorization. Allow targeted sold-out edits and bounded automatic catch-up for recently failed edits, with no new announcement or role mention.
@@ -289,6 +294,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.11.30.3 | 2026-11-30 | Vehicle history stays visible during outages
+
+Saved sold-out vehicles and their photo galleries remain available when live history is temporarily unavailable.
+
+### Improvements
+
+- The homepage and History show a labeled saved archive and offer a way to retry live history.
 
 ## 2026.11.30.2 | 2026-11-30 | Faster vehicle browsing and clearer Discord updates
 

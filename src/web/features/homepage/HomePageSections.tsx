@@ -31,6 +31,7 @@ import { cn, formatLocalTime } from "@/lib/utils";
 import { AnimatedHero } from "@/components/hero/AnimatedHero";
 import { SlashCommandsSection } from "@/components/discord/SlashCommandsSection";
 import { VehicleCard } from "@/components/listings/VehicleCard";
+import { SavedArchiveNotice } from "@/components/listings/SavedArchiveNotice";
 import { SiteIcon } from "@/components/common/SiteIcon";
 import {
   getHeaderAlignmentClasses,
@@ -70,6 +71,8 @@ export function HomePageSections({
   isFetching = false,
   listingsFailed = false,
   onRetryListings,
+  archiveFallback = false,
+  archiveSavedAt,
   isStatusFetching = false,
   hasListingsData = true,
   hasMoreArchive = false,
@@ -95,6 +98,8 @@ export function HomePageSections({
   isFetching?: boolean;
   listingsFailed?: boolean;
   onRetryListings?: () => void;
+  archiveFallback?: boolean;
+  archiveSavedAt?: number;
   isStatusFetching?: boolean;
   hasListingsData?: boolean;
   hasMoreArchive?: boolean;
@@ -121,9 +126,10 @@ export function HomePageSections({
   const alignment = getHeaderAlignmentClasses(homePageCopy.sectionAlignment);
   const surfaceCls = getSurfaceCardClass(homePageCopy.surfaceStyle);
 
+  const displayedFilter = archiveFallback && statusFilter === "in_stock" ? "all" : statusFilter;
   const filteredListings = listings.filter((car) => {
-    if (statusFilter === "in_stock") return car.isAvailable;
-    if (statusFilter === "sold_out") return !car.isAvailable;
+    if (displayedFilter === "in_stock") return car.isAvailable;
+    if (displayedFilter === "sold_out") return !car.isAvailable;
     return true;
   });
   const inStockCount = listings.filter((c) => c.isAvailable).length;
@@ -338,19 +344,19 @@ export function HomePageSections({
                       Last Checked:{" "}
                       {lastCheckedAt ? formatLocalTime(lastCheckedAt) : "Awaiting scheduled check"}
                     </span>
-                    <BotHealthBadge status={botStatus} />
+                    {!archiveFallback && <BotHealthBadge status={botStatus} />}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Tabs
-                    value={statusFilter}
+                    value={displayedFilter}
                     onValueChange={(val) => setStatusFilter(val as any)}
                     className="w-full max-w-full sm:w-auto"
                   >
                     <TabsList>
                       <TabsTrigger value="all">All ({listings.length})</TabsTrigger>
-                      <TabsTrigger value="in_stock">In Stock ({inStockCount})</TabsTrigger>
+                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `In Stock (${inStockCount})`}</TabsTrigger>
                       <TabsTrigger value="sold_out">Sold Out ({soldOutCount})</TabsTrigger>
                     </TabsList>
                   </Tabs>
@@ -381,7 +387,9 @@ export function HomePageSections({
                 </div>
               </div>
 
-              {listingsFailed && (
+              {archiveFallback && onRetryListings && <SavedArchiveNotice savedAt={archiveSavedAt} fetching={isFetching} onRetry={onRetryListings} />}
+
+              {listingsFailed && !archiveFallback && (
                 <Card className="mt-6 flex flex-wrap items-center justify-between gap-3 p-4" role="status">
                   <p className="text-sm text-muted-foreground">
                     {hasListingsData ? "Couldn’t refresh the archive. Showing the last loaded vehicles." : "Couldn’t load vehicles."}

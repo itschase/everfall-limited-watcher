@@ -28,6 +28,7 @@ import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getListingCover } from "./listingCover";
+import { databaseUnavailableReason } from "./databaseAvailability";
 
 function getLogoBinaryResponse(): Response {
   const b64Data = EF_LOGO_BASE64.replace(/^data:image\/webp;base64,/, "");
@@ -47,11 +48,9 @@ function getLogoBinaryResponse(): Response {
 }
 
 function databaseUnavailableResponse(error: unknown, route: string): Response {
-  const message = error instanceof Error ? error.message : String(error);
-  const dailyLimit = message.includes("D1_ERROR") && /daily row (read|write) limit/i.test(message);
-  const interruptedRequest = message.includes("This promise was created by a request that has since ended");
-  if (!dailyLimit && !interruptedRequest) throw error;
-  console.warn(dailyLimit ? "Database daily limit reached" : "A dependency request ended before completion", { route });
+  const reason = databaseUnavailableReason(error);
+  if (!reason) throw error;
+  console.warn(reason === "quota" ? "Database daily limit reached" : "A dependency request ended before completion", { route });
   return Response.json({ error: "The archive database is temporarily unavailable." }, {
     status: 503,
     headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
@@ -219,7 +218,7 @@ export default {
     // 5. Typed JSON REST APIs (must run before static asset / SPA fallback)
     if (url.pathname.startsWith("/api/")) {
       try {
-        const apiRes = await handleApiRequest(request, env, url);
+        const apiRes = await handleApiRequest(request, env, url, ctx);
         if (apiRes) return apiRes;
       } catch (error) {
         return databaseUnavailableResponse(error, url.pathname);

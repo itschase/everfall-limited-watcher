@@ -141,6 +141,8 @@ export function HomePage() {
         isFetching={isFetching}
         listingsFailed={isError}
         onRetryListings={() => void refetch()}
+        archiveFallback={listingsData?.archiveFallback}
+        archiveSavedAt={listingsData?.archiveSavedAt}
         isStatusFetching={isStatusFetching}
         hasListingsData={Boolean(listingsData)}
         hasMoreArchive={Boolean(listingsData?.hasMoreArchive)}

@@ -11,6 +11,7 @@ export function useSession() {
     queryKey: SESSION_QUERY_KEY,
     queryFn: () => apiFetch<SessionResponse>("/api/session"),
     staleTime: 120_000,
+    refetchInterval: query => query.state.data?.archiveFallback ? 60_000 : false,
     gcTime: 10 * 60_000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

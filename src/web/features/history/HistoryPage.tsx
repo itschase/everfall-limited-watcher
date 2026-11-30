@@ -21,6 +21,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { VehicleCard } from "@/components/listings/VehicleCard";
 import { VehicleDetailCard } from "@/components/listings/VehicleDetailCard";
+import { SavedArchiveNotice } from "@/components/listings/SavedArchiveNotice";
+import { homeListingsQuery } from "@/lib/homeListings";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -62,11 +64,17 @@ export function HistoryPage() {
     pageSize: "12",
   });
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["history", search, status, page],
     queryFn: () =>
       apiFetch<HistoryResponse>(`/api/history?${queryParams.toString()}`),
     enabled: isAuthenticated,
+    refetchInterval: query => query.state.data?.archiveFallback ? 60_000 : false,
+  });
+  const guestArchive = useQuery({
+    ...homeListingsQuery,
+    enabled: Boolean(session?.archiveFallback && !isAuthenticated && !activePackageId),
+    refetchOnMount: "always",
   });
 
   const items = data?.items || [];
@@ -84,6 +92,7 @@ export function HistoryPage() {
       ),
     enabled: Boolean(activePackageId),
     retry: false,
+    refetchInterval: query => query.state.data?.archiveFallback ? 60_000 : false,
   });
 
   const openInspect = (listing: ListingItem) => {
@@ -115,11 +124,10 @@ export function HistoryPage() {
           <Skeleton className="h-[560px] w-full rounded-xl" />
         </div>
       ) : inspectedListing ? (
-        <VehicleDetailCard
-          listing={inspectedListing}
-          onClose={closeInspect}
-          isAdmin={Boolean(session?.user?.isAdmin)}
-        />
+        <>
+          {detailQuery.data?.archiveFallback && <SavedArchiveNotice savedAt={detailQuery.data.archiveSavedAt} fetching={detailQuery.isFetching} onRetry={() => void detailQuery.refetch()} />}
+          <VehicleDetailCard listing={inspectedListing} onClose={closeInspect} isAdmin={Boolean(session?.user?.isAdmin)} />
+        </>
       ) : (
         <div className="space-y-4">
           <Button
@@ -136,7 +144,7 @@ export function HistoryPage() {
             <h2 className="text-lg font-bold text-white">
               {detailError instanceof ApiError && detailError.status === 400
                 ? "Invalid Package ID"
-                : "Historical Listing Not Found"}
+                : isInvalidOrMissing ? "Historical Listing Not Found" : "Couldn’t load vehicle history"}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
               {detailError?.message ||
@@ -206,11 +214,29 @@ export function HistoryPage() {
     );
   }
 
+  if (session?.archiveFallback && !isAuthenticated) {
+    const archive = guestArchive.data?.archiveFallback ? guestArchive.data : null;
+    return (
+      <PublicLayout>
+        <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+          <h1 className="text-2xl font-bold">Limited Drop History</h1>
+          <SavedArchiveNotice savedAt={archive?.archiveSavedAt} fetching={guestArchive.isFetching} onRetry={() => void guestArchive.refetch()} />
+          {archive && (
+            <div className="grid gap-6 sm:grid-cols-2">
+              {archive.listings.map(item => <VehicleCard key={item.id} listing={item} onInspect={openInspect} />)}
+            </div>
+          )}
+        </div>
+      </PublicLayout>
+    );
+  }
+
   return (
     <AppShell
       title={siteCopy.historyHeading}
       description={siteCopy.historyDescription}
     >
+      {data?.archiveFallback && <SavedArchiveNotice savedAt={data.archiveSavedAt} fetching={isFetching} onRetry={() => void refetch()} />}
       {/* Filters & Search */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <Tabs
@@ -229,8 +255,8 @@ export function HistoryPage() {
         >
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="all">All ({counts.all})</TabsTrigger>
-            <TabsTrigger value="in_stock">
-              In Stock ({counts.inStock})
+            <TabsTrigger value="in_stock" disabled={data?.archiveFallback}>
+              {data?.archiveFallback ? "Live stock unavailable" : `In Stock (${counts.inStock})`}
             </TabsTrigger>
             <TabsTrigger value="sold_out">
               Sold Out ({counts.soldOut})
@@ -258,7 +284,7 @@ export function HistoryPage() {
             <Skeleton key={s} className="h-[400px] w-full rounded-xl" />
           ))}
         </div>
-      ) : isError ? (
+      ) : isError && !data ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-red-400">
             {(error as Error)?.message || "Failed to load historical archive."}
@@ -275,7 +301,7 @@ export function HistoryPage() {
       ) : items.length === 0 ? (
         <Card className="p-10 text-center">
           <p className="text-sm text-muted-foreground">
-            No vehicles match your search. Try another name or vehicle ID.
+            {data?.archiveFallback && status === "in_stock" ? "Live stock is temporarily unavailable. Select All to see saved vehicles." : "No vehicles match your search. Try another name or vehicle ID."}
           </p>
         </Card>
       ) : (
