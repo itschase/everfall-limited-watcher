@@ -46,6 +46,18 @@ function getLogoBinaryResponse(): Response {
   });
 }
 
+function databaseUnavailableResponse(error: unknown, route: string): Response {
+  const message = error instanceof Error ? error.message : String(error);
+  const dailyLimit = message.includes("D1_ERROR") && /daily row (read|write) limit/i.test(message);
+  const interruptedRequest = message.includes("This promise was created by a request that has since ended");
+  if (!dailyLimit && !interruptedRequest) throw error;
+  console.warn(dailyLimit ? "Database daily limit reached" : "A dependency request ended before completion", { route });
+  return Response.json({ error: "The archive database is temporarily unavailable." }, {
+    status: 503,
+    headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+  });
+}
+
 async function isAuthorizedMaintenanceRequest(request: Request, env: any): Promise<boolean> {
   const authHeader = request.headers.get("Authorization") || "";
   const headerSecret = request.headers.get("X-Cron-Secret") || "";
@@ -138,28 +150,31 @@ export default {
       if (request.method === "POST") {
         const contentType = request.headers.get("Content-Type") || "";
         if (contentType.includes("application/json")) {
+          let body;
           try {
-            const body: any = await request.json();
-            if (body && body.verifiedStoreSync === true) {
-              const syncResult = await ingestVerifiedStoreScan(env, origin, body);
-              return new Response(JSON.stringify({ ok: true, mode: "external-sync", ...syncResult }), {
-                status: 200,
-                headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-              });
-            }
+            body = await request.json() as Parameters<typeof ingestVerifiedStoreScan>[2] & { verifiedStoreSync?: boolean };
           } catch {
             return new Response(JSON.stringify({ ok: false, error: "Invalid JSON sync payload." }), {
               status: 400,
               headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
             });
           }
+          if (body?.verifiedStoreSync === true) {
+            try {
+              const syncResult = await ingestVerifiedStoreScan(env, origin, body);
+              return Response.json({ ok: true, mode: "external-sync", ...syncResult }, { headers: { "Cache-Control": "no-store" } });
+            } catch (error) {
+              return databaseUnavailableResponse(error, url.pathname);
+            }
+          }
         }
       }
-      const result = await runCron(env, origin, "cron-fetch");
-      return new Response(JSON.stringify({ ok: true, ...result }), {
-        status: 200,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      });
+      try {
+        const result = await runCron(env, origin, "cron-fetch");
+        return Response.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        return databaseUnavailableResponse(error, url.pathname);
+      }
     }
 
     if (url.pathname === "/health") {
@@ -207,13 +222,7 @@ export default {
         const apiRes = await handleApiRequest(request, env, url);
         if (apiRes) return apiRes;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes("D1_ERROR") || !/daily row (read|write) limit/i.test(message)) throw error;
-        console.warn("Database daily limit reached", { route: url.pathname });
-        return Response.json({ error: "The archive database is temporarily unavailable." }, {
-          status: 503,
-          headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
-        });
+        return databaseUnavailableResponse(error, url.pathname);
       }
     }
 

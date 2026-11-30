@@ -126,6 +126,17 @@ test("an exhausted database budget returns a retryable error instead of an empty
   assert.equal(response.status, 503);
   assert.match(response.headers.get("Cache-Control")!, /no-store/);
   assert.deepEqual(await response.json(), { error: "The archive database is temporarily unavailable." });
+
+  const syncRequest = (body: string) => new Request(`${origin}/cron`, {
+    method: "POST", body,
+    headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+  });
+  const env = { DB: db, CRON_SECRET: "fixture" };
+  const ctx = { waitUntil() {} };
+  assert.equal((await app.fetch(syncRequest('{'), env, ctx)).status, 400);
+  const failedSync = await app.fetch(syncRequest(JSON.stringify({ verifiedStoreSync: true, authoritative: true, listings: [] })), env, ctx);
+  assert.equal(failedSync.status, 503);
+  assert.deepEqual(await failedSync.json(), { error: "The archive database is temporarily unavailable." });
 });
 
 test("a revisioned cover shrinks the source and refreshes when the original is replaced", async () => {
