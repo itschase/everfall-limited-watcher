@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 - Separate schedule and monitoring details
+
+- Center the contents of both monitoring cards. When shown together, keep the cadence and last check on the schedule card, put its timestamp on a separate line, and preserve status and outage details on the monitoring card.
+
 ## 2026-12-01 - Compose the homepage hero and monitoring cards
 
 - Lay out monitoring cards as an equally sized pair on mobile and reserve the longest configured hero message’s height at each viewport width. Add validated hero gradient, accent, headline weight and background motion controls to the existing draft and publishing workflow.
@@ -333,6 +337,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.6 | 2026-12-01 | Clearer store status cards
+
+The homepage no longer repeats store check details across both cards.
+
+### Improvements
+
+- See the check schedule and timestamp on the left and the monitoring status on the right, with both cards centered.
+
 
 ## 2026.12.01.5 | 2026-12-01 | A steadier homepage hero
 

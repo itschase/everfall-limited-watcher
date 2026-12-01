@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.01.6",
+    "title": "Clearer store status cards",
+    "summary": "The homepage no longer repeats store check details across both cards.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "See the check schedule and timestamp on the left and the monitoring status on the right, with both cards centered."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.01.5",
     "title": "A steadier homepage hero",
     "summary": "The homepage stays in place as its messages change.",
