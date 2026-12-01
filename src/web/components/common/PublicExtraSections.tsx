@@ -2,6 +2,8 @@ import { PublicContentSection } from "../../../shared/pageSections";
 import { SiteIcon } from "./SiteIcon";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { FeatureModule } from "./FeatureModule";
+import { WebsiteText } from "./WebsiteText";
 
 export function PublicExtraSections({
   sections = [],
@@ -27,7 +29,7 @@ export function PublicExtraSections({
                   : "py-8",
             )}
           >
-            <div
+            {section.kind && section.kind !== "text" ? <FeatureModule section={section} previewMode={previewMode} /> : <div
               className={cn(
                 "rounded-xl p-4 sm:p-5",
                 section.alignment === "center" && "text-center",
@@ -51,12 +53,12 @@ export function PublicExtraSections({
                 )}
               />
               <h2 className="text-xl font-semibold tracking-tight">
-                {section.title}
+                <WebsiteText text={section.title} />
               </h2>
               <div className="mt-3 space-y-3 text-sm leading-relaxed text-muted-foreground">
                 {section.body.split(/\n\s*\n/).map((paragraph, index) => (
                   <p key={index} className="whitespace-pre-line break-words [overflow-wrap:anywhere]">
-                    {paragraph}
+                    <WebsiteText text={paragraph} />
                   </p>
                 ))}
               </div>
@@ -75,7 +77,7 @@ export function PublicExtraSections({
                   )}
                 </Button>
               )}
-            </div>
+            </div>}
           </section>
         ))}
     </>

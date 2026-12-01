@@ -1,3 +1,8 @@
+import { useContext } from "react";
+import { WebsitePreviewContext } from "./WebsiteBoundary";
+import { useSiteContent } from "@/lib/useSiteContent";
+import { visibleWebsiteLinks } from "../../../shared/website";
+import { SiteIcon } from "@/components/common/SiteIcon";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
@@ -26,6 +31,9 @@ export function UserAccountMenu({
   onLogout: () => Promise<void> | void;
 }) {
   const navigate = useNavigate();
+  const site = useSiteContent();
+  const preview = useContext(WebsitePreviewContext);
+  const items = visibleWebsiteLinks(site.navigation, "account", user);
   const displayName = user.profile?.globalName || user.username;
 
   return (
@@ -35,7 +43,7 @@ export function UserAccountMenu({
           type="button"
           className="relative isolate flex cursor-pointer items-center gap-2 overflow-hidden rounded-lg border-0 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 sm:px-2.5"
         >
-          {user.profile?.bannerUrl ? (
+          {site.appearance.showAccountBanner && user.profile?.bannerUrl ? (
             <img
               src={user.profile.bannerUrl}
               alt=""
@@ -57,7 +65,7 @@ export function UserAccountMenu({
               alt={displayName}
               className="h-7 w-7"
             />
-            <span className="max-w-[96px] truncate text-xs font-semibold sm:max-w-[120px]">
+            <span className={cn("max-w-[96px] truncate text-xs font-semibold sm:max-w-[120px]", !site.appearance.showAccountName && "sr-only")}>
               {displayName}
             </span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
@@ -82,7 +90,7 @@ export function UserAccountMenu({
                 : undefined
             }
           >
-            {user.profile?.bannerUrl && (
+            {site.appearance.showAccountBanner && user.profile?.bannerUrl && (
               <img
                 src={user.profile.bannerUrl}
                 alt=""
@@ -103,39 +111,18 @@ export function UserAccountMenu({
               <p className="truncate font-mono text-[11px] text-zinc-400">@{user.username}</p>
             </div>
           </div>
-          {user.profile?.primaryGuild?.tag && (
+          {site.appearance.showAccountTag && user.profile?.primaryGuild?.tag && (
             <div className="flex px-3 pb-2">
               <DiscordPrimaryGuildTag primaryGuild={user.profile?.primaryGuild} />
             </div>
           )}
         </div>
-        <DropdownMenuItem onSelect={() => void navigate({ to: "/changelog" })}>
-          <FileText className="h-4 w-4" />
-          Changelog
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void navigate({ to: "/dashboard" })}>
-          <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
-          Server Dashboard
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void navigate({ to: "/history" })}>
-          <History className="h-4 w-4 text-muted-foreground" />
-          Limited Drop History
-        </DropdownMenuItem>
-        {user.isAdmin && (
-          <DropdownMenuItem onSelect={() => void navigate({ to: "/admin" })}>
-            <Shield className="h-4 w-4 text-amber-400" />
-            Admin Overview
+        {items.map((item, index) => <div key={item.id}>
+          {index > 0 && items[index - 1].group !== item.group && <DropdownMenuSeparator />}
+          <DropdownMenuItem onSelect={() => { if (preview) return; if (item.action === "logout") void onLogout(); else if (item.url.startsWith("/")) void navigate({ to: item.url as any }); else if (item.url) window.location.assign(item.url); }}>
+            <SiteIcon name={item.icon} className="h-4 w-4" />{item.label}
           </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => void onLogout()}
-          className="text-red-400 focus:text-red-300"
-        >
-          <LogOut className="h-4 w-4" />
-          Log Out
-        </DropdownMenuItem>
+        </div>)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

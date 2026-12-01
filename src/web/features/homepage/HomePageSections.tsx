@@ -1,3 +1,7 @@
+import { fillWebsiteValues } from "../../../shared/website";
+import { DEFAULT_SITE_CONTENT, type SiteContentConfig } from "../../../shared/siteContent";
+import { MonitoringDisplay, websiteTime } from "@/components/common/MonitoringDisplay";
+import { orderedPageSections } from "../../../shared/pageSections";
 import { PublicExtraSections } from "@/components/common/PublicExtraSections";
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -44,12 +48,12 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-function BotHealthBadge({ status }: { status: BotStatus }) {
+function BotHealthBadge({ status, online, offline }: { status: BotStatus; online: string; offline: string }) {
   if (status === "offline") {
     return (
       <span className="inline-flex items-center gap-2 rounded-full border border-red-500/35 bg-red-950/60 px-3 py-1 text-xs font-medium text-red-300 backdrop-blur-sm">
         <span className="h-2 w-2 rounded-full bg-red-400" />
-        Bot Offline
+        {offline}
       </span>
     );
   }
@@ -59,13 +63,14 @@ function BotHealthBadge({ status }: { status: BotStatus }) {
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-80 duration-1000" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]" />
       </span>
-      Bot Online
+      {online}
     </span>
   );
 }
 
 export function HomePageSections({
   homePageCopy,
+  siteContent = DEFAULT_SITE_CONTENT,
   heroConfig,
   listings = [],
   isLoading = false,
@@ -94,6 +99,7 @@ export function HomePageSections({
   previewReplayNonce = 0,
 }: {
   homePageCopy: HomePageContentConfig;
+  siteContent?: SiteContentConfig;
   heroConfig?: HeroConfig;
   listings?: ListingItem[];
   isLoading?: boolean;
@@ -121,6 +127,7 @@ export function HomePageSections({
   previewHeroSelection?: number;
   previewReplayNonce?: number;
 }) {
+  const site = siteContent;
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const [desktopVisibleCount, setDesktopVisibleCount] = useState(3);
   const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "sold_out">("all");
@@ -137,12 +144,12 @@ export function HomePageSections({
   });
   const inStockCount = listings.filter((c) => c.isAvailable).length;
   const soldOutCount = listings.filter((c) => !c.isAvailable).length;
+  const displayValues = { site_title: "Everfall Limited Watcher", check_interval: `${Math.round(scheduledIntervalMs / 60_000)} minutes`, last_checked_at: websiteTime(lastCheckedAt, site.monitoring), last_verified_at: websiteTime(lastVerifiedSuccessAt, site.monitoring), total_count: listings.length, in_stock_count: archiveFallback ? null : inStockCount, sold_out_count: soldOutCount };
+  const copy = Object.fromEntries(Object.entries(site.monitoring.copy).map(([key, value]) => [key, fillWebsiteValues(value, displayValues)])) as typeof site.monitoring.copy;
   const desktopListings = filteredListings.slice(0, Math.min(desktopVisibleCount, 10));
 
   const featureCards = (
-    homePageCopy.featureCards && homePageCopy.featureCards.length > 0
-      ? homePageCopy.featureCards
-      : DEFAULT_SITE_PAGES_CONFIG.home.featureCards || []
+    homePageCopy.featureCards ?? DEFAULT_SITE_PAGES_CONFIG.home.featureCards ?? []
   ).filter((f) => f.enabled !== false);
 
   const showHero = homePageCopy.showHero !== false;
@@ -153,7 +160,7 @@ export function HomePageSections({
   const monitoringOnline = monitorHealth.state === "verification_successful";
   const monitoringUnavailable = monitorHealth.state === "data_stale" || monitorHealth.state === "verification_blocked";
 
-  const order: HomeSectionKey[] =
+  const builtinOrder: HomeSectionKey[] =
     homePageCopy.sectionOrder && homePageCopy.sectionOrder.length > 0
       ? homePageCopy.sectionOrder
       : DEFAULT_HOME_SECTION_ORDER;
@@ -166,49 +173,8 @@ export function HomePageSections({
     });
   };
 
-  const renderTelemetryGrid = (withTopBorder: boolean) => (
-    <div
-      className={cn(
-        "grid max-w-xl grid-cols-1 gap-3.5 sm:grid-cols-2",
-        homePageCopy.sectionAlignment !== "left" && "mx-auto",
-        withTopBorder && "mt-12 border-t border-border/60 pt-8"
-      )}
-    >
-      {homePageCopy.showScheduledCheck !== false && <div className="flex flex-col items-center justify-center rounded-xl border border-border/70 bg-card/75 p-3.5 text-center shadow-sm backdrop-blur-sm transition-all hover:border-zinc-700">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Clock className="h-3.5 w-3.5 text-zinc-400" />
-          <span>{homePageCopy.scheduledCheckLabel || "Scheduled Store Check"}</span>
-        </div>
-        <div className="mt-1 font-mono text-sm font-semibold text-white tabular-nums">
-          {formatScheduledCadence(scheduledIntervalMs, true)}
-        </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-          {lastCheckedAt ? `Last check ${formatLocalTime(lastCheckedAt)}` : "Awaiting run"}
-        </p>
-      </div>}
-
-      <div className="flex flex-col items-center justify-center rounded-xl border border-border/70 bg-card/75 p-3.5 text-center shadow-sm backdrop-blur-sm transition-all hover:border-zinc-700">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {monitoringOnline && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-400" />}
-          <Activity aria-hidden="true" className={cn("h-3.5 w-3.5", monitoringUnavailable ? "text-amber-400" : "text-zinc-400")} />
-          <span>Store Monitoring</span>
-        </div>
-        <div role="status" className="mt-1">
-          <div className="font-mono text-sm font-semibold text-white">{monitorHealth.label}</div>
-          {(lastCheckedAt || monitoringUnavailable) && <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-            {lastCheckedAt ? `Last check · ${formatStoreCheckEastern(lastCheckedAt)}` : "Last check time unavailable"}
-          </p>}
-          {monitoringOnline && <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Checks {formatScheduledCadence(scheduledIntervalMs, false).toLowerCase()}
-          </p>}
-          {monitoringUnavailable && lastVerifiedSuccessAt && <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-            Last verified · {formatStoreCheckEastern(lastVerifiedSuccessAt)}
-          </p>}
-          {historyPending && <p className="mt-0.5 text-[11px] text-amber-300">History update pending</p>}
-        </div>
-      </div>
-    </div>
-  );
+  const order = orderedPageSections(builtinOrder, homePageCopy.extraSections);
+  const renderTelemetryGrid = (withTopBorder: boolean) => <div className={cn("max-w-xl", homePageCopy.sectionAlignment !== "left" && "mx-auto", withTopBorder && "mt-10 border-t border-border pt-6")}><MonitoringDisplay settings={site.monitoring} state={isStatusFetching && !lastCheckedAt ? "loading" : monitorHealth.state} intervalMs={scheduledIntervalMs} lastCheckedAt={lastCheckedAt} lastSuccessAt={lastVerifiedSuccessAt} pending={historyPending} refreshing={isStatusFetching} showScheduled={homePageCopy.showScheduledCheck !== false} scheduledLabel={homePageCopy.scheduledCheckLabel ?? "Scheduled Store Check"} /></div>;
 
   // Pair hero + telemetry seamlessly when telemetry immediately follows hero in sectionOrder
   const heroIdx = order.indexOf("hero");
@@ -218,6 +184,7 @@ export function HomePageSections({
   return (
     <>
       {order.map((sectionKey) => {
+        if (sectionKey.startsWith("extra:")) return <PublicExtraSections key={sectionKey} sections={(homePageCopy.extraSections || []).filter(item => `extra:${item.id}` === sectionKey)} previewMode={previewMode} />;
         if (sectionKey === "hero") {
           if (!showHero) return null;
           return (
@@ -330,10 +297,9 @@ export function HomePageSections({
                       {(isFetching || isStatusFetching) && hasListingsData ? (
                         <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
                       ) : null}
-                      Last Checked:{" "}
-                      {lastCheckedAt ? formatLocalTime(lastCheckedAt) : "Awaiting scheduled check"}
+                      {site.monitoring.showLastCheck && (lastCheckedAt ? copy.lastCheck.replace("{last_checked_at}", websiteTime(lastCheckedAt, site.monitoring)) : copy.noCheck)}
                     </span>
-                    {!archiveFallback && <BotHealthBadge status={botStatus} />}
+                    {!archiveFallback && site.monitoring.showBot && <BotHealthBadge status={botStatus} online={copy.botOnline} offline={copy.botOffline} />}
                   </div>
                 </div>
 
@@ -344,22 +310,22 @@ export function HomePageSections({
                     className="w-full max-w-full sm:w-auto"
                   >
                     <TabsList>
-                      <TabsTrigger value="all">All ({listings.length})</TabsTrigger>
-                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `In Stock (${inStockCount})`}</TabsTrigger>
-                      <TabsTrigger value="sold_out">Sold Out ({soldOutCount})</TabsTrigger>
+                      <TabsTrigger value="all">{copy.all} ({listings.length})</TabsTrigger>
+                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `${copy.inStock} (${inStockCount})`}</TabsTrigger>
+                      <TabsTrigger value="sold_out">{copy.soldOut} ({soldOutCount})</TabsTrigger>
                     </TabsList>
                   </Tabs>
 
                   {previewMode ? (
                     <Button variant="outline" size="sm" type="button">
                       <History className="h-4 w-4" />
-                      View All Vehicles
+                      {copy.viewHistory}
                     </Button>
                   ) : isAuthenticated ? (
                     <Button variant="outline" size="sm" asChild>
                       <Link to="/history">
                         <History className="h-4 w-4" />
-                        View All Vehicles
+                        {copy.viewHistory}
                       </Link>
                     </Button>
                   ) : (
@@ -370,7 +336,7 @@ export function HomePageSections({
                       disabled={isLoggingIn}
                     >
                       <History className="h-4 w-4" />
-                      View All Vehicles
+                      {copy.viewHistory}
                     </Button>
                   )}
                 </div>
@@ -398,14 +364,14 @@ export function HomePageSections({
               ) : listingsFailed && !hasListingsData ? null : filteredListings.length === 0 ? (
                 <Card className={cn("mt-8 p-10 text-center", surfaceCls)}>
                   <p className="text-sm font-semibold text-white">
-                    {statusFilter === "all" ? homePageCopy.archiveEmptyTitle : "No Matching Releases"}
+                    {statusFilter === "all" ? homePageCopy.archiveEmptyTitle : copy.noMatches}
                   </p>
                   <p className="mt-1.5 text-sm text-muted-foreground">
                     {statusFilter === "in_stock"
-                      ? `No limited vehicles are currently in stock. Scheduled checks run ${formatScheduledCadence(scheduledIntervalMs).toLowerCase()}.`
+                      ? copy.noStock
                       : statusFilter === "all"
                         ? homePageCopy.archiveEmptyDescription
-                        : "No limited vehicle releases recorded matching this filter."}
+                        : copy.noSoldOut}
                   </p>
                 </Card>
               ) : (
@@ -449,7 +415,7 @@ export function HomePageSections({
                       (desktopVisibleCount >= 10 && filteredListings.length >= 10)) && (
                       <div className="mt-6 hidden items-center justify-center gap-3 md:flex">
                         <span className="text-xs text-muted-foreground">
-                          Showing up to the 10 most recent public drops.
+                          {copy.archiveLimit}
                         </span>
                         {isAuthenticated ? (
                           <Link
@@ -573,7 +539,7 @@ export function HomePageSections({
 
         return null;
       })}
-      <PublicExtraSections sections={homePageCopy.extraSections} previewMode={previewMode} />
+
     </>
   );
 }

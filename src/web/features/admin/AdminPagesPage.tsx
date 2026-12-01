@@ -1,3 +1,8 @@
+import { PublicationControls } from "./PublicationControls";
+import { WebsiteSettingsEditor } from "./WebsiteSettingsEditor";
+import { MonitoringControls } from "./MonitoringControls";
+import { WebsitePreviewContext, WebsiteBoundary } from "@/components/layout/WebsiteBoundary";
+import { PublicLayout } from "@/components/layout/PublicLayout";
 import { LEGAL_BODY_LIMIT, LEGAL_SECTION_LIMIT, legalContentErrors } from "../../../shared/legalContent";
 import { QueryState } from "@/components/common/QueryState";
 import { formatScheduledCadence, getStoreCheckIntervalMs } from "../../../shared/appConfig";
@@ -144,7 +149,7 @@ const TEXTAREA_CLS =
   "flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-text";
 
 const TAB_LABELS: Record<PageTabKey, { label: string; route: string }> = {
-  site: { label: "Shared content", route: "/" },
+  site: { label: "Website settings", route: "/" },
   home: { label: "Home & Hero", route: "/" },
   features: { label: "Features", route: "/features" },
   about: { label: "About", route: "/about" },
@@ -520,8 +525,8 @@ export function AdminPagesPage() {
     isFetching,
     refetch,
   } = useQuery<PresentationBundleResponse>({
-    queryKey: ["admin-presentation"],
-    queryFn: () => apiFetch<PresentationBundleResponse>("/api/admin/presentation"),
+    queryKey: ["pages-editor"],
+    queryFn: () => apiFetch<PresentationBundleResponse>("/api/admin/pages-editor"),
     staleTime: 20_000,
   });
 
@@ -532,8 +537,7 @@ export function AdminPagesPage() {
     refetchOnWindowFocus: false,
   });
 
-  const [activeTab, setActiveTab] = useState<PageTabKey>("home");
-  const [legalPublishTarget, setLegalPublishTarget] = useState<"privacy" | "terms" | null>(null);
+  const [activeTab, setActiveTab] = useState<PageTabKey>(() => { const requested = new URLSearchParams(window.location.search).get("editor"); return requested && requested in TAB_LABELS ? requested as PageTabKey : "home"; });
   const [previewViewport, setPreviewViewport] = useState<PreviewViewport>("desktop");
   const [heroDraft, setHeroDraft] = useState<HeroConfig>(DEFAULT_HERO_CONFIG);
   const [pagesDraft, setPagesDraft] = useState<SitePagesConfig>(() =>
@@ -600,15 +604,16 @@ export function AdminPagesPage() {
       hero?: HeroConfig;
       pages?: Partial<SitePagesConfig>;
     }) =>
-      apiFetch<PresentationBundleResponse>("/api/admin/presentation", {
+      apiFetch<PresentationBundleResponse>("/api/admin/pages-editor", {
         method: "PUT",
         body: JSON.stringify({
+          expectedRevision: presentationRes?.publication?.revision,
           ...(payload.hero ? { hero: payload.hero } : {}),
           ...(payload.pages ? { pages: payload.pages } : {}),
         }),
       }),
     onSuccess: (res, vars) => {
-      queryClient.setQueryData(["admin-presentation"], res);
+      queryClient.setQueryData(["pages-editor"], res);
       // Preserve edits made during the request and drafts on every other page.
       if (vars.hero) setHeroDraft(prev => JSON.stringify(prev) === JSON.stringify(vars.hero) ? normalizeHeroConfig(res.bundle.hero) : prev);
       setPagesDraft(prev => {
@@ -729,8 +734,6 @@ export function AdminPagesPage() {
 
   const handleSaveTab = (tab: PageTabKey) => {
     if (saving.current || !dirtyTabs[tab]) return;
-    const errors = legalContentErrors(tab === "privacy" || tab === "terms" ? { [tab]: pagesDraft[tab] } : undefined);
-    if (errors.length) { toast.error(errors.join(" ")); return; }
     saving.current = true;
     if (tab === "home") {
       saveMutation.mutate({
@@ -749,7 +752,7 @@ export function AdminPagesPage() {
   const saveLatest = useRef(() => {});
   saveLatest.current = () => {
     const tab = (Object.keys(dirtyTabs) as PageTabKey[]).find(key => {
-      if (key === "privacy" || key === "terms" || !dirtyTabs[key]) return false;
+      if (!dirtyTabs[key]) return false;
       const payload = { tab: key, ...(key === "home" ? { hero: heroDraft } : {}), pages: { [key]: pagesDraft[key] } };
       return JSON.stringify(payload) !== failedSnapshot;
     });
@@ -825,7 +828,7 @@ export function AdminPagesPage() {
               </Badge>
             ) : (
               <Badge variant="secondary" className="text-[10px]">
-                Saved
+                Draft saved
               </Badge>
             )}
           </div>
@@ -854,7 +857,7 @@ export function AdminPagesPage() {
               type="button"
               size="sm"
               disabled={saveMutation.isPending || !isDirty}
-              onClick={() => tab === "privacy" || tab === "terms" ? setLegalPublishTarget(tab) : handleSaveTab(tab)}
+              onClick={() => handleSaveTab(tab)}
             >
               {saveMutation.isPending ? (
                 <>
@@ -864,7 +867,7 @@ export function AdminPagesPage() {
               ) : (
                 <>
                   <Save className="h-4 w-4" />
-                  {failedSnapshot ? "Retry Save" : isDirty ? `${tab === "privacy" || tab === "terms" ? "Review & publish" : "Save"} ${TAB_LABELS[tab].label}` : "Saved"}
+                  {failedSnapshot ? "Retry Save" : isDirty ? `Save ${TAB_LABELS[tab].label} draft` : "Saved"}
                 </>
               )}
             </Button>
@@ -897,7 +900,7 @@ export function AdminPagesPage() {
               )}
             </CardTitle>
             <CardDescription>
-              Renders the exact shared public layout components live as you customize toggles, cards, icons, and spacing.
+              Preview your saved and unsaved changes with the website header and footer.
             </CardDescription>
           </div>
 
@@ -973,9 +976,11 @@ export function AdminPagesPage() {
 
         {!previewCollapsed && <CardContent id={"live-preview-" + tab} className="max-h-[640px] overflow-x-hidden overflow-y-auto bg-zinc-950/90 p-0 thin-scrollbar">
           <ResponsivePreview width={previewViewport === "mobile" ? 375 : previewViewport === "tablet" ? 768 : 1280}>
-            {tab === "home" && (
+          <WebsitePreviewContext.Provider value={pagesDraft.site}><WebsiteBoundary><PublicLayout>
+            {(tab === "home" || tab === "site") && (
               <HomePageSections
                 homePageCopy={pagesDraft.home}
+                siteContent={pagesDraft.site}
                 heroConfig={heroDraft}
                 listings={publicListings}
                 botStatus={listingsData?.botStatus || "online"}
@@ -1009,6 +1014,7 @@ export function AdminPagesPage() {
             {tab === "terms" && (
               <LegalPageSections kind="terms" config={pagesDraft.terms} previewMode />
             )}
+          </PublicLayout></WebsiteBoundary></WebsitePreviewContext.Provider>
           </ResponsivePreview>
         </CardContent>}
       </Card>
@@ -1055,7 +1061,7 @@ export function AdminPagesPage() {
               {key === "privacy" ? "Privacy Policy" : "Terms of Service"} — Visibility &amp; Layout
             </CardTitle>
             <CardDescription>
-              Control document spacing, header alignment, and section visibility. Every clause is editable. Changes publish only after review.
+              Control document spacing, header alignment, and section visibility. Every clause is editable. Drafts save privately; publication requires review.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -1129,6 +1135,7 @@ export function AdminPagesPage() {
               <div className="space-y-1.5"><Label htmlFor={`${key}-country`}>Operator country</Label><Input id={`${key}-country`} value={legal.operatorCountry || ""} maxLength={120} onChange={event => patchLegal(key, { operatorCountry: event.target.value })} /></div>
               <div className="space-y-1.5"><Label htmlFor={`${key}-contact-url`}>Contact URL</Label><Input id={`${key}-contact-url`} value={legal.contactUrl || ""} maxLength={1000} onChange={event => patchLegal(key, { contactUrl: event.target.value })} /></div>
             </div>
+            {(["signInHeading", "signInNotice", "deliveryHeading", "deliveryNotice", "publicationHeading", "publicationNotice"] as const).map(field => <label key={field} className="block space-y-2 text-sm">{({ signInHeading: "Sign-in section heading", signInNotice: "Sign-in notice", deliveryHeading: "Delivery section heading", deliveryNotice: "Delivery interruption notice", publicationHeading: "Website copies heading", publicationNotice: "Website copies notice" })[field]}<textarea rows={field.endsWith("Heading") ? 1 : 4} className={TEXTAREA_CLS} maxLength={field.endsWith("Heading") ? 160 : 2400} value={legal[field] ?? ""} onChange={event => patchLegal(key, { [field]: event.target.value })} /></label>)}
             <div className="space-y-1.5"><Label htmlFor={`${key}-contact-heading`}>Contact heading</Label><Input id={`${key}-contact-heading`} maxLength={160} value={legal.contactHeading ?? "Contact"} onChange={event => patchLegal(key, { contactHeading: event.target.value })} /></div>
             <div className="space-y-1.5"><Label htmlFor={`${key}-contact-text`}>Contact instructions</Label><textarea id={`${key}-contact-text`} rows={3} maxLength={1200} value={legal.contactText || ""} onChange={event => patchLegal(key, { contactText: event.target.value })} className={TEXTAREA_CLS} /></div>
             <div className="space-y-3 border-t border-border pt-4">
@@ -1348,7 +1355,6 @@ export function AdminPagesPage() {
         </div>
       }
     >
-      <Dialog open={Boolean(legalPublishTarget)} onOpenChange={open => { if (!open && !saveMutation.isPending) setLegalPublishTarget(null); }}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>Publish {legalPublishTarget === "privacy" ? "Privacy Policy" : "Terms of Service"}?</DialogTitle><DialogDescription>Review the complete document. Publishing replaces the current page. Confirm the effective date, contact details and actual service practices before continuing.</DialogDescription></DialogHeader>{legalPublishTarget && <LegalPageSections kind={legalPublishTarget} config={pagesDraft[legalPublishTarget]} previewMode />}<DialogFooter><Button variant="outline" onClick={() => setLegalPublishTarget(null)}>Keep editing</Button><Button disabled={saveMutation.isPending} onClick={() => { if (legalPublishTarget) { handleSaveTab(legalPublishTarget); setLegalPublishTarget(null); } }}>Publish document</Button></DialogFooter></DialogContent></Dialog>
       {presentationError && presentationRes && <QueryState error={presentationError} title="Showing your last loaded content" onRetry={() => void refetch()}>Refresh failed. Your current draft remains available.</QueryState>}
       <Dialog open={navigationBlocker.status === "blocked"} onOpenChange={open => { if (!open) navigationBlocker.reset?.(); }}><DialogContent><DialogHeader><DialogTitle>Leave the page editor?</DialogTitle><DialogDescription>Some changes are unsaved or still saving. Stay to finish saving, or leave and discard unsaved edits.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => navigationBlocker.reset?.()}>Stay and edit</Button><Button variant="destructive" onClick={() => navigationBlocker.proceed?.()}>Leave page</Button></DialogFooter></DialogContent></Dialog>
       {isLoading ? (
@@ -1361,11 +1367,12 @@ export function AdminPagesPage() {
           <div className="flex items-start gap-2.5 rounded-xl border border-border bg-zinc-950/80 px-4 py-3 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
             <span>
-              Page changes save automatically. Privacy and Terms require Review & publish. Resetting affects only the selected page.
+              Edits save privately. Use Review & publish to update the website. Resetting changes only the selected draft.
             </span>
           </div>
 
           <div onBlurCapture={(event) => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) saveLatest.current(); }}>
+          <PublicationControls response={presentationRes} unsaved={Object.values(dirtyTabs).some(Boolean) || saveMutation.isPending} onImport={(pages, hero) => { setPagesDraft(normalizeSitePagesConfig(pages)); setHeroDraft(normalizeHeroConfig(hero)); }} />
           <Tabs
             value={activeTab}
             onValueChange={(val) => setActiveTab(val as PageTabKey)}
@@ -1918,7 +1925,8 @@ export function AdminPagesPage() {
                 </div>
               </div>
 
-              <Card><CardHeader><CardTitle>Hero badge & scheduled check display</CardTitle><CardDescription>Appearance changes autosave. The monitoring interval uses the shared service configuration.</CardDescription></CardHeader><CardContent className="grid gap-4 @2xl/main:grid-cols-2">
+              <MonitoringControls value={pagesDraft.site.monitoring} interval={pagesDraft.site.storeCheckIntervalMinutes} onChange={monitoring => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, monitoring } }))} />
+              <Card><CardHeader><CardTitle>Hero badge & scheduled check display</CardTitle><CardDescription>Appearance changes save to your draft. The expected interval is shared with service settings when published.</CardDescription></CardHeader><CardContent className="grid gap-4 @2xl/main:grid-cols-2">
   <label className="flex items-center justify-between gap-3">Show Hero Eyebrow Badge<Switch checked={pagesDraft.home.showHeroBadge !== false} onCheckedChange={showHeroBadge => patchHome({ showHeroBadge })} /></label>
   <IconPicker value={pagesDraft.home.heroBadgeIcon || "none"} fallback="none" onChange={heroBadgeIcon => patchHome({ heroBadgeIcon })} />
   <label className="space-y-1 text-sm">Badge appearance<Select value={pagesDraft.home.heroBadgeStyle || "subtle"} onValueChange={heroBadgeStyle => patchHome({ heroBadgeStyle: heroBadgeStyle as any })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="subtle">Subtle</SelectItem><SelectItem value="outline">Outline</SelectItem><SelectItem value="solid">Solid Zinc</SelectItem></SelectContent></Select></label>
@@ -1926,7 +1934,7 @@ export function AdminPagesPage() {
   <div className="space-y-1 text-sm"><p className="font-medium">Expected monitoring interval</p><p className="text-muted-foreground">{formatScheduledCadence(getStoreCheckIntervalMs(pagesDraft.site), false)}</p><p className="text-xs text-muted-foreground">Edit in Shared content to match your external checker.</p></div>
   <label className="space-y-1 text-sm">Indicator label<Input value={pagesDraft.home.scheduledCheckLabel ?? "Scheduled Store Check"} onChange={e => patchHome({ scheduledCheckLabel: e.target.value })} maxLength={80} /></label>
 </CardContent></Card>
-<PageExtensionsEditor page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
+<PageExtensionsEditor builtins={homeOrder} page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
 {renderTabActionFooter("home")}
             </TabsContent>
 
@@ -2200,7 +2208,7 @@ export function AdminPagesPage() {
                 </div>
               </div>
 
-              <PageExtensionsEditor page={pagesDraft.features} onChange={patch => setPagesDraft(prev => ({ ...prev, features: { ...prev.features, ...patch } }))} />
+              <PageExtensionsEditor builtins={featuresOrder} page={pagesDraft.features} onChange={patch => setPagesDraft(prev => ({ ...prev, features: { ...prev.features, ...patch } }))} />
 {renderTabActionFooter("features")}
             </TabsContent>
 
@@ -2486,12 +2494,14 @@ export function AdminPagesPage() {
                 </div>
               </div>
 
-              <PageExtensionsEditor page={pagesDraft.about} onChange={patch => setPagesDraft(prev => ({ ...prev, about: { ...prev.about, ...patch } }))} />
+              <PageExtensionsEditor builtins={aboutOrder} page={pagesDraft.about} onChange={patch => setPagesDraft(prev => ({ ...prev, about: { ...prev.about, ...patch } }))} />
 {renderTabActionFooter("about")}
             </TabsContent>
 
             {/* ==================== TAB 4 & 5: LEGAL PAGES ==================== */}
             <TabsContent value="site" className="space-y-4">
+              {renderLivePagePreview("site")}
+              <WebsiteSettingsEditor value={pagesDraft.site} onChange={site => setPagesDraft(previous => ({ ...previous, site }))} />
               <Card><CardHeader><CardTitle>Store check timing</CardTitle><CardDescription>One expected interval for the website and Discord status.</CardDescription></CardHeader><CardContent>
                 <StoreCheckIntervalControl value={pagesDraft.site.storeCheckIntervalMinutes} onChange={storeCheckIntervalMinutes => setPagesDraft(previous => ({ ...previous, site: { ...previous.site, storeCheckIntervalMinutes } }))} />
               </CardContent></Card>

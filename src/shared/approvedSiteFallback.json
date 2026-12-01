@@ -1,0 +1,772 @@
+{
+  "version": 180,
+  "updatedAt": 1795976064231,
+  "announcements": {
+    "inStock": {
+      "accentColor": "#009DFF",
+      "titlePrefix": "Limited Drop:",
+      "titleEmoji": {
+        "kind": "custom",
+        "id": "1571981507973746868",
+        "name": "everfall",
+        "animated": false,
+        "source": "application",
+        "imageUrl": "https://cdn.discordapp.com/emojis/1571981507973746868.webp?size=64&quality=lossless"
+      },
+      "availabilityHeading": "Availability",
+      "statusLabel": "In Stock",
+      "statusEmoji": {
+        "kind": "custom",
+        "id": "1572886204817604669",
+        "name": "active",
+        "animated": true,
+        "source": "application",
+        "imageUrl": "https://cdn.discordapp.com/emojis/1572886204817604669.gif?size=64&quality=lossless"
+      },
+      "descriptionMode": "short_summary",
+      "customDescription": "{short_description}\n\n{features}",
+      "showFeatures": true,
+      "featureOrder": [
+        "quantity_limited",
+        "custom_sound",
+        "custom_options"
+      ],
+      "featureStyle": "bullet_list",
+      "showTradingInfo": false,
+      "tradingLabel": "Trading",
+      "showDeliveryInfo": false,
+      "deliveryLabel": "Delivery",
+      "showDetectionTime": true,
+      "firstDetectedLabel": "First Detected",
+      "showLastVerified": true,
+      "lastVerifiedLabel": "Last Verified",
+      "showSoldOutTime": false,
+      "soldOutLabel": "Confirmed Sold Out",
+      "sectionOrder": [
+        "header",
+        "status",
+        "features",
+        "description",
+        "trading_delivery",
+        "timestamps",
+        "custom_sections"
+      ],
+      "customSections": [],
+      "galleryMode": "all_gallery",
+      "primaryImageSlot": 3,
+      "footerText": "Everfall Limited Watcher",
+      "footerEmoji": null,
+      "showStoreButton": true,
+      "storeButtonLabel": "View Package on Everfall Store",
+      "storeButtonEmoji": {
+        "kind": "custom",
+        "id": "1571981507973746868",
+        "name": "everfall",
+        "animated": false,
+        "source": "application",
+        "imageUrl": "https://cdn.discordapp.com/emojis/1571981507973746868.webp?size=64&quality=lossless"
+      },
+      "storeButtonUrlMode": "listing",
+      "customButtonUrl": "",
+      "showSecondaryButton": false,
+      "secondaryButtonLabel": "View Archive Portal",
+      "secondaryButtonUrlMode": "website",
+      "secondaryCustomButtonUrl": ""
+    },
+    "soldOut": {
+      "accentColor": "#871212",
+      "titlePrefix": "Limited Drop:",
+      "titleEmoji": {
+        "kind": "custom",
+        "id": "1572018513776873572",
+        "name": "eficon",
+        "animated": false,
+        "source": "application",
+        "imageUrl": "https://cdn.discordapp.com/emojis/1572018513776873572.webp?size=64&quality=lossless"
+      },
+      "availabilityHeading": "Availability",
+      "statusLabel": "Sold Out",
+      "statusEmoji": {
+        "kind": "custom",
+        "id": "1573780363027808286",
+        "name": "red",
+        "animated": true,
+        "source": "application",
+        "imageUrl": "https://cdn.discordapp.com/emojis/1573780363027808286.gif?size=64&quality=lossless"
+      },
+      "descriptionMode": "short_summary",
+      "customDescription": "{short_description}",
+      "showFeatures": true,
+      "featureOrder": [
+        "quantity_limited",
+        "custom_sound",
+        "custom_options"
+      ],
+      "featureStyle": "bullet_list",
+      "showTradingInfo": false,
+      "tradingLabel": "Trading",
+      "showDeliveryInfo": false,
+      "deliveryLabel": "Delivery",
+      "showDetectionTime": false,
+      "firstDetectedLabel": "First Detected",
+      "showLastVerified": false,
+      "lastVerifiedLabel": "Last Verified",
+      "showSoldOutTime": true,
+      "soldOutLabel": "Confirmed Sold Out",
+      "sectionOrder": [
+        "header",
+        "status",
+        "features",
+        "description",
+        "trading_delivery",
+        "timestamps",
+        "custom_sections"
+      ],
+      "customSections": [],
+      "galleryMode": "all_gallery",
+      "primaryImageSlot": 0,
+      "footerText": "Everfall Limited Watcher",
+      "footerEmoji": null,
+      "showStoreButton": true,
+      "storeButtonLabel": "Open Everfall Store",
+      "storeButtonEmoji": null,
+      "storeButtonUrlMode": "store_home",
+      "customButtonUrl": "",
+      "showSecondaryButton": true,
+      "secondaryButtonLabel": "View Archived Listing",
+      "secondaryButtonUrlMode": "custom",
+      "secondaryCustomButtonUrl": "{website_url}/history/{vehicle_id}"
+    }
+  },
+  "widgetDefault": {
+    "id": "default",
+    "name": "Default Store Status Widget",
+    "title": "Everfall Limited Watcher",
+    "titleEmoji": {
+      "kind": "custom",
+      "id": "1572018513776873572",
+      "name": "eficon",
+      "animated": false,
+      "source": "application",
+      "imageUrl": "https://cdn.discordapp.com/emojis/1572018513776873572.webp?size=64&quality=lossless"
+    },
+    "subtitle": "Automated availability checks & recent limited drops",
+    "introMessage": "",
+    "accentColor": "#10B981",
+    "inStockColor": "#10B981",
+    "soldOutColor": "#52525B",
+    "useDynamicStockColor": true,
+    "inStockLabel": "In Stock",
+    "soldOutLabel": "Sold Out",
+    "inStockEmoji": {
+      "kind": "custom",
+      "id": "1572886204817604669",
+      "name": "active",
+      "animated": true,
+      "source": "application",
+      "imageUrl": "https://cdn.discordapp.com/emojis/1572886204817604669.gif?size=64&quality=lossless"
+    },
+    "soldOutEmoji": {
+      "kind": "custom",
+      "id": "1573780363027808286",
+      "name": "red",
+      "animated": true,
+      "source": "application",
+      "imageUrl": "https://cdn.discordapp.com/emojis/1573780363027808286.gif?size=64&quality=lossless"
+    },
+    "featuredImageSlot": 3,
+    "showFeaturedImage": true,
+    "vehicleCount": 3,
+    "vehicleOrdering": "in_stock_first",
+    "showActiveSummary": true,
+    "activeSummaryHeading": "Active Listings",
+    "showFeatures": true,
+    "featureOrder": [
+      "quantity_limited",
+      "time_limited",
+      "custom_sound",
+      "custom_options",
+      "custom_handling",
+      "special_effects",
+      "exclusive_upgrades",
+      "unique_appearance",
+      "trading_restricted"
+    ],
+    "featureLabelOverrides": {},
+    "hiddenFeatureKeys": [],
+    "showLastStoreCheck": false,
+    "lastStoreCheckLabel": "Last Store Check",
+    "showLastVerifiedStock": false,
+    "lastVerifiedStockLabel": "Last Verified Stock",
+    "showMonitorState": false,
+    "monitorStateLabel": "Monitor State",
+    "showLastUpdated": true,
+    "lastUpdatedLabel": "Widget Last Updated",
+    "showEmbedTimestamp": true,
+    "showTimestamps": true,
+    "showStaleWarning": false,
+    "staleWarningText": "Latest store check could not verify live stock; showing last verified history.",
+    "sectionOrder": [
+      "subtitle",
+      "intro",
+      "timestamps",
+      "stale_warning",
+      "custom_sections"
+    ],
+    "customSections": [],
+    "emptyStateMessage": "No limited vehicles have been recorded in the store catalog yet.",
+    "footerText": "EF Limited",
+    "footerEmoji": {
+      "kind": "unicode",
+      "name": "⚡",
+      "source": "unicode"
+    },
+    "viewButtonLabel": "View",
+    "showButtonsRow": true,
+    "websiteButtonLabel": "Live Archive",
+    "websiteButtonEmoji": {
+      "kind": "custom",
+      "id": "1571981507973746868",
+      "name": "everfall",
+      "animated": false,
+      "source": "application",
+      "imageUrl": "https://cdn.discordapp.com/emojis/1571981507973746868.webp?size=64&quality=lossless"
+    },
+    "storeButtonLabel": "Everfall Store",
+    "storeButtonEmoji": {
+      "kind": "custom",
+      "id": "1572018513776873572",
+      "name": "eficon",
+      "animated": false,
+      "source": "application",
+      "imageUrl": "https://cdn.discordapp.com/emojis/1572018513776873572.webp?size=64&quality=lossless"
+    },
+    "customStoreButtonUrl": ""
+  },
+  "hero": {
+    "version": 153,
+    "autoRotate": true,
+    "intervalMs": 7000,
+    "animationStyle": "fade_slide",
+    "durationMs": 900,
+    "delayMs": 120,
+    "fontSizePreset": "display",
+    "secondaryDescription": "Follow limited vehicles, browse their history and configure Discord alerts.",
+    "messages": [
+      {
+        "id": "hero-default",
+        "text": "Bring Limited Drops",
+        "highlightText": "Into Your Discord",
+        "subtext": "Notify your community with new Everfall releases.",
+        "enabled": true,
+        "isDefault": true
+      },
+      {
+        "id": "hero-1795125300323",
+        "text": "Notify the Enthusiasts",
+        "highlightText": "Who Want to Know",
+        "subtext": "Use role mentions to reach interested members when a new vehicle is posted.",
+        "enabled": true,
+        "isDefault": false
+      },
+      {
+        "id": "hero-1795125314830",
+        "text": "Availability",
+        "highlightText": "In Plain Sight",
+        "subtext": "Give members a live widget showing the latest verified stock status.",
+        "enabled": true,
+        "isDefault": false
+      },
+      {
+        "id": "hero-1795125349906",
+        "text": "Make Every Listing",
+        "highlightText": "Worth a Closer Look",
+        "subtext": "Present vehicle galleries, customization details, and links in organized posts.",
+        "enabled": true,
+        "isDefault": false
+      },
+      {
+        "id": "hero-1795291505599",
+        "text": "Turn a Release Into",
+        "highlightText": "Discord Events",
+        "subtext": "Create listing events with generated vehicle covers.",
+        "enabled": true,
+        "isDefault": false
+      },
+      {
+        "id": "hero-1795291674704",
+        "text": "More Than an Alert",
+        "highlightText": "",
+        "subtext": "Listing posts combine vehicle information, feature details, and images in one organized presentation.",
+        "enabled": true,
+        "isDefault": false
+      },
+      {
+        "id": "hero-1795291938875",
+        "text": "From In Stock",
+        "highlightText": "To Sold Out",
+        "subtext": "Tracked listing posts update when a vehicle is confirmed unavailable, keeping its original details intact.",
+        "enabled": true,
+        "isDefault": false
+      }
+    ]
+  },
+  "pages": {
+    "site": {
+      "storeCheckIntervalMinutes": 30,
+      "footerText": "Independent community utility. Not affiliated with or endorsed by Everfall or Tebex.",
+      "showCreatorFooter": true,
+      "showCreatorContact": true,
+      "creatorContactHeading": "Contact",
+      "historyHeading": "Vehicle History",
+      "historyDescription": "Browse recorded vehicles and their latest known availability.",
+      "dashboardHeading": "Server Manager",
+      "dashboardDescription": "Manage notifications, widgets and automation.",
+      "changelogHeading": "Changelog",
+      "changelogDescription": "Features, improvements and fixes."
+    },
+    "home": {
+      "sectionText": {},
+      "primaryCtaUrl": "",
+      "secondaryCtaUrl": "",
+      "extraSections": [],
+      "showHero": false,
+      "showTelemetry": true,
+      "showListingsSection": true,
+      "showFeaturesSection": true,
+      "showSlashCommands": true,
+      "showHeroBadge": false,
+      "heroBadgeIcon": "bell-ring",
+      "heroBadgeStyle": "outline",
+      "showScheduledCheck": true,
+      "scheduledCheckMode": "automatic",
+      "scheduledCheckLabel": "Scheduled Store Check",
+      "scheduledCheckMinutes": 30,
+      "badgeText": "Everfall Limited Vehicle Release Monitoring & Notifier",
+      "primaryCtaLabel": "Add to Discord",
+      "sectionBadge": "Limited Release History",
+      "sectionTitle": "Recent Release",
+      "sectionSubtitle": "Browse recent vehicles and their latest recorded availability.",
+      "featuresCtaLabel": "Explore Features",
+      "archiveEmptyTitle": "No Limited Releases Recorded Yet",
+      "archiveEmptyDescription": "Recorded vehicles will appear here after a successful store check.",
+      "featureColumns": 3,
+      "spacingPreset": "compact",
+      "sectionAlignment": "center",
+      "surfaceStyle": "elevated",
+      "sectionOrder": [
+        "hero",
+        "telemetry",
+        "listings",
+        "features",
+        "slash_commands"
+      ],
+      "featureCards": [
+        {
+          "id": "home-posts",
+          "title": "New Vehicle Alerts",
+          "description": "Get new limited-vehicle announcements in your chosen Discord channel, with vehicle details and photos.",
+          "icon": "bell",
+          "enabled": true
+        },
+        {
+          "id": "home-previews",
+          "title": "Vehicle Galleries",
+          "description": "Browse vehicle photos from different angles without leaving Discord.",
+          "icon": "images",
+          "enabled": true
+        },
+        {
+          "id": "home-roles",
+          "title": "Notify Your Community",
+          "description": "Choose which Discord roles to mention when a new limited drop is posted, so the right members receive notifications.",
+          "icon": "users",
+          "enabled": true
+        }
+      ]
+    },
+    "features": {
+      "sectionText": {
+        "features-text-1": "Discord announcement preview",
+        "features-text-2": "No vehicles recorded yet",
+        "features-text-3": "A preview will appear after the first vehicle is recorded.",
+        "features-text-4": "No archived vehicles yet",
+        "features-text-5": "Sold-out previews appear after a vehicle is recorded.",
+        "features-text-6": "Availability updates",
+        "features-text-7": "Vehicle details",
+        "features-text-8": "Clear vehicle details",
+        "features-text-9": "View recorded features, trading rules and descriptions.",
+        "features-text-10": "No optional badges were found for this listing.",
+        "features-text-11": "Corrections preserve the original recorded details.",
+        "features-text-12": "",
+        "features-text-13": "Vehicle galleries",
+        "features-text-14": "Browse saved vehicle photos in a single Discord announcement.",
+        "features-text-15": "Photos appear when vehicles are recorded.",
+        "features-text-16": "",
+        "features-text-17": "Live status widgets",
+        "features-text-18": "Keep recorded stock and recent releases in one Discord message.",
+        "features-text-19": "",
+        "features-text-20": "Vehicle history",
+        "features-text-21": "Browse recorded vehicles, availability dates and saved photos.",
+        "features-text-22": "No history yet",
+        "features-text-23": "Recorded vehicles will appear in History.",
+        "features-text-24": "",
+        "features-text-25": "Your server settings",
+        "features-text-26": "Choose notification channels, role mentions and widgets for each server.",
+        "features-text-27": "Monitoring features"
+      },
+      "primaryCtaUrl": "",
+      "secondaryCtaUrl": "",
+      "extraSections": [],
+      "showHeader": false,
+      "showPreviews": true,
+      "showWorkflow": true,
+      "showMetadataDemo": true,
+      "showGalleries": true,
+      "showWidgetShowcase": true,
+      "showArchiveShowcase": true,
+      "showServerControls": true,
+      "showCapabilities": true,
+      "showSlashCommands": true,
+      "showCta": true,
+      "badgeText": "Platform Capabilities & Live Previews",
+      "heading": "Built for Everfall Limited Collectors",
+      "subheading": "Follow limited-vehicle releases, browse saved galleries, and keep your Discord community informed.",
+      "primaryCtaLabel": "Add to Discord",
+      "secondaryCtaLabel": "Browse Drop Archive",
+      "primaryCtaIcon": "bot",
+      "secondaryCtaIcon": "history",
+      "capabilitiesHeading": "Features",
+      "capabilitiesSubheading": "Recorded listing history stays available when a store check is interrupted.",
+      "capabilitiesColumns": 3,
+      "capabilities": [
+        {
+          "id": "cap-alerts",
+          "title": "Automated Drop Alerts",
+          "description": "Post new vehicle alerts to your selected channel, with optional role mentions.",
+          "icon": "bell",
+          "enabled": true
+        },
+        {
+          "id": "cap-soldout",
+          "title": "Announcements Stay Updated",
+          "description": "When a vehicle is confirmed sold out, its original announcement is updated without posting again or mentioning roles again.",
+          "icon": "refresh-cw",
+          "enabled": true
+        },
+        {
+          "id": "cap-widget",
+          "title": "Live Vehicle Widget",
+          "description": "Deploy persistent status embeds with /widget or directly from your server settings dashboard. Widgets automatically update whenever meaningful vehicle data changes.",
+          "icon": "layout-panel-top",
+          "enabled": true
+        },
+        {
+          "id": "cap-media",
+          "title": "Saved Vehicle Galleries",
+          "description": "Keeps a saved vehicle gallery available after the listing leaves the store.",
+          "icon": "hard-drive",
+          "enabled": true
+        },
+        {
+          "id": "cap-features",
+          "title": "Vehicle Details at a Glance",
+          "description": "Extracts and standardizes quantity-limited status, custom engine sounds, customization option counts, garage delivery notes, and trading rules.",
+          "icon": "sliders-horizontal",
+          "enabled": true
+        },
+        {
+          "id": "cap-recovery",
+          "title": "History Stays Available",
+          "description": "If a store check is blocked or inconclusive, existing listing history and availability are retained.",
+          "icon": "shield-check",
+          "enabled": true
+        }
+      ],
+      "previewsHeading": "Interactive Discord Output Previews",
+      "previewsSubheading": "Inspect how real vehicle drops and status widgets render inside Discord before inviting the bot to your community.",
+      "workflowHeading": "How It Works",
+      "workflowSubheading": "How Everfall Limited Watcher monitors the storefront, archives assets, and delivers verified notifications.",
+      "workflowSteps": [
+        {
+          "id": "feat-step-detect",
+          "title": "Storefront Detection",
+          "description": "Automated runners inspect the Everfall Limited Cars category (every 30 minutes) and cross-verify package pages before updating state.",
+          "icon": "activity",
+          "enabled": true
+        },
+        {
+          "id": "feat-step-archive",
+          "title": "Media Archival & Formatting",
+          "description": "We save vehicle details and photos, keeping previously recorded information when a check cannot provide an update.",
+          "icon": "hard-drive",
+          "enabled": true
+        },
+        {
+          "id": "feat-step-delivery",
+          "title": "Discord Notification Delivery",
+          "description": "Verified drops are published once per server with multi-image galleries, smart relevant links, and optional role mentions.",
+          "icon": "send",
+          "enabled": true
+        },
+        {
+          "id": "feat-step-sync",
+          "title": "Keep Availability Updated",
+          "description": "Sold Out status transitions edit original embeds and /widget boards in place automatically without reposting.",
+          "icon": "refresh-cw",
+          "enabled": true
+        }
+      ],
+      "ctaTitle": "Ready to Track Everfall Drops in Your Server?",
+      "ctaDescription": "Add Everfall Limited Watcher, choose an alert channel, and set up your server's live widget.",
+      "spacingPreset": "standard",
+      "sectionAlignment": "center",
+      "surfaceStyle": "elevated",
+      "sectionOrder": [
+        "header",
+        "previews",
+        "workflow",
+        "metadata_demo",
+        "galleries",
+        "widget_showcase",
+        "archive_showcase",
+        "server_controls",
+        "capabilities",
+        "slash_commands",
+        "cta"
+      ]
+    },
+    "about": {
+      "sectionText": {},
+      "primaryCtaUrl": "",
+      "secondaryCtaUrl": "",
+      "extraSections": [],
+      "showHeader": false,
+      "showMission": true,
+      "showWorkflow": true,
+      "showArchitecture": true,
+      "showDisclaimer": true,
+      "badgeText": "About Everfall Limited Watcher",
+      "heading": "Tracking for Everfall Limited Drops",
+      "subheading": "An independent community monitoring platform preserving limited-edition vehicle release history, media galleries, and reliable verified Discord notifications.",
+      "missionHeading": "Why We Built Everfall Limited Watcher",
+      "missionBody": "Limited vehicles can disappear from the store after selling out. Everfall Limited Watcher keeps their details and photos together, tracks recorded availability, and helps server owners share updates with their communities.",
+      "missionIcon": "layers",
+      "workflowHeading": "How Listings Reach Your Community",
+      "workflowColumns": 2,
+      "workflowSteps": [
+        {
+          "id": "step-scan",
+          "title": "1. Check the Store",
+          "description": "Check the store before recording availability changes.",
+          "icon": "activity",
+          "enabled": true
+        },
+        {
+          "id": "step-store",
+          "title": "2. Save Vehicle Details and Photos",
+          "description": "Revisit recorded vehicles and photos.",
+          "icon": "database",
+          "enabled": true
+        },
+        {
+          "id": "step-sync",
+          "title": "3. Keep Discord Announcements Updated",
+          "description": "New releases appear in your chosen channel, with optional role notifications. Existing announcements and widgets update when listing information changes.",
+          "icon": "send",
+          "enabled": true
+        },
+        {
+          "id": "step-recover",
+          "title": "4. Manage Your Server’s Updates",
+          "description": "Manage channels, roles and widgets from the dashboard.",
+          "icon": "wrench",
+          "enabled": true
+        }
+      ],
+      "architectureHeading": "Keeping Listing History Reliable",
+      "architectureBody": "Everfall Limited Watcher runs on Cloudflare Workers for low-latency global routing, backed by Cloudflare D1 for structured state and Cloudflare R2 for immutable media assets, with Workers KV reserved strictly for short-lived OAuth and Discord API caches.",
+      "architectureIcon": "database",
+      "disclaimerHeading": "Independent Community Project",
+      "disclaimerBody": "Everfall Limited Watcher is an independent utility operated for Everfall players and server communities. It is not affiliated with, endorsed by, or officially connected to Everfall Community or Tebex.",
+      "disclaimerIcon": "shield-check",
+      "primaryCtaLabel": "Explore Features",
+      "secondaryCtaLabel": "View Drop Archive",
+      "spacingPreset": "standard",
+      "sectionAlignment": "center",
+      "surfaceStyle": "elevated",
+      "sectionOrder": [
+        "header",
+        "mission",
+        "workflow",
+        "architecture_disclaimer"
+      ]
+    },
+    "privacy": {
+      "contentVersion": 3,
+      "showHeader": true,
+      "showSections": true,
+      "showContact": true,
+      "badgeText": "",
+      "heading": "Privacy Policy",
+      "subheading": "",
+      "operatorName": "Chase (itschase)",
+      "operatorCountry": "United States",
+      "effectiveDate": "November 30, 2026",
+      "contactEmail": "21324442+itschase@users.noreply.github.com",
+      "contactUrl": "https://github.com/itschase",
+      "contactText": "Contact Chase through GitHub to arrange a private channel for legal or privacy requests. Do not post personal information in public issues. The GitHub privacy-protected email shown here does not receive correspondence.",
+      "contactHeading": "Contact",
+      "spacingPreset": "spacious",
+      "sectionAlignment": "left",
+      "sections": [
+        {
+          "id": "priv-1",
+          "heading": "Information we collect",
+          "body": "Chase, based in the United States, operates Everfall Limited Watcher. This policy covers the website, Discord bot, and related monitoring tools. Discord sign-in requests the identify and guilds OAuth2 scopes. Discord provides account identifiers, username and available profile appearance, and basic information about your servers. We use management permissions to determine which servers you may configure. Bot installation uses the bot and applications.commands scopes; channel, role, message and event access also depends on Discord permissions. These permissions are distinct from your sign-in scopes.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-2",
+          "heading": "How information is used",
+          "body": "We use account and server information to authenticate users, verify access, display account appearance, save configuration, and deliver requested Discord features. Stored server information includes server, channel and role identifiers, notification preferences, message and event identifiers, widget settings, synchronization results and automation errors. Optional pinning, sticky widgets and scheduled events use these records and relevant channel permissions. Sticky positioning inspects recent channel message identifiers and types; the service does not maintain an archive of member chat content. Administrator-selected message recovery may inspect a specified message to verify authorship and reconnect updates. Signed-in server managers can view delivery times, Discord message links and update status for the servers they manage. The service administrator can view tracked deliveries across configured servers.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-3",
+          "heading": "Public information and media",
+          "body": "Public storefront listing details and images are collected and archived to display vehicle history and generate listing galleries and event covers. Configured announcements, widgets, events, role mentions, bot activity and status cards are visible to people who can access their Discord destinations. The operator's public Discord profile appearance may be cached and displayed on the website with a GitHub profile link. Signed-in account appearance is also displayed in account and dashboard views. Smaller copies of archived images may be stored for vehicle cards.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-4",
+          "heading": "Cookies and temporary information",
+          "body": "A signed HTTP-only session cookie maintains sign-in for up to 24 hours. The cookie may contain Discord account and profile appearance information; signing protects integrity and does not make its contents secret from the device holder. OAuth state, sign-in handoffs, server-access caches, widget confirmations and cooldown records support authentication and operation. Personal workspace spacing and width preferences remain in browser memory and reset on a full reload. Navigation search filters available links locally. We do not use these appearance controls to create a separate persistent user profile.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-5",
+          "heading": "Service providers and external services",
+          "body": "Cloudflare hosts application processing and storage, including D1 for structured records, R2 for archived images, and Durable Object storage for bot Gateway connection state. Legacy Workers KV records may be read during compatibility migrations. Discord supplies account/server information, hosts profile images and receives configured bot actions. Google Fonts receives the network requests needed to load website fonts. External links, including storefront and GitHub links, lead to services with their own policies. Network requests expose connection information to the receiving service; hosting and network providers may process technical request and security data under their own practices. Processing may occur in the United States and other locations used by these providers.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-6",
+          "heading": "Retention",
+          "body": "We retain server settings, tracked delivery records and public listing history as needed to operate the selected features and maintain the archive. Monitor logs are pruned using a seven-day window and an additional record limit; delivery logs use a separate record limit. Those limits do not define the retention of all other operational records. Temporary records have individual expiry rules; becoming unusable at expiry does not necessarily mean immediate physical deletion. Test-event previews expire after ten minutes and are cleaned during later preview generation. Generated cover images may remain in server memory for up to fifteen minutes. Gateway sessions, synchronization errors and cooldown timestamps are retained for connection and operation recovery. Removing the bot or signing out does not, by itself, erase all stored server or operational records.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-7",
+          "heading": "Your choices and requests",
+          "body": "You can sign out, revoke the application's authorization in Discord, remove bot access, and change available server settings. These actions have different effects and do not replace a data-deletion request. Contact the operator using the contact details below to request access, correction or deletion of information relating to you or a server you are authorized to manage. We may need to verify identity or authority through a private channel. Requests are handled according to applicable law and Discord's developer requirements; information that must be retained under applicable law is treated accordingly. Do not include credentials or personal information in public GitHub issues.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-8",
+          "heading": "Security and eligibility",
+          "body": "We use access controls and other safeguards appropriate to the service, but no online service or storage system is completely secure. Use of the service requires meeting Discord's applicable minimum age and any additional requirements under local law. The service is not directed to children below the applicable minimum age. Contact the operator about information believed to have been provided by an ineligible child.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "priv-9",
+          "heading": "Applicable rights and policy changes",
+          "body": "Depending on where you live and the laws that apply, you may have additional rights concerning your personal information, including access, correction, deletion, objection or restriction, portability, and complaints to a competent authority. Contact the operator to exercise an applicable right. Material changes to this policy will be reflected in its effective date and communicated as required by applicable law.",
+          "enabled": true,
+          "locked": false
+        }
+      ]
+    },
+    "terms": {
+      "contentVersion": 3,
+      "showHeader": true,
+      "showSections": true,
+      "showContact": true,
+      "badgeText": "",
+      "heading": "Terms of Service",
+      "subheading": "",
+      "operatorName": "Chase (itschase)",
+      "operatorCountry": "United States",
+      "effectiveDate": "November 30, 2026",
+      "contactEmail": "21324442+itschase@users.noreply.github.com",
+      "contactUrl": "https://github.com/itschase",
+      "contactText": "Contact Chase through GitHub to arrange a private channel for legal or privacy requests. Do not post personal information in public issues. The GitHub privacy-protected email shown here does not receive correspondence.",
+      "contactHeading": "Contact",
+      "spacingPreset": "spacious",
+      "sectionAlignment": "left",
+      "sections": [
+        {
+          "id": "terms-1",
+          "heading": "Service and operator",
+          "body": "Everfall Limited Watcher is operated by Chase in the United States. It is an independent community utility for viewing public vehicle listings and configuring related Discord notifications and automation. It is not affiliated with or endorsed by Everfall Roleplay, Tebex, Discord, FiveM or Rockstar Games. These Terms govern use of the website, bot and related tools, subject to rights and obligations that applicable law does not permit us to exclude.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-2",
+          "heading": "Eligibility and authorized use",
+          "body": "You must meet Discord's applicable age requirements and have authority to use and configure the service. You may manage only servers for which you hold the required permissions. Keep account access secure and promptly report suspected unauthorized use. You must not circumvent access controls, misuse credentials, disrupt the service, or use its tools to violate applicable law or third-party rights. Discord's own terms and policies apply separately to Discord use.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-3",
+          "heading": "Server configuration and automation",
+          "body": "Server managers are responsible for their selected channels, role mentions, destinations, links and enabled features. Permission checks reflect information available at the time and do not guarantee future access or delivery. Saving settings does not itself broadcast notifications. Explicit deployment, recovery and retry actions may create, edit, move or remove the selected Discord messages or events. Enabled automation may act during subsequent monitoring. Test features are restricted to designated test servers and simulated vehicles do not represent real availability. The service may retry a sold-out edit on an existing tracked announcement. Server managers may also request that edit for a server they manage.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-4",
+          "heading": "Availability and purchasing decisions",
+          "body": "Listings, images, specifications, prices, timestamps and availability are informational and may be incomplete, inaccurate or delayed. Monitoring and Discord delivery depend on external systems; alerts may be late, missed, duplicated or interrupted. A displayed listing or notification does not reserve stock or guarantee an opportunity to purchase. Confirm current information and purchase terms with the storefront before acting. Purchases made through an external store are governed by that store's terms and are not transactions supplied by this monitoring service.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-5",
+          "heading": "Third-party services and content",
+          "body": "We do not control Discord, storefronts, external websites or their availability and policies. Trademarks, screenshots and third-party media remain subject to their owners' rights. Displaying or archiving material does not transfer ownership or grant a license beyond rights otherwise available. Contact the operator with a specific rights concern and enough information to identify the material. You are responsible for having authority to supply configuration text, links or other material you submit.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-6",
+          "heading": "Service changes and termination",
+          "body": "Features and access may change, be suspended or end, including because of abuse, security issues, external service changes or operational limitations. We will provide notice where required by applicable law. Disabling a feature, revoking authorization or removing the bot may stop future actions without erasing all stored records or previously published Discord content. Information handling and deletion requests are described in the Privacy Policy.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-7",
+          "heading": "Warranties and responsibility",
+          "body": "To the extent permitted by applicable law, the service is provided as available and as is, without warranties of uninterrupted operation, error-free information, fitness for a particular purpose or guaranteed delivery. You are responsible for evaluating information before relying on it and for reviewing the effects of your configuration. Nothing in these Terms excludes a warranty, remedy or consumer right that applicable law does not allow to be excluded.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-8",
+          "heading": "Limitations of liability",
+          "body": "To the extent permitted by applicable law, the operator is not liable for indirect or consequential losses arising from use of or inability to use the service, including lost purchase opportunities, lost profits or interruption caused by third-party services. This provision does not exclude or limit liability for fraud, willful misconduct, gross negligence where it cannot lawfully be limited, or any other liability that applicable law does not permit to be excluded or limited.",
+          "enabled": true,
+          "locked": false
+        },
+        {
+          "id": "terms-9",
+          "heading": "Updates, privacy and contact",
+          "body": "The Privacy Policy explains information collection and handling. Changes to these Terms will be identified by an updated effective date, with notice or renewed agreement where applicable law requires it. Questions, complaints and rights concerns may be raised using the operator contact below. Any dispute remains subject to applicable law and mandatory rights; these Terms do not select a particular US state, court or arbitration forum.",
+          "enabled": true,
+          "locked": false
+        }
+      ]
+    }
+  }
+}

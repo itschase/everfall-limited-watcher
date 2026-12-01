@@ -1,8 +1,7 @@
-import { useSiteContent } from "@/lib/useSiteContent";
-import { CommandSearch } from "./InterfaceTools";
-import { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutDashboard, Shield } from "lucide-react";
+import { CommandSearch } from "./InterfaceTools";
+import { useSiteContent } from "@/lib/useSiteContent";
 import {
   useAuthActions,
   useSession,
@@ -11,153 +10,76 @@ import {
 import { Button } from "@/components/ui/button";
 import { UserAccountMenu } from "./UserAccountMenu";
 import { CreatorProfileCard } from "./CreatorProfileCard";
+import { WebsiteNavigation } from "./WebsiteNavigation";
+import { WebsitePreviewContext } from "./WebsiteBoundary";
 
 export function PublicLayout({ children }: { children: ReactNode }) {
-  const siteCopy = useSiteContent();
+  const site = useSiteContent();
+  const preview = useContext(WebsitePreviewContext);
   useSessionSync();
   const navigate = useNavigate();
   const { data: session, isLoading } = useSession();
   const { startLogin, logout, isLoggingIn } = useAuthActions((dest) => {
     if (dest) void navigate({ to: dest as any });
   });
-
   const user = session?.user;
-  const creatorProfile = session?.creatorProfile;
+  const profile = session?.creatorProfile;
   const creator =
-    creatorProfile && user?.id === creatorProfile.id
+    profile && user?.id === profile.id
       ? {
-          ...creatorProfile,
-          username: user.username || creatorProfile.username,
-          avatarUrl: user.avatarUrl || creatorProfile.avatarUrl,
-          profile: user.profile ?? creatorProfile.profile,
+          ...profile,
+          username: user.username || profile.username,
+          avatarUrl: user.avatarUrl || profile.avatarUrl,
+          profile: user.profile ?? profile.profile,
         }
-      : creatorProfile;
-
+      : profile;
   return (
     <div className="public-shell relative flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-background text-foreground">
       <a href="#public-content" className="skip-link">
         Skip to content
       </a>
-      {/* 3-Zone Header */}
-      <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+      <header
+        className={`${site.appearance.header === "sticky" ? "sticky top-0" : "relative"} z-40 w-full border-b border-border bg-background`}
+      >
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link
             to="/"
             aria-label="Everfall Limited Watcher homepage"
-            activeOptions={{ exact: true }}
-            className="flex min-w-0 items-center gap-2.5 text-white no-underline sm:gap-3 group"
+            className="flex min-w-0 items-center gap-3 text-sm font-bold"
           >
-            <img
-              src="/icon.webp"
-              alt="Everfall Limited Watcher"
-              className="h-8 w-8 shrink-0 object-contain transition-transform duration-200 group-hover:scale-105"
-            />
-            <span className="truncate text-xs font-bold leading-tight tracking-tight sm:text-sm">
-              Everfall Limited Watcher
-            </span>
+            <img src="/icon.webp" alt="" className="h-8 w-8 shrink-0" />
+            <span>Everfall Limited Watcher</span>
           </Link>
-
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-6 text-sm font-medium text-muted-foreground lg:flex"
-          >
-            <Link
-              to="/"
-              activeOptions={{ exact: true }}
-              className="whitespace-nowrap transition hover:text-white [&.active]:font-semibold [&.active]:text-white"
-            >
-              Home
-            </Link>
-            <Link
-              to="/features"
-              className="whitespace-nowrap transition hover:text-white [&.active]:font-semibold [&.active]:text-white"
-            >
-              Features
-            </Link>
-            <Link
-              to="/history"
-              className="whitespace-nowrap transition hover:text-white [&.active]:font-semibold [&.active]:text-white"
-            >
-              Drop History
-            </Link>
-            <Link
-              to="/about"
-              className="whitespace-nowrap transition hover:text-white [&.active]:font-semibold [&.active]:text-white"
-            >
-              About
-            </Link>
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <CommandSearch />
+          <div className="flex items-center gap-2">
+            {!preview && <CommandSearch />}
             {isLoading ? (
-              <div className="h-9 w-28 animate-pulse rounded-lg bg-secondary sm:w-32" />
+              <span className="text-xs text-muted-foreground">
+                Loading account…
+              </span>
             ) : user ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/dashboard"
-                  className="hidden items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 sm:inline-flex"
-                >
-                  <LayoutDashboard className="h-3.5 w-3.5" />
-                  Dashboard
-                </Link>
-                {user.isAdmin && (
-                  <Link
-                    to="/admin"
-                    className="hidden items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 transition hover:bg-amber-500/20 sm:inline-flex"
-                  >
-                    <Shield className="h-3.5 w-3.5" />
-                    Admin
-                  </Link>
-                )}
-                <UserAccountMenu user={user} onLogout={logout} />
-              </div>
+              <UserAccountMenu
+                user={user}
+                onLogout={preview ? () => {} : logout}
+              />
             ) : (
               <Button
                 size="sm"
+                disabled={isLoggingIn || Boolean(preview)}
                 onClick={() => void startLogin()}
-                disabled={isLoggingIn}
-                className="px-2.5 sm:px-3"
               >
-                {isLoggingIn ? "Connecting..." : "Sign in with Discord"}
+                {isLoggingIn ? "Connecting…" : "Sign in with Discord"}
               </Button>
             )}
           </div>
         </div>
-
-        {/* Mobile Public Navigation */}
-        <nav
-          aria-label="Mobile Navigation"
-          className="flex w-full items-center justify-around gap-1 border-t border-border/60 bg-zinc-950/90 px-2 py-2 text-xs font-medium text-muted-foreground lg:hidden"
-        >
-          <Link
-            to="/"
-            activeOptions={{ exact: true }}
-            className="whitespace-nowrap rounded-md px-2.5 py-1 transition hover:text-white [&.active]:bg-zinc-900 [&.active]:font-semibold [&.active]:text-white"
-          >
-            Home
-          </Link>
-          <Link
-            to="/features"
-            className="whitespace-nowrap rounded-md px-2.5 py-1 transition hover:text-white [&.active]:bg-zinc-900 [&.active]:font-semibold [&.active]:text-white"
-          >
-            Features
-          </Link>
-          <Link
-            to="/history"
-            className="whitespace-nowrap rounded-md px-2.5 py-1 transition hover:text-white [&.active]:bg-zinc-900 [&.active]:font-semibold [&.active]:text-white"
-          >
-            Drop History
-          </Link>
-          <Link
-            to="/about"
-            className="whitespace-nowrap rounded-md px-2.5 py-1 transition hover:text-white [&.active]:bg-zinc-900 [&.active]:font-semibold [&.active]:text-white"
-          >
-            About
-          </Link>
-        </nav>
+        <WebsiteNavigation
+          links={site.navigation}
+          placement="header"
+          user={user}
+          pills={site.appearance.navigation === "pills"}
+          className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-4 pb-3 sm:px-6 lg:px-8"
+        />
       </header>
-
       <main
         id="public-content"
         tabIndex={-1}
@@ -165,43 +87,23 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       >
         {children}
       </main>
-
-      {/* Public Footer */}
-      <footer className="w-full min-w-0 border-t border-border bg-zinc-950">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5 text-sm font-semibold text-white">
-              <img
-                src="/icon.webp"
-                alt=""
-                className="h-5 w-5 shrink-0 object-contain"
-              />
-              Everfall Limited Watcher
-            </div>
-            {siteCopy.footerText && <p className="text-xs text-muted-foreground">{siteCopy.footerText}</p>}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-muted-foreground">
-            <Link to="/features" className="transition hover:text-white">
-              Features
-            </Link>
-            <Link to="/history" className="transition hover:text-white">
-              Drop History
-            </Link>
-            <Link to="/about" className="transition hover:text-white">
-              About
-            </Link>
-            <Link
-              to="/terms-of-service"
-              className="transition hover:text-white"
-            >
-              Terms of Service
-            </Link>
-            <Link to="/privacy-policy" className="transition hover:text-white">
-              Privacy Policy
-            </Link>
-            {siteCopy.showCreatorFooter && creator && <CreatorProfileCard creator={creator} />}
-          </div>
+      <footer className="w-full min-w-0 border-t border-border bg-background">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="text-sm font-semibold">Everfall Limited Watcher</div>
+          {site.footerText && (
+            <p className="max-w-prose text-xs text-muted-foreground">
+              {site.footerText}
+            </p>
+          )}
+          <WebsiteNavigation
+            links={site.navigation}
+            placement="footer"
+            user={user}
+            className="flex flex-wrap items-center gap-1"
+          />
+          {site.showCreatorFooter && creator && (
+            <CreatorProfileCard creator={creator} />
+          )}
         </div>
       </footer>
     </div>

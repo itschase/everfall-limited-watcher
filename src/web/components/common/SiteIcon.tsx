@@ -431,3 +431,5 @@ export function SiteIcon({
     Sparkles;
   return <IconComponent className={className} strokeWidth={strokeWidth} />;
 }
+
+export function resolveSiteIcon(key: SiteIconKey): LucideIcon { return key === "none" ? FileText : SITE_ICON_MAP[key] || FileText; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-01 — Protected website publishing and expanded owner controls
+
+- Separate private website drafts from the active publication. Store verified revisions independently of D1, activate them with conditional writes, reject competing editor saves, expose revision history and rollback, and retain the last loaded publication on older fallback responses.
+- Capture the existing public presentation as an identified packaged fallback. Cold presentation reads prefer the saved publication and never turn a D1 exception into approval of factory defaults. Keep live stock and monitoring freshness separate.
+- Add editable monitoring state copy, timing formats, module layout/visibility, insertable website values, module placement among built-in sections, and public informational pages. Configure public navigation, footer, account menu, sidebar/search and bounded appearance presets through existing components.
+- Add full-shell draft previews, field-change review, draft export/import, publication/continuity summaries and pending operational synchronization recovery. Preserve existing announcement/widget template saves without publishing page drafts.
+- Move route-injected legal notices into editable shared document content and disclose website revision/fallback storage. Keep sessions, private server configuration and member prices out of website artifacts; retain existing authorization and no-broadcast behavior.
+- Cover private drafts, publication/rollback, CAS conflicts, corrupt snapshots, ambiguous writes, D1 outages, public projection, legacy template updates and cache regression with focused runtime tests. This delivery does not complete every operational/admin microcopy field or long-term statistical aggregates in the broader roadmap.
+
 ## 2026-12-01 — Straightforward server embed previews
 
 - Removed the Server Manager preview annotations, selection highlights, and store-to-server diagram. Live widgets and vehicle announcements render directly through the existing Discord preview components using the selected server widget template, saved announcement formats, and catalog data.
@@ -316,6 +325,17 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.3 | 2026-12-01 | More control over your website
+
+Website changes can now be prepared privately and published when ready.
+
+### Improvements
+
+- Preview page changes, review edited fields and restore an earlier website revision.
+- Customize navigation, user menus, monitoring labels, page appearance and additional public pages.
+- Place supported modules between existing sections and insert live values without memorizing placeholders.
+- Keep saved website content available during an interruption while live monitoring information shows its own status.
 
 ## 2026.12.01.2 | 2026-12-01 | Simpler server embed previews
 

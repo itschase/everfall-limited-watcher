@@ -375,6 +375,12 @@ export interface AboutPageContentConfig extends PublicPageExtensions {
 }
 
 export interface LegalPageContentConfig {
+  signInHeading?: string;
+  signInNotice?: string;
+  deliveryHeading?: string;
+  deliveryNotice?: string;
+  publicationHeading?: string;
+  publicationNotice?: string;
   contentVersion?: number;
   operatorCountry?: string;
   contactUrl?: string;

@@ -1,6 +1,8 @@
 import { sanitizeSiteIconKey, SiteIconKey } from "./icons";
 
 export interface PublicContentSection {
+  after?: string;
+  kind?: "text" | "monitoring" | "cadence" | "statistics" | "latest_drops";
   id: string;
   title: string;
   body: string;
@@ -68,6 +70,8 @@ export function normalizePageExtensions(
         ids.add(id);
         return {
           id,
+          after: text(item.after, 80) || "end",
+          kind: ["monitoring", "cadence", "statistics", "latest_drops"].includes(item.kind || "") ? item.kind : "text",
           title: text(item.title, 160),
           body: text(item.body, 2400),
           icon: sanitizeSiteIconKey(item.icon, "none"),
@@ -90,4 +94,11 @@ export function normalizePageExtensions(
         } as PublicContentSection;
       }),
   };
+}
+
+export function orderedPageSections(builtins: readonly string[], sections: PublicContentSection[] = []) {
+  const result = sections.filter(item => item.after === "start").map(item => `extra:${item.id}`);
+  for (const key of builtins) { result.push(key); result.push(...sections.filter(item => item.after === key).map(item => `extra:${item.id}`)); }
+  result.push(...sections.filter(item => item.after !== "start" && !builtins.includes(item.after || "end")).map(item => `extra:${item.id}`));
+  return result;
 }

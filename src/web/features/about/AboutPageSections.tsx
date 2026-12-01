@@ -1,3 +1,4 @@
+import { orderedPageSections } from "../../../shared/pageSections";
 import { PublicExtraSections } from "@/components/common/PublicExtraSections";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, History } from "lucide-react";
@@ -24,10 +25,11 @@ export function AboutPageSections({
   const surfaceCls = getSurfaceCardClass(about.surfaceStyle);
 
   const visibleSteps = (about.workflowSteps || []).filter((s) => s.enabled !== false);
-  const order: AboutSectionKey[] =
+  const builtinOrder: AboutSectionKey[] =
     about.sectionOrder && about.sectionOrder.length > 0
       ? about.sectionOrder
       : DEFAULT_ABOUT_SECTION_ORDER;
+  const order = orderedPageSections(builtinOrder, about.extraSections);
 
   const renderSection = (key: AboutSectionKey) => {
     if (key === "header") {
@@ -204,5 +206,5 @@ export function AboutPageSections({
     return null;
   };
 
-  return <>{order.map((key) => renderSection(key))}<PublicExtraSections sections={about.extraSections} previewMode={previewMode} /></>;
+  return <>{order.map((key) => key.startsWith("extra:") ? <PublicExtraSections key={key} sections={(about.extraSections || []).filter(item => `extra:${item.id}` === key)} previewMode={previewMode} /> : renderSection(key as AboutSectionKey))}</>;
 }

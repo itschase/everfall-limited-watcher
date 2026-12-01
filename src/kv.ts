@@ -22,6 +22,7 @@ import {
   setMonitorStateValue,
 } from "./d1";
 import { withKvMetrics } from "./kvMetrics";
+import { syncPublishedSiteTemplates } from "./publicSitePublication";
 import { refreshPresenceAfterCheck } from "./presenceEvents";
 import { getReleaseDestination, releaseQueueRequest } from "./releaseQueueClient";
 import { getStoreCheckIntervalMs } from "./shared/appConfig";
@@ -2362,13 +2363,15 @@ export async function getPresentationHeartbeat(env: any) {
 export async function savePresentationPages(
   env: any,
   pages: Partial<import("./shared/presentation").SitePagesConfig>,
-  hero?: import("./shared/presentation").HeroConfig
+  hero?: import("./shared/presentation").HeroConfig,
+  publicationVersion?: number
 ): Promise<PresentationConfigBundle> {
   const current = await getPresentationConfig(env);
   const keys = (Object.keys(pages) as Array<keyof typeof pages>).filter(key => ["home", "features", "about", "privacy", "terms", "site"].includes(key));
   const normalized = normalizeSitePagesConfig({ ...current.pages, ...pages }, current.pages || DEFAULT_SITE_PAGES_CONFIG);
-  if (keys.every(key => JSON.stringify(current.pages?.[key]) === JSON.stringify(normalized[key])) && (!hero || JSON.stringify(current.hero) === JSON.stringify(hero))) return current;
+  if (!publicationVersion && keys.every(key => JSON.stringify(current.pages?.[key]) === JSON.stringify(normalized[key])) && (!hero || JSON.stringify(current.hero) === JSON.stringify(hero))) return current;
   const db = getD1Database(env);
+  if (publicationVersion && !db) throw new Error("Shared service synchronization requires D1.");
   if (!db) return setPresentationConfig(env, { ...current, pages: normalized, ...(hero ? { hero } : {}) });
   const now = Date.now();
   await db.prepare("INSERT INTO monitor_state (key, updated_at, value_json) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING").bind(PRESENTATION_CONFIG_KEY, now, JSON.stringify(current)).run();
@@ -2378,8 +2381,16 @@ export async function savePresentationPages(
   if (hero) { assignments.push("'$.hero', json(?)"); values.push(JSON.stringify(hero)); }
   // Patch individual JSON paths atomically so concurrent saves to other pages,
   // templates, and settings cannot be replaced by this request's stale snapshot.
-  await db.prepare(`UPDATE monitor_state SET updated_at = ?, value_json = json_set(value_json, ${assignments.join(", ")}, '$.version', COALESCE(json_extract(value_json, '$.version'), 1) + 1, '$.updatedAt', ?) WHERE key = ?`)
-    .bind(now, ...values, now, PRESENTATION_CONFIG_KEY).run();
+  const updateSql = `UPDATE monitor_state SET updated_at = ?, value_json = json_set(value_json, ${assignments.join(", ")}, '$.version', COALESCE(json_extract(value_json, '$.version'), 1) + 1, '$.updatedAt', ?) WHERE key = ?`;
+  if (publicationVersion) {
+    // Both statements commit together. A delayed older publication cannot
+    // overwrite shared service settings synchronized by a newer publication.
+    const marker = "website:operational-publication";
+    await db.batch([
+      db.prepare(`${updateSql} AND COALESCE((SELECT json_extract(value_json, '$.version') FROM monitor_state WHERE key = ?), 0) < ?`).bind(now, ...values, now, PRESENTATION_CONFIG_KEY, marker, publicationVersion),
+      db.prepare("INSERT INTO monitor_state (key, updated_at, value_json) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at, value_json = excluded.value_json WHERE COALESCE(json_extract(monitor_state.value_json, '$.version'), 0) < json_extract(excluded.value_json, '$.version')").bind(marker, now, JSON.stringify({ version: publicationVersion })),
+    ]);
+  } else await db.prepare(updateSql).bind(now, ...values, now, PRESENTATION_CONFIG_KEY).run();
   const saved = await getPresentationConfig(env);
   if (keys.includes("site")) await syncReleasePresentation(env, saved);
   return saved;
@@ -2401,11 +2412,13 @@ export async function setPresentationConfig(
     await ensurePresentationMigrated(db, kv);
     await setMonitorStateValue(db, PRESENTATION_CONFIG_KEY, next, next.updatedAt);
     await syncReleasePresentation(env, next);
+    await syncPublishedSiteTemplates(env, next).catch(() => console.warn("Public template preview synchronization is pending."));
     return next;
   }
   if (kv) {
     await kv.put(PRESENTATION_CONFIG_KEY, JSON.stringify(next));
   }
+  await syncPublishedSiteTemplates(env, next).catch(() => console.warn("Public template preview synchronization is pending."));
   return next;
 }
 

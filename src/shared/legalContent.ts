@@ -18,6 +18,18 @@ const metadata = {
   contactText: "Contact Chase through GitHub to arrange a private channel for legal or privacy requests. Do not post personal information in public issues. The GitHub privacy-protected email shown here does not receive correspondence.",
   spacingPreset: "standard" as const, sectionAlignment: "left" as const,
 };
+export const LEGAL_ADDITIONAL_COPY = {
+  privacy: {
+    signInHeading: "Sign-in security", signInNotice: "Popup sign-in handoffs are sent only to this application's origin. The application checks the sending origin and login window before accepting a handoff. These checks do not add OAuth permissions, collected data, or cookies.",
+    deliveryHeading: "Alert delivery during interruptions", deliveryNotice: "We keep a separate copy of configured Discord server, channel, and role IDs so verified release alerts can continue during an archive interruption. The delivery queue holds sent message IDs and timestamps until they are saved to the regular delivery history.",
+    publicationHeading: "Website content and revisions", publicationNotice: "Website editing stores a private draft and published revisions of website content. Published website content is copied separately from the main database so it can remain available during interruptions. The editor offers the latest 30 published revisions for restoration; older copies are removed on a best-effort basis. An interrupted publication can leave a saved copy pending cleanup. These copies do not include sign-in sessions, private server configuration or member-only vehicle prices. Website content copies may remain available while live monitoring information is unavailable.",
+  },
+  terms: {
+    signInHeading: "Sign-in security", signInNotice: "Complete Discord sign-in through the application. Messages from unrelated sites or windows are rejected. Browser requests to change settings must pass origin checks, and test notifications are restricted to servers designated Test.",
+    deliveryHeading: "Alert delivery during interruptions", deliveryNotice: "Verified release alerts may be delivered to the configured Discord channel while the website history is catching up. Store checks and Discord delivery depend on those services being reachable and on the bot retaining permission to post.",
+    publicationHeading: "Website availability", publicationNotice: "During an interruption, the website may display a previously published copy of its content. Its publication date does not establish that stock, store verification or Discord connectivity is current. Live information can be unavailable or delayed independently of website content.",
+  },
+};
 
 const DELIVERY_DISCLOSURES: Record<string, string> = {
   "priv-2": "Signed-in server managers can view delivery times, Discord message links and update status for the servers they manage. The service administrator can view tracked deliveries across configured servers.",
@@ -101,6 +113,7 @@ export function normalizeLegalPageContent(input: Partial<LegalPageContentConfig>
   const seen = new Set<string>();
   return {
     contentVersion: LEGAL_CONTENT_VERSION,
+    ...Object.fromEntries(Object.entries(LEGAL_ADDITIONAL_COPY[kind]).map(([key, defaultText]) => [key, text((source as any)[key], (fallback as any)[key] ?? defaultText, key.endsWith("Heading") ? 160 : 2400)])),
     showHeader: true,
     showSections: true,
     showContact: true,

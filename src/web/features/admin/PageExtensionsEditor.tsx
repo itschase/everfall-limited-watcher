@@ -1,3 +1,4 @@
+import { InsertWebsiteValue, EDITOR_SELECT } from "./MonitoringControls";
 import { PUBLIC_SECTION_LABELS } from "../../../shared/publicSectionCopy";
 import {
   PublicPageExtensions,
@@ -19,8 +20,10 @@ import { Switch } from "@/components/ui/switch";
 export function PageExtensionsEditor({
   page,
   onChange,
+  builtins = [],
 }: {
   page: PublicPageExtensions;
+  builtins?: readonly string[];
   onChange: (patch: PublicPageExtensions) => void;
 }) {
   const sections = page.extraSections || [];
@@ -36,6 +39,7 @@ export function PageExtensionsEditor({
     onChange({ extraSections: next });
   };
   const fresh = (): PublicContentSection => ({
+    kind: "text", after: "end",
     id: crypto.randomUUID(),
     title: "New section",
     body: "",
@@ -50,11 +54,10 @@ export function PageExtensionsEditor({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Buttons & additional sections</CardTitle>
+        <CardTitle>Sections & modules</CardTitle>
         <CardDescription>
           Use structured paragraphs, information cards, or CTAs. Leave a
-          destination blank to keep the default. Sections appear after the
-          built-in content.
+          destination blank to keep the default. Choose where sections appear among the built-in content.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -160,6 +163,7 @@ export function PageExtensionsEditor({
                   <Trash2 />
                 </Button>
               </div>
+              <div className="grid gap-3 sm:grid-cols-2"><label className="space-y-2 text-sm">Module<select className={EDITOR_SELECT} value={section.kind || "text"} onChange={event=>patch(index,{kind:event.target.value as PublicContentSection['kind']})}><option value="text">Text & button</option><option value="monitoring">Store monitoring</option><option value="cadence">Check frequency</option><option value="statistics">Public vehicle counts</option><option value="latest_drops">Latest public drops</option></select></label><label className="space-y-2 text-sm">Placement<select className={EDITOR_SELECT} value={section.after || "end"} onChange={event=>patch(index,{after:event.target.value})}><option value="start">At the beginning</option>{builtins.map(key=><option key={key} value={key}>After {key.replaceAll("_"," ")}</option>)}<option value="end">At the end</option></select></label></div>
               <label className="block space-y-1 text-sm">
                 Section title
                 <Input
@@ -182,6 +186,7 @@ export function PageExtensionsEditor({
                   }
                 />
               </label>
+              <InsertWebsiteValue onInsert={token => patch(index, { body: section.body + token })} />
               <IconPicker
                 value={section.icon}
                 fallback="none"
