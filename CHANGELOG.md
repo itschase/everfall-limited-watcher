@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 - Simplify admin publishing layout
+
+- Keep website publishing controls on Pages, add a gap before the editor tabs, and remove the redundant card and its request from Overview.
+
 ## 2026-12-01 — Protected website publishing and expanded owner controls
 
 - Separate private website drafts from the active publication. Store verified revisions independently of D1, activate them with conditional writes, reject competing editor saves, expose revision history and rollback, and retain the last loaded publication on older fallback responses.
@@ -325,6 +329,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.4 | 2026-12-01 | Cleaner website editor
+
+Publishing controls now stay in the Pages editor.
+
+### Improvements
+
+- Website publishing now stays in Pages, with more space between the publishing card and the editor tabs. Overview opens directly to operational stats.
 
 ## 2026.12.01.3 | 2026-12-01 | More control over your website
 

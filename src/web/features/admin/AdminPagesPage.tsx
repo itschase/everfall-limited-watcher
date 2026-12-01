@@ -1371,7 +1371,7 @@ export function AdminPagesPage() {
             </span>
           </div>
 
-          <div onBlurCapture={(event) => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) saveLatest.current(); }}>
+          <div className="space-y-6" onBlurCapture={(event) => { if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) saveLatest.current(); }}>
           <PublicationControls response={presentationRes} unsaved={Object.values(dirtyTabs).some(Boolean) || saveMutation.isPending} onImport={(pages, hero) => { setPagesDraft(normalizeSitePagesConfig(pages)); setHeroDraft(normalizeHeroConfig(hero)); }} />
           <Tabs
             value={activeTab}
