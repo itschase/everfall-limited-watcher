@@ -66,11 +66,17 @@ export function MonitoringDisplay({
           : state === "data_stale"
             ? copy.stale
             : copy.waiting;
-  const paired = settings.layout === "cards" && showScheduled && settings.showStatus && mode === "both";
+  const hasSchedule = showScheduled && mode !== "status";
+  const hasStatus = settings.showStatus && mode !== "cadence";
+  const paired = settings.layout === "cards" && hasSchedule && hasStatus;
+  const timestampToken = "{last_checked_at}";
+  const timestampIndex = copy.lastCheck.indexOf(timestampToken);
+  const checkPrefix = timestampIndex < 0 ? "" : copy.lastCheck.slice(0, timestampIndex).trimEnd().replace(/[·:–—-]$/, "").trimEnd();
+  const checkSuffix = timestampIndex < 0 ? "" : copy.lastCheck.slice(timestampIndex + timestampToken.length).trim();
   const surface =
     settings.layout === "inline"
-      ? "flex flex-wrap items-center gap-x-4 gap-y-1 p-3"
-      : "grid min-w-0 content-start justify-items-center gap-1.5 p-2.5 text-center [overflow-wrap:anywhere] sm:p-4";
+      ? "flex flex-wrap items-center justify-center gap-x-4 gap-y-1 p-3 text-center"
+      : "grid min-w-0 content-center justify-items-center gap-1.5 p-2.5 text-center [overflow-wrap:anywhere] sm:p-4";
   return (
     <div
       className={cn(
@@ -78,7 +84,7 @@ export function MonitoringDisplay({
         paired && "grid-cols-2",
       )}
     >
-      {showScheduled && mode !== "status" && (
+      {hasSchedule && (
         <Card className={surface}>
           <div className="flex min-w-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -88,13 +94,21 @@ export function MonitoringDisplay({
             {formatScheduledCadence(intervalMs, true)}
           </p>
           {settings.showLastCheck && (
-            <p className="text-xs text-muted-foreground">
-              {lastCheckedAt ? text(copy.lastCheck) : copy.noCheck}
+            <p className="min-w-0 text-xs text-muted-foreground">
+              {!lastCheckedAt ? copy.noCheck : timestampIndex < 0 ? text(copy.lastCheck) : (
+                <>
+                  {checkPrefix && <span className="block">{text(checkPrefix)}</span>}
+                  <time className="block tabular-nums" dateTime={new Date(lastCheckedAt).toISOString()}>
+                    {values.last_checked_at}
+                  </time>
+                  {checkSuffix && <span className="block">{text(checkSuffix)}</span>}
+                </>
+              )}
             </p>
           )}
         </Card>
       )}
-      {settings.showStatus && mode !== "cadence" && (
+      {hasStatus && (
         <Card className={surface}>
           <div className="flex min-w-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <Activity aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -113,7 +127,7 @@ export function MonitoringDisplay({
             {refreshing && (
               <p className="text-xs text-muted-foreground">{copy.refreshing}</p>
             )}
-            {settings.showLastCheck && (
+            {!hasSchedule && settings.showLastCheck && (
               <p className="text-xs text-muted-foreground">
                 {lastCheckedAt ? text(copy.lastCheck) : copy.noCheck}
               </p>
@@ -123,7 +137,7 @@ export function MonitoringDisplay({
                 {text(copy.lastVerified)}
               </p>
             ) : null}
-            {settings.showCadence && healthy && (
+            {!hasSchedule && settings.showCadence && healthy && (
               <p className="text-xs text-muted-foreground">
                 {text(copy.cadence)}
               </p>
