@@ -1,5 +1,4 @@
 import { QueryState } from "@/components/common/QueryState";
-import { PublicationOverview } from "./PublicationOverview";
 import {
   SummaryGrid,
   SummaryMetric,
@@ -67,7 +66,6 @@ export function AdminOverviewPage() {
         </Button>
       }
     >
-      <PublicationOverview />
       {isLoading || !data ? (
         <div className="space-y-5">
           <SummaryGrid>

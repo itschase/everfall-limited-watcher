@@ -86,8 +86,8 @@ export function PublicationControls({
   };
   return (
     <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader className="px-3 py-2.5 sm:px-4 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Website publishing</CardTitle>
           <Badge variant="secondary">
             {unsaved
@@ -98,23 +98,23 @@ export function PublicationControls({
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <dl className="grid gap-4 text-sm sm:grid-cols-3">
+      <CardContent className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-3">
           <div>
-            <dt className="text-muted-foreground">Published</dt>
-            <dd className="mt-1 font-medium">
+            <dt className="text-xs text-muted-foreground">Published</dt>
+            <dd className="mt-0.5 break-words font-medium">
               {formatLocalDateTime(status.active.publishedAt)}
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Content delivery</dt>
-            <dd className="mt-1 font-medium">
+            <dt className="text-xs text-muted-foreground">Content delivery</dt>
+            <dd className="mt-0.5 break-words font-medium">
               {deliveryError ? "Delivery status unavailable" : !publicContent ? "Checking delivery…" : publicContent.source === "packaged" ? "Packaged fallback" : publicContent.source === "published" || publicContent.source === "current" ? "Published content" : "Delivery source unknown"}
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Draft coverage</dt>
-            <dd className="mt-1 font-medium">
+            <dt className="text-xs text-muted-foreground">Draft coverage</dt>
+            <dd className="mt-0.5 break-words font-medium">
               {status.pageCount} pages · {status.moduleCount} sections
             </dd>
           </div>
@@ -147,24 +147,26 @@ export function PublicationControls({
             </Button>
           </div>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <Button
+            size="sm"
             disabled={unsaved || !status.hasDraft || mutation.isPending}
             onClick={() => setReview("publish")}
           >
             Review & publish
           </Button>
           <Button
+            size="sm"
             variant="outline"
             onClick={() => setShowHistory(!showHistory)}
             aria-expanded={showHistory}
           >
             Publication history
           </Button>
-          <Button variant="ghost" disabled={unsaved} onClick={exportDraft}>
+          <Button size="sm" variant="ghost" disabled={unsaved} onClick={exportDraft}>
             Export saved draft
           </Button>
-          <Button variant="ghost" disabled={unsaved || mutation.isPending} onClick={() => importFile.current?.click()}>Import draft</Button>
+          <Button size="sm" variant="ghost" disabled={unsaved || mutation.isPending} onClick={() => importFile.current?.click()}>Import draft</Button>
           <input ref={importFile} type="file" accept="application/json,.json" className="sr-only" aria-label="Import website draft" onChange={async event => {
             const file = event.target.files?.[0]; event.target.value = "";
             if (!file) return;

@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.01.4",
+    "title": "Cleaner website editor",
+    "summary": "Publishing controls now stay in the Pages editor.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Website publishing now stays in Pages, with more space between the publishing card and the editor tabs. Overview opens directly to operational stats."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.01.3",
     "title": "More control over your website",
     "summary": "Website changes can now be prepared privately and published when ready.",
