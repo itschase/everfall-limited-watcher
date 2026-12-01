@@ -86,6 +86,7 @@ import { getReleaseNotes, saveReleaseNote, ReleaseConflictError } from "./releas
 import { normalizeReleaseNote } from "./shared/releaseNotes";
 import { deployTestEvent, endTestEvent, getTestEventStatus, previewTestEvent, TestEventError } from "./testEvents";
 import {
+  ensureD1Schema,
   getD1Database,
   getMonitorStateValue,
   reserveTestAlertCooldown,
@@ -94,6 +95,9 @@ import {
 import {
   DEFAULT_RICH_PRESENCE_CONFIG,
   normalizeRichPresenceConfig,
+  presenceActivitySettings,
+  type PresencePhase,
+  type RichPresenceConfig,
   validateRichPresenceConfig,
 } from "./shared/richPresence";
 import {
@@ -162,6 +166,27 @@ interface RichPresenceGatewayStatus {
   activity: string | null;
   error: string | null;
   webhookConfigured: boolean;
+  phase?: PresencePhase | null;
+}
+
+async function readPresenceSettings(db: D1Database) {
+  await ensureD1Schema(db);
+  const row = await db.prepare("SELECT updated_at, value_json FROM monitor_state WHERE key = ?")
+    .bind(RICH_PRESENCE_CONFIG_KEY).first<{ updated_at: number; value_json: string }>();
+  let value: unknown;
+  try { value = row ? JSON.parse(row.value_json) : undefined; } catch { value = undefined; }
+  return { config: normalizeRichPresenceConfig(value), revision: row?.updated_at ?? 0 };
+}
+
+async function savePresenceSettings(db: D1Database, config: RichPresenceConfig, revision: number) {
+  const savedAt = Math.max(Date.now(), revision + 1);
+  const payload = JSON.stringify(config);
+  const result = revision
+    ? await db.prepare("UPDATE monitor_state SET updated_at = ?, value_json = ? WHERE key = ? AND updated_at = ?")
+      .bind(savedAt, payload, RICH_PRESENCE_CONFIG_KEY, revision).run()
+    : await db.prepare("INSERT INTO monitor_state (key, updated_at, value_json) VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING")
+      .bind(RICH_PRESENCE_CONFIG_KEY, savedAt, payload).run();
+  return result.meta.changes ? savedAt : null;
 }
 
 interface RichPresenceWebhookState {
@@ -3341,11 +3366,12 @@ export async function handleApiRequest(
     if (method === "GET" && url.pathname === "/api/admin/bot/presence") {
       const db = getD1Database(env);
       if (!db) return json({ error: "The D1 database binding (DB) is not configured." }, 503);
-      const [storedConfig, storedWebhookState, snapshot, savedMonitoring] = await Promise.all([
-        getMonitorStateValue<unknown>(db, RICH_PRESENCE_CONFIG_KEY),
+      const [settings, storedWebhookState, snapshot, savedMonitoring, release] = await Promise.all([
+        readPresenceSettings(db),
         getMonitorStateValue<unknown>(db, RICH_PRESENCE_WEBHOOK_KEY),
         getPresenceSnapshot(env, resolvePublicOrigin(env, origin)),
         readSavedStoreMonitoring(env),
+        readReleaseQueueStatus(env),
       ]);
       const webhookState = normalizeRichPresenceWebhookState(storedWebhookState);
       let serviceStatus: RichPresenceGatewayStatus | null = null;
@@ -3372,20 +3398,27 @@ export async function handleApiRequest(
       const serviceOnline =
         typeof lastHeartbeatAt === "number" &&
         now - lastHeartbeatAt < RICH_PRESENCE_SERVICE_STALE_MS;
+      const queueTiming = release?.ready ? release.timing : null;
+      const timing = queueTiming && (queueTiming.lastCheckedAt ?? 0) >= (snapshot.lastCheckedAt ?? 0)
+        ? queueTiming : snapshot.storeCheckTiming;
+      const unavailable = !queueTiming && isAwaitingStoreVerification(timing, savedMonitoring?.unavailableSince);
       return json({
         ok: true,
-        config: normalizeRichPresenceConfig(storedConfig ?? DEFAULT_RICH_PRESENCE_CONFIG),
+        ...settings,
         snapshot: {
           ...snapshot,
-          storeMonitoringState: getStoreMonitoringHealth(
-            snapshot.storeCheckTiming, now, isAwaitingStoreVerification(snapshot.storeCheckTiming, savedMonitoring?.unavailableSince),
-          ).state,
+          ...timing,
+          monitoringUnavailable: unavailable,
+          historyPending: release?.historyPending ?? false,
+          release: release?.release,
+          storeMonitoringState: getStoreMonitoringHealth(timing, now, unavailable).state,
         },
         service: {
           online: serviceOnline,
           connected: serviceOnline && serviceStatus?.connected === true,
           lastHeartbeatAt: serviceStatus?.lastHeartbeatAt ?? null,
           activity: serviceStatus?.activity ?? null,
+          phase: serviceStatus?.phase ?? null,
           error: serviceStatus?.error ?? gatewayError,
           webhookConfigured: serviceOnline && serviceStatus?.webhookConfigured === true,
         },
@@ -3411,9 +3444,24 @@ export async function handleApiRequest(
       if (errors.length) return json({ error: errors[0], errors }, 400);
       const db = getD1Database(env);
       if (!db) return json({ error: "The D1 database binding (DB) is not configured." }, 503);
-      const config = normalizeRichPresenceConfig(body);
-      const savedAt = Date.now();
-      await setMonitorStateValue(db, RICH_PRESENCE_CONFIG_KEY, config, savedAt);
+      const current = await readPresenceSettings(db);
+      const revision = (body as { revision?: unknown }).revision;
+      if (revision !== undefined && revision !== current.revision) {
+        return json({ error: "Activity settings changed in another session. Reload the saved settings before editing." }, 409);
+      }
+      const config = normalizeRichPresenceConfig({
+        phaseLayouts: current.config.phaseLayouts,
+        phaseOrder: current.config.phaseOrder,
+        releaseDisplayMinutes: current.config.releaseDisplayMinutes,
+        activitySettingsLocked: current.config.activitySettingsLocked,
+        ...(body as Record<string, unknown>),
+      });
+      if (current.config.activitySettingsLocked && (!config.activitySettingsLocked ||
+        JSON.stringify(presenceActivitySettings(config)) !== JSON.stringify(presenceActivitySettings(current.config)))) {
+        return json({ error: "Activity settings are locked. Unlock them before making changes." }, 409);
+      }
+      const savedAt = await savePresenceSettings(db, config, current.revision);
+      if (savedAt === null) return json({ error: "Presence settings changed while saving. Reload the saved settings and try again." }, 409);
       let warning: string | null = null;
       try {
         const syncResponse = await requestRichPresenceGateway(env, "sync");
@@ -3423,7 +3471,18 @@ export async function handleApiRequest(
       } catch {
         warning = "Settings were saved, but the Gateway could not be reached for an immediate sync.";
       }
-      return json({ ok: true, config, savedAt, warning });
+      return json({ ok: true, config, revision: savedAt, savedAt, warning });
+    }
+
+    if (method === "POST" && url.pathname === "/api/admin/bot/presence/unlock") {
+      const db = getD1Database(env);
+      if (!db) return json({ error: "The D1 database binding (DB) is not configured." }, 503);
+      const current = await readPresenceSettings(db);
+      if (!current.config.activitySettingsLocked) return json({ ok: true, ...current });
+      const config = { ...current.config, activitySettingsLocked: false };
+      const revision = await savePresenceSettings(db, config, current.revision);
+      if (revision === null) return json({ error: "Presence settings changed while unlocking. Reload them and try again." }, 409);
+      return json({ ok: true, config, revision });
     }
 
     if (method === "POST" && url.pathname === "/api/admin/bot/presence/webhook-card") {

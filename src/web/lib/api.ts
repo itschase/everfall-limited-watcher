@@ -583,12 +583,14 @@ export interface BotReadinessCheck {
 export interface RichPresenceAdminResponse {
   ok: boolean;
   config: RichPresenceConfig;
+  revision: number;
   snapshot?: import("../../shared/richPresence").RichPresenceSnapshot;
   service: {
     online: boolean;
     connected: boolean;
     lastHeartbeatAt: number | null;
     activity: string | null;
+    phase?: import("../../shared/richPresence").PresencePhase | null;
     error: string | null;
     webhookConfigured: boolean;
   };

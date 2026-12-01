@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ExternalLink, Loader2, Radio, Save, Trash2 } from "lucide-react";
+import { Activity, ExternalLink, Loader2, Lock, Radio, Save, Trash2, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import {
   apiFetch,
@@ -24,31 +24,21 @@ import { Switch } from "@/components/ui/switch";
 import {
   buildDiscordStorePresence,
   DEFAULT_RICH_PRESENCE_CONFIG,
+  getPresencePhaseLayout,
+  PRESENCE_PHASES,
   RICH_PRESENCE_VARIABLES,
   RichPresenceActivityType,
   RichPresenceConfig,
   RichPresenceStatus,
   RichPresenceTimestampMode,
   PresenceTimeZone,
+  type PresencePhase,
+  type PresencePhaseLayout,
+  type RichPresenceSnapshot,
 } from "../../../shared/richPresence";
+import { ACTIVITY_OPTIONS, PresencePhaseEditor, STATUS_OPTIONS } from "./PresencePhaseEditor";
 
 const RICH_PRESENCE_KEY = ["admin-rich-presence"] as const;
-
-const ACTIVITY_OPTIONS: Array<{ value: RichPresenceActivityType; label: string }> = [
-  { value: "playing", label: "Playing" },
-  { value: "streaming", label: "Streaming" },
-  { value: "listening", label: "Listening" },
-  { value: "watching", label: "Watching" },
-  { value: "competing", label: "Competing" },
-  { value: "custom", label: "Custom status" },
-];
-
-const STATUS_OPTIONS: Array<{ value: RichPresenceStatus; label: string }> = [
-  { value: "online", label: "Online" },
-  { value: "idle", label: "Idle" },
-  { value: "dnd", label: "Do Not Disturb" },
-  { value: "invisible", label: "Invisible" },
-];
 
 const TIMESTAMP_OPTIONS: Array<{ value: RichPresenceTimestampMode; label: string }> = [
   { value: "none", label: "No timestamp" },
@@ -120,7 +110,7 @@ const PRESETS: Array<{
   },
 ];
 
-const PREVIEW_SNAPSHOT = {
+const PREVIEW_SNAPSHOT: RichPresenceSnapshot = {
   now: Date.now(),
   lastCheckedAt: Date.now() - 3 * 60 * 1000,
   lastSuccessAt: Date.now() - 3 * 60 * 1000,
@@ -154,6 +144,8 @@ export function RichPresenceControls() {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<RichPresenceConfig>(DEFAULT_RICH_PRESENCE_CONFIG);
   const [initialized, setInitialized] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selectedPhase, setSelectedPhase] = useState<PresencePhase>("verified");
   const [variableTarget, setVariableTarget] = useState<"activityName" | "activityState" | "webhookTitle" | "webhookDescription">("activityName");
 
   const { data, isLoading } = useQuery<RichPresenceAdminResponse>({
@@ -165,26 +157,44 @@ export function RichPresenceControls() {
   useEffect(() => {
     if (data && !initialized) {
       setDraft(data.config);
+      setRevision(data.revision ?? 0);
       setInitialized(true);
     }
   }, [data, initialized]);
 
+  const applySaved = (response: { config: RichPresenceConfig; revision: number }) => {
+    setDraft(response.config);
+    setRevision(response.revision);
+    queryClient.setQueryData<RichPresenceAdminResponse>(RICH_PRESENCE_KEY, current =>
+      current ? { ...current, config: response.config, revision: response.revision } : current,
+    );
+    void queryClient.invalidateQueries({ queryKey: RICH_PRESENCE_KEY });
+  };
+
   const saveMutation = useMutation({
     mutationFn: (config: RichPresenceConfig) =>
-      apiFetch<{ ok: boolean; config: RichPresenceConfig; warning?: string | null }>(
+      apiFetch<{ ok: boolean; config: RichPresenceConfig; revision: number; warning?: string | null }>(
         "/api/admin/bot/presence",
         {
           method: "PUT",
-          body: JSON.stringify(config),
+          body: JSON.stringify({ ...config, revision }),
         }
       ),
     onSuccess: (response) => {
-      setDraft(response.config);
+      applySaved(response);
       if (response.warning) toast.warning(response.warning);
-      else toast.success("Rich Presence settings saved.");
+      else toast.success(response.config.activitySettingsLocked ? "Activity settings saved and locked." : "Rich Presence settings saved.");
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to save Rich Presence settings.");
       void queryClient.invalidateQueries({ queryKey: RICH_PRESENCE_KEY });
     },
-    onError: (error: Error) => toast.error(error.message || "Failed to save Rich Presence settings."),
+  });
+
+  const unlockMutation = useMutation({
+    mutationFn: () => apiFetch<{ config: RichPresenceConfig; revision: number }>("/api/admin/bot/presence/unlock", { method: "POST" }),
+    onSuccess: response => { applySaved(response); toast.success("Activity settings unlocked."); },
+    onError: (error: Error) => toast.error(error.message || "Failed to unlock activity settings."),
   });
 
   const webhookActionMutation = useMutation({
@@ -213,12 +223,38 @@ export function RichPresenceControls() {
     setDraft((current) => ({ ...current, ...patch }));
   };
 
+  const updatePhase = (patch: Partial<PresencePhaseLayout>) => {
+    setDraft(current => current.activitySettingsLocked ? current : {
+      ...current,
+      phaseLayouts: {
+        ...current.phaseLayouts,
+        [selectedPhase]: { ...getPresencePhaseLayout(current, selectedPhase), ...patch },
+      },
+    });
+  };
+
   const applyPreset = (presetId: string) => {
     const preset = PRESETS.find((item) => item.id === presetId);
     if (preset) updateDraft(preset.values);
   };
 
-  const { activity: previewActivity, status: previewStatus } = buildDiscordStorePresence(draft, data?.snapshot ? { ...data.snapshot, now: Date.now() } : PREVIEW_SNAPSHOT);
+  const locked = draft.activitySettingsLocked;
+  const currentLayout = getPresencePhaseLayout(draft, selectedPhase);
+  const sample = data?.snapshot ?? PREVIEW_SNAPSHOT;
+  const phaseHasDelivery = selectedPhase === "sending_alerts" || selectedPhase === "release_announced" || selectedPhase === "alert_delivery_issue";
+  const sampleDelivery = phaseHasDelivery && sample.release?.phase !== selectedPhase;
+  const previewSnapshot: RichPresenceSnapshot = {
+    ...sample,
+    now: Date.now(),
+    release: sampleDelivery ? {
+      phase: selectedPhase, updatedAt: Date.now(), listingId: "7815819",
+      listingName: "Seraph GTS", sent: selectedPhase === "release_announced" ? 2 : 1, total: 2,
+    } : sample.release,
+  };
+  const { activity: previewActivity, status: previewStatus } = buildDiscordStorePresence({ ...draft, enabled: true }, previewSnapshot, selectedPhase);
+  const variableIsActivity = variableTarget === "activityName" || variableTarget === "activityState";
+  const variableDisabled = variableIsActivity && (locked || (draft.automaticStoreStatus && currentLayout.mode !== "custom"));
+  const presenceBusy = saveMutation.isPending || unlockMutation.isPending || webhookActionMutation.isPending;
   const serviceOnline = data?.service.online === true;
   const serviceConnected = serviceOnline && data?.service.connected === true;
   const webhookReady = serviceOnline && data?.service.webhookConfigured === true;
@@ -308,6 +344,7 @@ export function RichPresenceControls() {
                 </p>
               </div>
               <Switch
+                disabled={locked || presenceBusy}
                 checked={draft.enabled}
                 onCheckedChange={(enabled) => updateDraft({ enabled })}
                 aria-label="Enable Discord Rich Presence"
@@ -317,16 +354,30 @@ export function RichPresenceControls() {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <Label htmlFor="automatic-store-status">Automatic store status</Label>
-                <p className="mt-1 text-xs text-muted-foreground">Switch between Online and Idle and show the last store check in Eastern Time.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Use the activity you saved for each monitoring phase.</p>
               </div>
-              <Switch id="automatic-store-status" checked={draft.automaticStoreStatus} onCheckedChange={(automaticStoreStatus) => updateDraft({ automaticStoreStatus })} />
+              <Switch disabled={locked || presenceBusy} id="automatic-store-status" checked={draft.automaticStoreStatus} onCheckedChange={(automaticStoreStatus) => updateDraft({ automaticStoreStatus })} />
             </div>
+
+            {locked && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <p className="flex items-center gap-2 text-sm text-zinc-200"><Lock className="size-4" aria-hidden="true" />Activity settings locked</p>
+                <Button type="button" size="sm" variant="outline" disabled={presenceBusy} onClick={() => unlockMutation.mutate()}>
+                  <Unlock className="size-4" aria-hidden="true" /> Unlock activity settings
+                </Button>
+              </div>
+            )}
+
+            {draft.automaticStoreStatus && (
+              <PresencePhaseEditor draft={draft} phase={selectedPhase} onPhaseChange={setSelectedPhase}
+                onLayoutChange={updatePhase} onSettingsChange={updateDraft} />
+            )}
 
             <div className="grid gap-4 @xl/card:grid-cols-2">
               {!draft.automaticStoreStatus && <>
               <div className="space-y-2">
                 <Label htmlFor="presence-preset">Starting preset</Label>
-                <Select onValueChange={applyPreset}>
+                <Select disabled={locked} onValueChange={applyPreset}>
                   <SelectTrigger id="presence-preset" aria-label="Starting preset">
                     <SelectValue placeholder="Choose a pre-filled option" />
                   </SelectTrigger>
@@ -344,6 +395,7 @@ export function RichPresenceControls() {
               <div className="space-y-2">
                 <Label htmlFor="presence-status">Discord status</Label>
                 <Select
+                  disabled={locked}
                   value={draft.status}
                   onValueChange={(value) => {
                     if (isStatus(value)) updateDraft({ status: value });
@@ -365,6 +417,7 @@ export function RichPresenceControls() {
               <div className="space-y-2">
                 <Label htmlFor="presence-type">Activity type</Label>
                 <Select
+                  disabled={locked}
                   value={draft.activityType}
                   onValueChange={(value) => {
                     if (isActivityType(value)) updateDraft({ activityType: value });
@@ -386,6 +439,7 @@ export function RichPresenceControls() {
               <div className="space-y-2">
                 <Label htmlFor="rich-presence-name">Activity name</Label>
                 <Input
+                  disabled={locked}
                   id="rich-presence-name"
                   maxLength={128}
                   value={draft.activityName}
@@ -400,6 +454,7 @@ export function RichPresenceControls() {
               <div className="space-y-2 @xl/card:col-span-2">
                 <Label htmlFor="rich-presence-state">Activity state</Label>
                 <Input
+                  disabled={locked}
                   id="rich-presence-state"
                   maxLength={128}
                   value={draft.activityState}
@@ -414,7 +469,7 @@ export function RichPresenceControls() {
 
               <div className="space-y-2">
                 <Label htmlFor="presence-time-zone">Time zone</Label>
-                <Select value={draft.timeZone} onValueChange={value => updateDraft({ timeZone: value as PresenceTimeZone })}>
+                <Select disabled={locked} value={draft.timeZone} onValueChange={value => updateDraft({ timeZone: value as PresenceTimeZone })}>
                   <SelectTrigger id="presence-time-zone" aria-label="Time zone"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="America/New_York">Eastern Time (EST / EDT)</SelectItem>
@@ -425,20 +480,21 @@ export function RichPresenceControls() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="presence-time-format">Clock format</Label>
-                <Select value={draft.timeFormat} onValueChange={value => updateDraft({ timeFormat: value === "24h" ? "24h" : "12h" })}>
+                <Select disabled={locked} value={draft.timeFormat} onValueChange={value => updateDraft({ timeFormat: value === "24h" ? "24h" : "12h" })}>
                   <SelectTrigger id="presence-time-format" aria-label="Clock format"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="12h">12-hour (AM / PM)</SelectItem><SelectItem value="24h">24-hour</SelectItem></SelectContent>
                 </Select>
               </div>
               <div className="flex items-center justify-between gap-3 @xl/card:col-span-2">
                 <Label htmlFor="presence-seconds">Show seconds in clock times</Label>
-                <Switch id="presence-seconds" aria-label="Show seconds in clock times" checked={draft.showSeconds} onCheckedChange={showSeconds => updateDraft({ showSeconds })} />
+                <Switch disabled={locked} id="presence-seconds" aria-label="Show seconds in clock times" checked={draft.showSeconds} onCheckedChange={showSeconds => updateDraft({ showSeconds })} />
               </div>
 
               {!draft.automaticStoreStatus && draft.activityType === "streaming" && (
                 <div className="space-y-2 @xl/card:col-span-2">
                   <Label htmlFor="rich-presence-stream-url">Twitch or YouTube URL</Label>
                   <Input
+                    disabled={locked}
                     id="rich-presence-stream-url"
                     type="url"
                     value={draft.streamUrl}
@@ -451,16 +507,17 @@ export function RichPresenceControls() {
 
             <div className="rounded-md border border-border/70 bg-zinc-950 p-3">
               <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                {data?.snapshot ? "Preview using latest recorded check" : "Sample preview — no recorded data loaded"}
+                {draft.automaticStoreStatus ? `Preview · ${PRESENCE_PHASES.find(item => item.id === selectedPhase)?.label}` : "Manual activity preview"}
+                {(!data?.snapshot || sampleDelivery) && " · Sample data"}
               </p>
-              <p className="mt-1 text-sm font-medium text-zinc-100">
-                {previewActivity?.type === "custom" ? STATUS_OPTIONS.find(option => option.value === previewStatus)?.label : previewActivity
-                  ? `${previewActivity.type[0].toUpperCase()}${previewActivity.type.slice(1)} ${previewActivity.name}`
-                  : "No activity (disabled)"}
+              <p className="mt-1 text-xs text-zinc-400">{STATUS_OPTIONS.find(option => option.value === previewStatus)?.label}</p>
+              <p className="mt-1 break-words text-sm font-medium text-zinc-100">
+                {previewActivity?.type === "custom" ? previewActivity.state || "No custom status text"
+                  : previewActivity ? `${ACTIVITY_OPTIONS.find(option => option.value === previewActivity.type)?.label} ${previewActivity.name}` : "No activity"}
               </p>
-              {previewActivity?.state && (
-                <p className="mt-0.5 text-xs text-zinc-400">{previewActivity.state}</p>
-              )}
+              {previewActivity?.state && previewActivity.type !== "custom" && <p className="mt-0.5 break-words text-xs text-zinc-400">{previewActivity.state}</p>}
+              {draft.automaticStoreStatus && currentLayout.mode === "inherit" &&
+                <p className="mt-2 text-xs text-muted-foreground">This phase uses the next active activity.</p>}
             </div>
           </section>
 
@@ -618,7 +675,7 @@ export function RichPresenceControls() {
             <div>
               <h3 className="text-sm font-semibold text-white">Dynamic template variables</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                Use these in activity name/state or the webhook title/details.
+                Insert live values into the selected phase or the status card.
               </p>
             </div>
             <Badge variant="outline">
@@ -634,14 +691,18 @@ export function RichPresenceControls() {
           </div>
           <div className="flex flex-wrap gap-2">
             {RICH_PRESENCE_VARIABLES.map(({ token, description }) => (
-              <button type="button" title={description} aria-label={`Insert ${token}: ${description}`}
+              <button type="button" title={description} aria-label={`Insert ${token}: ${description}`} disabled={variableDisabled}
                 key={token}
-                className="rounded border border-border bg-zinc-950 px-2 py-2 font-mono text-xs text-zinc-300 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="rounded border border-border bg-zinc-950 px-2 py-2 font-mono text-xs text-zinc-300 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                 onClick={() => {
-                  const value = [draft[variableTarget].trimEnd(), token].filter(Boolean).join(" ");
+                  const target = variableTarget;
+                  const currentText = (target === "activityName" || target === "activityState") && draft.automaticStoreStatus
+                    ? currentLayout[target] : draft[target];
+                  const value = [currentText.trimEnd(), token].filter(Boolean).join(" ");
                   const limit = variableTarget === "webhookDescription" ? 4096 : variableTarget === "webhookTitle" ? 256 : 128;
                   if (value.length > limit) { toast.error(`This field has a ${limit}-character limit.`); return; }
-                  updateDraft({ [variableTarget]: value });
+                  if (draft.automaticStoreStatus && (target === "activityName" || target === "activityState")) updatePhase({ [target]: value });
+                  else updateDraft({ [target]: value });
                 }}
               >
                 {token}
@@ -649,28 +710,28 @@ export function RichPresenceControls() {
             ))}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Activity fields have a 128-character limit. The site-check elapsed/next-check values
-            render as changing text in the bot status; the webhook card can show Discord-relative
-            timestamps.
+            {variableDisabled ? "Choose an unlocked custom activity to insert variables into its fields." : "Activity fields support up to 128 characters."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div className="text-xs text-muted-foreground">
+            {data?.service.phase && <p>{PRESENCE_PHASES.find(item => item.id === data.service.phase)?.label}</p>}
             {data?.service.activity ? `Current activity: ${data.service.activity}` : "No activity reported"}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
-              disabled={!data || saveMutation.isPending || webhookActionMutation.isPending}
-              onClick={() => setDraft(data?.config || DEFAULT_RICH_PRESENCE_CONFIG)}
+              disabled={!data || presenceBusy}
+              onClick={() => { if (data) applySaved(data); }}
             >
               Reset draft
             </Button>
             <Button
+              variant={locked ? "default" : "outline"}
               size="sm"
-              disabled={isLoading || saveMutation.isPending || webhookActionMutation.isPending}
+              disabled={!initialized || isLoading || presenceBusy}
               onClick={() => saveMutation.mutate(draft)}
             >
               {saveMutation.isPending ? (
@@ -680,6 +741,10 @@ export function RichPresenceControls() {
               )}
               Save Rich Presence
             </Button>
+            {!locked && <Button size="sm" disabled={!initialized || isLoading || presenceBusy}
+              onClick={() => saveMutation.mutate({ ...draft, activitySettingsLocked: true })}>
+              <Lock className="size-4" aria-hidden="true" /> Save and lock
+            </Button>}
           </div>
         </div>
       </CardContent>

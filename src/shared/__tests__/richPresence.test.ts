@@ -8,9 +8,11 @@ import { RichPresenceGateway } from "../../richPresenceGateway";
 import { getMonitorStatus, setMonitorStatus, upsertListingRecord } from "../../kv";
 import { getStoreCheckTiming, getStoreMonitoringHealth } from "../storeMonitoring";
 import {
+  buildDiscordStorePresence,
   buildRichPresenceActivity,
   buildRichPresenceWebhookPayload,
   DEFAULT_RICH_PRESENCE_CONFIG,
+  defaultPresencePhaseLayout,
   normalizeRichPresenceConfig,
   validateRichPresenceConfig,
 } from "../richPresence";
@@ -33,6 +35,42 @@ test("Rich Presence is disabled by default and rejects unsafe or unknown configu
   assert.match(errors.join(" "), /Twitch or YouTube HTTPS URL/);
   assert.match(errors.join(" "), /Unknown template variable/);
   assert.match(errors.join(" "), /Set both a webhook button label/);
+});
+
+test("phase activities honor saved priority, release timing, hidden states, and monitoring failures", () => {
+  const now = Date.parse("2026-12-01T19:00:00Z");
+  const config = normalizeRichPresenceConfig({
+    ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true, activitySettingsLocked: true, releaseDisplayMinutes: 5,
+    phaseOrder: ["history_pending", "release_announced", "sending_alerts", "alert_delivery_issue", "check_due"],
+    phaseLayouts: {
+      history_pending: { ...defaultPresencePhaseLayout("history_pending"), mode: "hidden", status: "dnd" },
+      release_announced: {
+        ...defaultPresencePhaseLayout("release_announced"), mode: "custom", activityType: "watching",
+        activityName: "{release_name}", activityState: "{alerts_sent}/{alert_destinations} · {phase}",
+      },
+      verification_failed: {
+        ...defaultPresencePhaseLayout("verification_failed"), mode: "custom", status: "invisible", activityState: "Waiting for verification",
+      },
+    },
+  });
+  assert.deepEqual(validateRichPresenceConfig(config), []);
+  assert.equal(config.activitySettingsLocked, true);
+  const snapshot = {
+    now, lastCheckedAt: now - 60_000, scheduledIntervalMs: 30 * 60_000,
+    storeMonitoringState: "verification_successful" as const, historyPending: true,
+    release: { phase: "release_announced" as const, listingId: "123", listingName: "Fixture release", sent: 2, total: 2, updatedAt: now - 30_000 },
+  };
+  assert.deepEqual(buildDiscordStorePresence(config, snapshot), { phase: "history_pending", status: "dnd", activity: null });
+  const announced = buildDiscordStorePresence(config, { ...snapshot, historyPending: false });
+  assert.equal(announced.phase, "release_announced");
+  assert.deepEqual(announced.activity, { name: "Fixture release", type: "watching", state: "2/2 · Release announced" });
+  assert.equal(buildDiscordStorePresence(config, { ...snapshot, historyPending: false, now: now + 5 * 60_000 }).phase, "verified");
+  const failed = buildDiscordStorePresence(config, { ...snapshot, storeMonitoringState: "verification_blocked" });
+  assert.equal(failed.phase, "verification_failed");
+  assert.equal(failed.status, "invisible");
+  assert.equal(failed.activity?.state, "Waiting for verification");
+  assert.equal(buildDiscordStorePresence(config, { ...snapshot, monitoringUnavailable: true }).phase, "unavailable");
+  assert.equal(buildDiscordStorePresence(config, { ...snapshot, storeMonitoringState: "data_stale" }).phase, "check_overdue");
 });
 
 test("activity templates render current listing and check timing without allowing mentions", () => {
@@ -311,10 +349,18 @@ test("Durable Object updates Discord presence and waits for a fresh verification
     const lastCheckedAt = now;
     await setMonitorStatus(eventEnv, { checkedAt: now, lastSuccessAt: now, authoritative: true, listingCount: 1 });
     assert.equal(presences().at(-1)?.status, "online");
+    await setMonitorStateValue(db, "bot_rich_presence_config", {
+      ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true, activitySettingsLocked: true,
+      phaseLayouts: { unavailable: {
+        ...defaultPresencePhaseLayout("unavailable"), mode: "custom", activityState: "Stand by · {last_check_line}",
+      } },
+    });
+    await gateway.fetch(new Request("https://presence.internal/sync", { method: "POST" }));
     now += 6_000;
     dbUnavailable = true;
     await gateway.alarm();
     assert.equal(presences().at(-1)?.status, "idle");
+    assert.match(presences().at(-1)!.activities[0].state, /^Stand by · Last check /);
     const heartbeatUrl = new URL("https://portal.example/api/public/heartbeat");
     const getHeartbeat = () => handleApiRequest(new Request(heartbeatUrl), eventEnv, heartbeatUrl);
     const outage = await getHeartbeat();
@@ -331,6 +377,13 @@ test("Durable Object updates Discord presence and waits for a fresh verification
     assert.equal((await saved.json() as any).timing.lastCheckedAt, lastCheckedAt);
     await restored.fetch(new Request("https://presence.internal/ensure", { method: "POST" }));
     assert.equal(sockets.length, 2, "a restarted gateway can reconnect while the database is unavailable");
+    sockets[1].open();
+    sockets[1].receive({ op: 10, d: { heartbeat_interval: 60_000 } });
+    sockets[1].receive({ op: 0, t: "RESUMED", s: 8, d: {} });
+    for (let attempt = 0; attempt < 20 && !sockets[1].sent.some(item => item.op === 3); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.match(JSON.stringify(sockets[1].sent.find(item => item.op === 3)?.d), /Stand by · Last check/);
 
     now += 6_000;
     dbUnavailable = false;
@@ -352,6 +405,7 @@ test("Durable Object updates Discord presence and waits for a fresh verification
     await gateway.fetch(
       new Request("https://presence.internal/sync", { method: "POST" }),
     );
+    await restored.fetch(new Request("https://presence.internal/sync", { method: "POST" }));
   } finally {
     Date.now = originalNow;
     globalThis.WebSocket = originalWebSocket;
@@ -429,6 +483,31 @@ test("admin presence API delegates to the Durable Object and queues webhook acti
     });
     assert.equal(saveResponse?.status, 200);
     assert.equal(gatewayCalls[callsBeforeSave], "/sync");
+    const initial = await saveResponse!.json() as any;
+    const lockedResponse = await request("/api/admin/bot/presence", "PUT", {
+      token: adminToken,
+      body: { ...initial.config, revision: initial.revision, activitySettingsLocked: true, phaseLayouts: {
+        verified: { ...defaultPresencePhaseLayout("verified"), mode: "custom", activityState: "Locked text" },
+      } },
+    });
+    assert.equal(lockedResponse?.status, 200);
+    const locked = await lockedResponse!.json() as any;
+    const fetched = await request("/api/admin/bot/presence", "GET", { token: adminToken });
+    const reopened = await fetched!.json() as any;
+    assert.equal(reopened.config.activitySettingsLocked, true);
+    assert.equal(reopened.config.phaseLayouts.verified.activityState, "Locked text");
+    assert.equal(reopened.revision, locked.revision);
+    const submit = (body: unknown) => request("/api/admin/bot/presence", "PUT", { token: adminToken, body });
+    assert.equal((await submit({ ...locked.config, revision: initial.revision }))?.status, 409);
+    assert.equal((await submit({ ...locked.config, enabled: true, revision: locked.revision }))?.status, 409);
+    assert.equal((await submit({ ...locked.config, activitySettingsLocked: false, revision: locked.revision }))?.status, 409);
+    const cardSave = await submit({ ...locked.config, webhookTitle: "Separate card title", revision: locked.revision });
+    assert.equal(cardSave?.status, 200);
+    const unlocked = await request("/api/admin/bot/presence/unlock", "POST", { token: adminToken });
+    assert.equal(unlocked?.status, 200);
+    const editable = await unlocked!.json() as any;
+    assert.equal(editable.config.activitySettingsLocked, false);
+    assert.equal((await submit({ ...editable.config, enabled: true, revision: editable.revision }))?.status, 200);
     const queued = await request("/api/admin/bot/presence/webhook-card", "POST", {
       token: adminToken,
       body: { action: "sync" },

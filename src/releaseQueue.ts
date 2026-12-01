@@ -5,6 +5,7 @@ import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus
 import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, updateAfterQueuedStoreScan } from "./scraper";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import type { AnnouncementTemplate } from "./shared/presentation";
+import type { PresenceRelease } from "./shared/richPresence";
 
 const SCAN = "scan:";
 const DISPATCH = "dispatch:";
@@ -16,6 +17,11 @@ const TIMING = "timing";
 const KNOWN = "known";
 const PRESENTATION = "presentation";
 const UPDATES = "post-scan-updates";
+const PRESENCE_RELEASE = "presence:release";
+
+interface QueuedPresenceRelease extends PresenceRelease {
+  scanKey: string;
+}
 const RETRY_MS = 60_000;
 const DISCORD_RETRY_WINDOW_MS = 120_000;
 
@@ -85,12 +91,13 @@ export class ReleaseQueue {
   }
 
   private async status(): Promise<ReleaseQueueStatus> {
-    const [ready, timing, presentation, history, dispatch] = await Promise.all([
+    const [ready, timing, presentation, history, dispatch, release] = await Promise.all([
       this.storage.get<boolean>(READY),
       this.storage.get<Timing>(TIMING),
       this.storage.get<Presentation>(PRESENTATION),
       this.storage.list({ prefix: SCAN, limit: 1 }),
       this.storage.list({ prefix: DISPATCH, limit: 1 }),
+      this.storage.get<QueuedPresenceRelease>(PRESENCE_RELEASE),
     ]);
     return {
       ready: ready === true,
@@ -103,6 +110,10 @@ export class ReleaseQueue {
       availableIds: timing?.availableIds ?? [],
       historyPending: history.size > 0,
       deliveriesPending: dispatch.size > 0,
+      ...(release ? { release: {
+        phase: release.phase, updatedAt: release.updatedAt, listingId: release.listingId,
+        listingName: release.listingName, sent: release.sent, total: release.total,
+      } } : {}),
     };
   }
 
@@ -212,6 +223,25 @@ export class ReleaseQueue {
     await this.storage.put({ [KNOWN]: [...known], [key]: job });
   }
 
+  private async publishReleasePhase(scanKey: string, job: PendingScan) {
+    const newest = job.deliveries?.at(-1);
+    if (!newest) return;
+    const listing = job.scan.result.listings.find(item => item.id === newest.listingId);
+    if (!listing) return;
+    const deliveries = job.deliveries!.filter(delivery => delivery.listingId === listing.id);
+    const sent = deliveries.filter(delivery => delivery.receipt?.messageId).length;
+    const phase = deliveries.some(delivery => !delivery.receipt) ? "sending_alerts"
+      : sent === deliveries.length ? "release_announced" : "alert_delivery_issue";
+    const previous = await this.storage.get<QueuedPresenceRelease>(PRESENCE_RELEASE);
+    if (previous && (previous.scanKey > scanKey ||
+      (previous.scanKey === scanKey && previous.phase === phase && previous.sent === sent))) return;
+    await this.storage.put(PRESENCE_RELEASE, {
+      phase, scanKey, updatedAt: Date.now(), listingId: listing.id,
+      listingName: listing.name, sent, total: deliveries.length,
+    } satisfies QueuedPresenceRelease);
+    this.state.waitUntil(refreshPresenceAfterCheck(this.env));
+  }
+
   private async deliver(key: string, job: PendingScan, presentation: Presentation) {
     for (const delivery of job.deliveries || []) {
       if (delivery.receipt) continue;
@@ -266,7 +296,9 @@ export class ReleaseQueue {
         const job = await this.storage.get<PendingScan>(key);
         if (job) {
           if (!job.deliveries) await this.plan(key, job);
+          await this.publishReleasePhase(key, job);
           await this.deliver(key, job, presentation);
+          await this.publishReleasePhase(key, job);
           if (job.deliveries?.some(delivery => !delivery.receipt)) continue;
         }
         await this.storage.delete(dispatchKey);
@@ -283,6 +315,7 @@ export class ReleaseQueue {
           await this.storage.put(UPDATES, [...new Set([...pending, ...persisted.soldOutIds])]);
         }
         await this.storage.delete(key);
+        this.state.waitUntil(refreshPresenceAfterCheck(this.env));
         await this.wake(250);
       }
       if (!scans.size) {

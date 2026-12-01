@@ -112,6 +112,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   assert.equal((await post(normal)).status, 202);
   await flush();
   assert.equal(sends.length, 1);
+  assert.equal((await readReleaseQueueStatus(env))?.release?.phase, "sending_alerts");
   queue = new ReleaseQueue(state, appEnv);
   assert.equal((await post(normal)).status, 202);
   await flush();
@@ -121,6 +122,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   assert.deepEqual(sends[1].allowed_mentions.roles, [member]);
   assert.doesNotMatch(JSON.stringify(sends[1]), /92\.00|92 USD/);
   assert.equal((await readReleaseQueueStatus(env))?.deliveriesPending, false);
+  assert.equal((await readReleaseQueueStatus(env))?.release?.phase, "release_announced");
   const heartbeatUrl = new URL("/api/public/heartbeat", origin);
   const heartbeat = await handleApiRequest(new Request(heartbeatUrl), env, heartbeatUrl);
   assert.equal(heartbeat?.status, 200);

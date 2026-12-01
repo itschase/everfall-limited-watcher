@@ -13,6 +13,40 @@ export type RichPresenceStatus = "online" | "idle" | "dnd" | "invisible";
 export type RichPresenceTimestampMode = "none" | "last-check" | "next-check" | "last-check-time";
 export type PresenceTimeZone = "America/New_York" | "UTC" | "Etc/GMT+5";
 
+export const CONTEXTUAL_PRESENCE_PHASES = ["sending_alerts", "release_announced", "alert_delivery_issue", "history_pending", "check_due"] as const;
+export const PRESENCE_PHASES = [
+  { id: "verified", label: "Store verified", description: "The latest store check succeeded." },
+  { id: "sending_alerts", label: "Sending release alerts", description: "Discord deliveries for a newly detected vehicle are pending." },
+  { id: "release_announced", label: "Release announced", description: "The bot delivered the release alerts." },
+  { id: "alert_delivery_issue", label: "Alert delivery issue", description: "At least one release alert could not be confirmed." },
+  { id: "history_pending", label: "History updating", description: "Monitoring is active while vehicle history catches up." },
+  { id: "check_due", label: "Store check due", description: "The next check is expected and is still within the grace period." },
+  { id: "verification_failed", label: "Check could not verify stock", description: "The latest check could not verify the storefront." },
+  { id: "check_overdue", label: "Store check overdue", description: "A successful store check has not arrived within the expected window." },
+  { id: "unavailable", label: "Monitoring unavailable", description: "The monitor cannot read or verify its live status." },
+  { id: "awaiting_first_check", label: "Waiting for first check", description: "No store check has been recorded yet." },
+] as const;
+export type PresencePhase = typeof PRESENCE_PHASES[number]["id"];
+export type ContextualPresencePhase = typeof CONTEXTUAL_PRESENCE_PHASES[number];
+
+export interface PresencePhaseLayout {
+  mode: "inherit" | "default" | "custom" | "hidden";
+  status: RichPresenceStatus;
+  activityType: RichPresenceActivityType;
+  activityName: string;
+  activityState: string;
+  streamUrl: string;
+}
+
+export interface PresenceRelease {
+  phase: "sending_alerts" | "release_announced" | "alert_delivery_issue";
+  updatedAt: number;
+  listingId: string;
+  listingName: string;
+  sent: number;
+  total: number;
+}
+
 export interface RichPresenceConfig {
   enabled: boolean;
   automaticStoreStatus: boolean;
@@ -24,6 +58,10 @@ export interface RichPresenceConfig {
   timeFormat: "12h" | "24h";
   showSeconds: boolean;
   streamUrl: string;
+  phaseLayouts: Partial<Record<PresencePhase, PresencePhaseLayout>>;
+  phaseOrder: ContextualPresencePhase[];
+  releaseDisplayMinutes: number;
+  activitySettingsLocked: boolean;
   webhookCardEnabled: boolean;
   webhookTitle: string;
   webhookDescription: string;
@@ -35,6 +73,9 @@ export interface RichPresenceConfig {
 export interface RichPresenceSnapshot {
   storeCheckTiming?: StoreCheckTiming;
   storeMonitoringState?: StoreMonitoringState;
+  monitoringUnavailable?: boolean;
+  historyPending?: boolean;
+  release?: PresenceRelease | null;
   now?: number;
   lastCheckedAt?: number | null;
   lastSuccessAt?: number | null;
@@ -71,6 +112,10 @@ export const DEFAULT_RICH_PRESENCE_CONFIG: RichPresenceConfig = {
   timeFormat: "12h",
   showSeconds: false,
   streamUrl: "",
+  phaseLayouts: {},
+  phaseOrder: [...CONTEXTUAL_PRESENCE_PHASES],
+  releaseDisplayMinutes: 10,
+  activitySettingsLocked: false,
   webhookCardEnabled: false,
   webhookTitle: "Everfall Limited Watcher",
   webhookDescription: "Latest listing: {latest_listing} ({latest_listing_status})",
@@ -80,6 +125,12 @@ export const DEFAULT_RICH_PRESENCE_CONFIG: RichPresenceConfig = {
 };
 
 export const RICH_PRESENCE_VARIABLES = [
+  { token: "{phase}", description: "Name of the active activity phase." },
+  { token: "{last_check_line}", description: "Last check with date, time and time zone, or an unavailable label." },
+  { token: "{release_name}", description: "Vehicle name from the latest alert delivery." },
+  { token: "{release_id}", description: "Package ID from the latest alert delivery." },
+  { token: "{alerts_sent}", description: "Number of confirmed Discord deliveries for the latest release." },
+  { token: "{alert_destinations}", description: "Number of configured destinations for the latest release." },
   { token: "{latest_listing}", description: "Name of the newest listing." },
   { token: "{latest_listing_id}", description: "ID of the newest listing." },
   { token: "{latest_listing_status}", description: "In Stock or Sold Out for the newest listing." },
@@ -122,6 +173,46 @@ const VALID_TIME_ZONES = new Set<PresenceTimeZone>(["America/New_York", "UTC", "
 const KNOWN_TOKENS = new Set(
   RICH_PRESENCE_VARIABLES.map(({ token }) => token.slice(1, -1))
 );
+const CONTEXTUAL_PHASE_SET = new Set<PresencePhase>(CONTEXTUAL_PRESENCE_PHASES);
+const PHASE_STATE_TEXT: Record<PresencePhase, string> = {
+  verified: "Watching Everfall Store · {last_check_line}",
+  sending_alerts: "Sending alerts for {release_name} · {alerts_sent}/{alert_destinations}",
+  release_announced: "{release_name} announced · {alerts_sent} sent",
+  alert_delivery_issue: "Alert delivery delayed · {alerts_sent}/{alert_destinations} sent",
+  history_pending: "History update pending · {last_check_line}",
+  check_due: "Store check due · {last_check_line}",
+  verification_failed: "Live updates unavailable · {last_check_line}",
+  check_overdue: "Live updates unavailable · {last_check_line}",
+  unavailable: "Live updates unavailable · {last_check_line}",
+  awaiting_first_check: "Awaiting first store check",
+};
+
+export function defaultPresencePhaseLayout(phase: PresencePhase): PresencePhaseLayout {
+  const contextual = CONTEXTUAL_PHASE_SET.has(phase);
+  return {
+    mode: contextual ? "inherit" : "default",
+    status: phase === "verified" || contextual ? "online" : "idle",
+    activityType: "custom",
+    activityName: "Everfall Limited Watcher",
+    activityState: PHASE_STATE_TEXT[phase],
+    streamUrl: "",
+  };
+}
+
+export function getPresencePhaseLayout(config: RichPresenceConfig, phase: PresencePhase): PresencePhaseLayout {
+  return config.phaseLayouts?.[phase] ?? defaultPresencePhaseLayout(phase);
+}
+
+export function presenceActivitySettings(config: RichPresenceConfig) {
+  const {
+    enabled, automaticStoreStatus, status, activityType, activityName, activityState, streamUrl,
+    timeZone, timeFormat, showSeconds, phaseLayouts, phaseOrder, releaseDisplayMinutes,
+  } = config;
+  return {
+    enabled, automaticStoreStatus, status, activityType, activityName, activityState, streamUrl,
+    timeZone, timeFormat, showSeconds, phaseLayouts, phaseOrder, releaseDisplayMinutes,
+  };
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -160,6 +251,33 @@ function isSupportedStreamUrl(value: string): boolean {
   }
 }
 
+function normalizePresencePhases(value: unknown): RichPresenceConfig["phaseLayouts"] {
+  const raw = asRecord(value);
+  const result: RichPresenceConfig["phaseLayouts"] = {};
+  for (const { id } of PRESENCE_PHASES) {
+    if (!raw[id]) continue;
+    const fallback = defaultPresencePhaseLayout(id);
+    const layout = asRecord(raw[id]);
+    const mode = layout.mode;
+    result[id] = {
+      mode: mode === "custom" || mode === "hidden" || mode === "default" || (mode === "inherit" && CONTEXTUAL_PHASE_SET.has(id))
+        ? mode : fallback.mode,
+      status: VALID_STATUSES.has(layout.status as RichPresenceStatus) ? layout.status as RichPresenceStatus : fallback.status,
+      activityType: VALID_ACTIVITY_TYPES.has(layout.activityType as RichPresenceActivityType) ? layout.activityType as RichPresenceActivityType : fallback.activityType,
+      activityName: normalizeText(layout.activityName, fallback.activityName, 128),
+      activityState: normalizeText(layout.activityState, fallback.activityState, 128),
+      streamUrl: getHttpsUrl(layout.streamUrl),
+    };
+  }
+  return result;
+}
+
+function normalizePhaseOrder(value: unknown): ContextualPresencePhase[] {
+  const allowed = new Set<string>(CONTEXTUAL_PRESENCE_PHASES);
+  const order = Array.isArray(value) ? value.filter((id): id is ContextualPresencePhase => allowed.has(id)) : [];
+  return [...new Set([...order, ...CONTEXTUAL_PRESENCE_PHASES])];
+}
+
 export function normalizeRichPresenceConfig(value: unknown): RichPresenceConfig {
   const raw = asRecord(value);
   const activityType = raw.activityType as RichPresenceActivityType;
@@ -183,6 +301,11 @@ export function normalizeRichPresenceConfig(value: unknown): RichPresenceConfig 
     timeFormat: raw.timeFormat === "24h" ? "24h" : "12h",
     showSeconds: raw.showSeconds === true,
     streamUrl: getHttpsUrl(raw.streamUrl),
+    phaseLayouts: normalizePresencePhases(raw.phaseLayouts),
+    phaseOrder: normalizePhaseOrder(raw.phaseOrder),
+    releaseDisplayMinutes: typeof raw.releaseDisplayMinutes === "number" && Number.isInteger(raw.releaseDisplayMinutes)
+      ? Math.min(120, Math.max(0, raw.releaseDisplayMinutes)) : DEFAULT_RICH_PRESENCE_CONFIG.releaseDisplayMinutes,
+    activitySettingsLocked: raw.activitySettingsLocked === true,
     webhookCardEnabled: raw.webhookCardEnabled === true,
     webhookTitle: normalizeText(raw.webhookTitle, DEFAULT_RICH_PRESENCE_CONFIG.webhookTitle, 256),
     webhookDescription: normalizeText(
@@ -206,6 +329,32 @@ export function validateRichPresenceConfig(value: unknown): string[] {
   const raw = asRecord(value);
   const config = normalizeRichPresenceConfig(raw);
   const errors: string[] = [];
+  if (raw.activitySettingsLocked !== undefined && typeof raw.activitySettingsLocked !== "boolean") errors.push("Activity lock must be a boolean.");
+  if (raw.releaseDisplayMinutes !== undefined && (!Number.isInteger(raw.releaseDisplayMinutes) || Number(raw.releaseDisplayMinutes) < 0 || Number(raw.releaseDisplayMinutes) > 120)) {
+    errors.push("Release display time must be 0–120 minutes.");
+  }
+  if (raw.phaseOrder !== undefined && (!Array.isArray(raw.phaseOrder) || JSON.stringify(raw.phaseOrder) !== JSON.stringify(config.phaseOrder))) {
+    errors.push("Choose a priority for each optional activity phase.");
+  }
+  if (raw.phaseLayouts !== undefined && (!raw.phaseLayouts || typeof raw.phaseLayouts !== "object" || Array.isArray(raw.phaseLayouts))) {
+    errors.push("Activity layouts must be saved by phase.");
+  }
+  for (const [phase, value] of Object.entries(asRecord(raw.phaseLayouts))) {
+    const definition = PRESENCE_PHASES.find(item => item.id === phase);
+    if (!definition) { errors.push("Unknown activity phase."); continue; }
+    const layout = asRecord(value);
+    const label = definition.label;
+    if (!(["default", "custom", "hidden"].includes(String(layout.mode)) ||
+      (layout.mode === "inherit" && CONTEXTUAL_PHASE_SET.has(definition.id)))) errors.push(`${label} needs a valid display setting.`);
+    if (!VALID_STATUSES.has(layout.status as RichPresenceStatus)) errors.push(`${label} needs a valid Discord status.`);
+    if (!VALID_ACTIVITY_TYPES.has(layout.activityType as RichPresenceActivityType)) errors.push(`${label} needs a valid activity type.`);
+    if (typeof layout.activityName !== "string" || layout.activityName.length > 128 ||
+      (layout.mode === "custom" && !layout.activityName.trim())) errors.push(`${label} needs an activity name of up to 128 characters.`);
+    if (typeof layout.activityState !== "string" || layout.activityState.length > 128) errors.push(`${label} activity text must be 128 characters or fewer.`);
+    if (layout.mode === "custom" && layout.activityType === "streaming" && !isSupportedStreamUrl(getHttpsUrl(layout.streamUrl))) {
+      errors.push(`${label} needs a valid Twitch or YouTube HTTPS URL.`);
+    }
+  }
   if (raw.timeZone !== undefined && !VALID_TIME_ZONES.has(raw.timeZone as PresenceTimeZone)) errors.push("Choose a supported time zone.");
   if (raw.timeFormat !== undefined && raw.timeFormat !== "12h" && raw.timeFormat !== "24h") errors.push("Choose a 12-hour or 24-hour clock.");
   if (raw.showSeconds !== undefined && typeof raw.showSeconds !== "boolean") errors.push("Show seconds must be a boolean.");
@@ -261,6 +410,7 @@ export function validateRichPresenceConfig(value: unknown): string[] {
     config.activityState,
     config.webhookTitle,
     config.webhookDescription,
+    ...Object.values(config.phaseLayouts).flatMap(layout => [layout.activityName, layout.activityState]),
   ];
   const unknownTokens = [...new Set(
     templates.flatMap((template) =>
@@ -299,7 +449,7 @@ function formatCheckTime(timestamp: number | null | undefined, config: RichPrese
   return time.replace("GMT-5", "EST");
 }
 
-function templateValues(snapshot: RichPresenceSnapshot, config: RichPresenceConfig): Record<string, string> {
+function templateValues(snapshot: RichPresenceSnapshot, config: RichPresenceConfig, phase?: PresencePhase): Record<string, string> {
   const now = snapshot.now ?? Date.now();
   const checkedAt = snapshot.lastCheckedAt ?? null;
   const nextCheckAt =
@@ -307,7 +457,18 @@ function templateValues(snapshot: RichPresenceSnapshot, config: RichPresenceConf
       ? checkedAt + snapshot.scheduledIntervalMs
       : null;
   const latest = snapshot.latestListing;
+  const phaseLabel = PRESENCE_PHASES.find(item => item.id === phase)?.label ?? "";
+  const checkDate = checkedAt ? new Intl.DateTimeFormat("en-US", { timeZone: config.timeZone, month: "short", day: "numeric" }).format(checkedAt) : "";
+  const checkTime = checkedAt && (config.timeZone === "America/New_York"
+    ? formatStoreCheckEastern(checkedAt, config.showSeconds, config.timeFormat)
+    : `${checkDate}, ${formatCheckTime(checkedAt, config)}`);
   const values: Record<string, string> = {
+    phase: phaseLabel,
+    last_check_line: checkTime ? `Last check ${checkTime}` : "No check time available",
+    release_name: snapshot.release?.listingName || "No recent release",
+    release_id: snapshot.release?.listingId || "",
+    alerts_sent: snapshot.release ? String(snapshot.release.sent) : "0",
+    alert_destinations: snapshot.release ? String(snapshot.release.total) : "0",
     latest_listing: latest?.name?.trim() || "No recent listing",
     latest_listing_id: latest?.id || "",
     latest_listing_status: latest
@@ -343,6 +504,26 @@ function templateValues(snapshot: RichPresenceSnapshot, config: RichPresenceConf
   return values;
 }
 
+export function resolvePresencePhase(config: RichPresenceConfig, snapshot: RichPresenceSnapshot): PresencePhase {
+  const health = snapshot.storeMonitoringState;
+  if (snapshot.monitoringUnavailable) return "unavailable";
+  if (health === "monitoring_pending") return "awaiting_first_check";
+  if (health === "verification_blocked") return "verification_failed";
+  if (health === "data_stale") return "check_overdue";
+  if (health !== "verification_successful") return "unavailable";
+  const now = snapshot.now ?? Date.now();
+  const release = snapshot.release;
+  const releasePhase = release && (
+    release.phase === "sending_alerts" ||
+    (config.releaseDisplayMinutes > 0 && now - release.updatedAt < config.releaseDisplayMinutes * 60_000)
+  ) ? release.phase : null;
+  const checkDue = Boolean(snapshot.lastCheckedAt && snapshot.scheduledIntervalMs &&
+    now >= snapshot.lastCheckedAt + snapshot.scheduledIntervalMs);
+  const phase = config.phaseOrder.find(id => getPresencePhaseLayout(config, id).mode !== "inherit" &&
+    (id === releasePhase || (id === "history_pending" && snapshot.historyPending) || (id === "check_due" && checkDue)));
+  return phase ?? "verified";
+}
+
 export function resolveRichPresenceTemplate(
   template: string,
   values: Record<string, string>
@@ -373,27 +554,40 @@ export function buildRichPresenceActivity(
   };
 }
 
-export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: RichPresenceSnapshot): {
+export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: RichPresenceSnapshot, previewPhase?: PresencePhase): {
   status: RichPresenceStatus;
   activity: RichPresenceActivity | null;
+  phase?: PresencePhase;
 } {
   if (!config.enabled || !config.automaticStoreStatus) {
     return { status: config.status, activity: buildRichPresenceActivity(config, snapshot) };
   }
 
-  const available = snapshot.storeMonitoringState === "verification_successful";
-  const waiting = snapshot.storeMonitoringState === "monitoring_pending";
-  const checkedAt = snapshot.lastCheckedAt;
-  const lastCheck = checkedAt
-    ? `Last check ${formatStoreCheckEastern(checkedAt, config.showSeconds, config.timeFormat)}`
-    : "No check time available";
-  const state = available ? `Watching Everfall Store · ${lastCheck}`
-    : waiting ? "Awaiting first store check"
-    : `Live updates unavailable · ${lastCheck}`;
+  const phase = previewPhase ?? resolvePresencePhase(config, snapshot);
+  const layoutPhase = getPresencePhaseLayout(config, phase).mode === "inherit" ? "verified" : phase;
+  let layout = getPresencePhaseLayout(config, layoutPhase);
+  if (layout.mode === "hidden") return { status: layout.status, activity: null, phase };
+  if (layout.mode === "default") layout = defaultPresencePhaseLayout(layoutPhase);
+  const values = templateValues(snapshot, config, phase);
+  const name = resolveRichPresenceTemplate(layout.activityName, values).slice(0, 128);
+  const state = resolveRichPresenceTemplate(layout.activityState, values).slice(0, 128);
   return {
-    status: available ? "online" : "idle",
-    activity: { name: "Everfall Limited Watcher", type: "custom", state },
+    status: layout.status,
+    activity: name || state ? {
+      name: name || "Everfall Limited Watcher", type: layout.activityType,
+      ...(state ? { state } : {}),
+      ...(layout.activityType === "streaming" ? { url: layout.streamUrl } : {}),
+    } : null,
+    phase,
   };
+}
+
+export function activityUsesCatalog(config: RichPresenceConfig): boolean {
+  const catalog = /\{(?:latest_listing(?:_id|_status)?|available_count|sold_out_count|total_count)\}/i;
+  const templates = config.automaticStoreStatus
+    ? Object.values(config.phaseLayouts).filter(layout => layout.mode === "custom")
+    : [config];
+  return templates.some(layout => catalog.test(`${layout.activityName} ${layout.activityState}`));
 }
 
 export function buildRichPresenceWebhookPayload(
@@ -403,7 +597,7 @@ export function buildRichPresenceWebhookPayload(
   const config = normalizeRichPresenceConfig(configValue);
   if (!config.webhookCardEnabled) return null;
 
-  const values = templateValues(snapshot, config);
+  const values = templateValues(snapshot, config, config.automaticStoreStatus ? resolvePresencePhase(config, snapshot) : undefined);
   const activity = buildRichPresenceActivity({ ...config, enabled: true }, snapshot);
   values.activity_name = activity?.name || config.activityName;
   values.activity_state = activity?.state || config.activityState;

@@ -14,6 +14,20 @@
     "fixes": []
   },
   {
+    "version": "2026.12.01.1",
+    "title": "Set your bot activity for each monitoring phase",
+    "summary": "Bot Control lets you choose what the bot shows as store checks and release alerts progress.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Preview the Discord status and text for each phase, choose which optional phases appear first, and set how long release results stay visible.",
+      "Save and lock your activity settings until you choose to unlock them."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.11.30.5",
     "title": "Release alerts continue during archive interruptions",
     "summary": "Verified new vehicle alerts can reach Discord while the website history catches up.",

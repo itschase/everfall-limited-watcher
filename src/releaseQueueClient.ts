@@ -1,6 +1,7 @@
 import type { GuildConfig, MonitorStatus } from "./kv";
 import type { StoreFetchResult } from "./scraper";
 import type { StoreCheckTiming } from "./shared/storeMonitoring";
+import type { PresenceRelease } from "./shared/richPresence";
 
 export interface ReleaseDestination {
   channelId: string;
@@ -25,6 +26,7 @@ export interface ReleaseQueueStatus {
   availableIds: string[];
   historyPending: boolean;
   deliveriesPending: boolean;
+  release?: PresenceRelease;
 }
 
 export interface ReleaseReceipt {

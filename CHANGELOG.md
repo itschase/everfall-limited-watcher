@@ -5,6 +5,10 @@
 - Removed the Server Manager preview annotations, selection highlights, and store-to-server diagram. Live widgets and vehicle announcements render directly through the existing Discord preview components using the selected server widget template, saved announcement formats, and catalog data.
 - Kept the vehicle selector, in-stock/sold-out examples, and concise unavailable/empty states. Preview controls remain read-only. Updated rendered-preview regression coverage to reject the removed explanations while retaining published-template and gallery checks.
 
+## 2026-12-01 — Discord activity layouts by monitoring phase
+
+- Configure native Discord status, activity format, templates, and priority for monitoring and release delivery phases. Keep saved layouts and their clock settings available to the gateway during archive outages.
+- Protect locked activity layouts on the server, require an explicit unlock to edit them, and reject stale concurrent settings saves.
 
 ## 2026-11-30 — Release delivery independent of the archive
 
@@ -323,6 +327,14 @@ See your server’s configured embeds without extra explanations.
 - Choose a vehicle and switch between in-stock and sold-out previews using the current announcement formats.
 
 
+## 2026.12.01.1 | 2026-12-01 | Set your bot activity for each monitoring phase
+
+Bot Control lets you choose what the bot shows as store checks and release alerts progress.
+
+### Improvements
+
+- Preview the Discord status and text for each phase, choose which optional phases appear first, and set how long release results stay visible.
+- Save and lock your activity settings until you choose to unlock them.
 
 ## 2026.11.30.5 | 2026-11-30 | Release alerts continue during archive interruptions
 
