@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.01.5",
+    "title": "A steadier homepage hero",
+    "summary": "The homepage stays in place as its messages change.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Store status and scheduled checks sit side by side in evenly sized cards, including on phones.",
+      "Adjust the hero’s gradient colors and direction, headline weight, highlight color, and optional background animation in Pages."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.01.4",
     "title": "Cleaner website editor",
     "summary": "Publishing controls now stay in the Pages editor.",

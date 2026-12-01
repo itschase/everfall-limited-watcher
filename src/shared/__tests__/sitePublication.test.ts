@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryR2 } from "../../localR2";
-import { createDefaultPresentationConfig } from "../presentation";
+import { createDefaultPresentationConfig, normalizeHeroAppearance, DEFAULT_HERO_APPEARANCE } from "../presentation";
 import { ensureSiteState, saveSiteDraft, publishSite, readPublishedSite, readSiteState, SITE_STATE_KEY, SiteEditorError } from "../../publicSitePublication";
 import { createLocalD1 } from "../../localD1";
 import { createSessionToken } from "../../admin";
@@ -39,6 +39,47 @@ test("drafts remain private, blank and hidden content survives, and publish/roll
   const restored = await publishSite(env, published.revision, original);
   assert.equal(restored.published.pages.home.sectionTitle, "Owner-approved title");
   assert.ok(restored.published.version > published.published.version);
+});
+
+test("hero colors and motion persist through publishing without rewriting older verified revisions", async () => {
+  const { bucket } = storage();
+  const env = { MEDIA_BUCKET: bucket };
+  const { state } = await ensureSiteState(env, async () => createDefaultPresentationConfig());
+  const legacy = await readPublishedSite(env);
+  assert.ok(legacy);
+  assert.equal(legacy.hero.appearance, undefined);
+  assert.deepEqual(normalizeHeroAppearance(legacy.hero.appearance), DEFAULT_HERO_APPEARANCE);
+  const hero = {
+    ...state.draft.hero,
+    animationStyle: "none" as const,
+    delayMs: 0,
+    appearance: {
+      gradientStart: "#45A387",
+      gradientEnd: "url(https://example.test/unsafe)",
+      gradientAngle: 900,
+      backgroundMotion: "drift" as const,
+      textWeight: "semibold" as const,
+      highlightColor: "#f1eaf6",
+    },
+  };
+  const saved = await saveSiteDraft(env, state.revision, { hero });
+  const expected = {
+    gradientStart: "#45a387",
+    gradientEnd: DEFAULT_HERO_APPEARANCE.gradientEnd,
+    gradientAngle: 360,
+    backgroundMotion: "drift",
+    textWeight: "semibold",
+    highlightColor: "#f1eaf6",
+  };
+  assert.deepEqual(saved.draft.hero.appearance, expected);
+  assert.equal((await readPublishedSite(env))?.hero.appearance, undefined);
+  const published = await publishSite(env, saved.revision);
+  const reloaded = await readPublishedSite(env);
+  assert.deepEqual(reloaded?.hero.appearance, expected);
+  assert.equal(reloaded?.hero.animationStyle, "none");
+  assert.equal(reloaded?.hero.delayMs, 0);
+  await publishSite(env, published.revision, state.active.id);
+  assert.deepEqual((await readPublishedSite(env))?.hero, legacy.hero);
 });
 
 test("simultaneous saves cannot overwrite another editor and stale publication cannot activate", async () => {

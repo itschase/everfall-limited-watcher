@@ -175,6 +175,7 @@ export interface WidgetTemplateConfig {
 }
 
 export type HeroAnimationStyle =
+  | "none"
   | "soft_reveal"
   | "float_down"
   | "fade_slide"
@@ -191,8 +192,46 @@ export interface HeroMessageItem {
   isDefault?: boolean;
 }
 
+export interface HeroAppearance {
+  gradientStart: string;
+  gradientEnd: string;
+  gradientAngle: number;
+  backgroundMotion: "none" | "drift";
+  textWeight: "semibold" | "bold" | "extra-bold";
+  highlightColor: string;
+}
+
+export const DEFAULT_HERO_APPEARANCE: HeroAppearance = {
+  gradientStart: "#12352b",
+  gradientEnd: "#09090b",
+  gradientAngle: 155,
+  backgroundMotion: "none",
+  textWeight: "extra-bold",
+  highlightColor: "#d9f5e8",
+};
+
+export function normalizeHeroAppearance(
+  input?: Partial<HeroAppearance> | null,
+  fallback: HeroAppearance = DEFAULT_HERO_APPEARANCE,
+): HeroAppearance {
+  const hex = (value: unknown, defaultValue: string) =>
+    typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : defaultValue;
+  return {
+    gradientStart: hex(input?.gradientStart, fallback.gradientStart),
+    gradientEnd: hex(input?.gradientEnd, fallback.gradientEnd),
+    gradientAngle: typeof input?.gradientAngle === "number" && Number.isFinite(input.gradientAngle)
+      ? Math.min(360, Math.max(0, Math.round(input.gradientAngle))) : fallback.gradientAngle,
+    backgroundMotion: input?.backgroundMotion === "none" || input?.backgroundMotion === "drift"
+      ? input.backgroundMotion : fallback.backgroundMotion,
+    textWeight: input?.textWeight === "semibold" || input?.textWeight === "bold" || input?.textWeight === "extra-bold"
+      ? input.textWeight : fallback.textWeight,
+    highlightColor: hex(input?.highlightColor, fallback.highlightColor),
+  };
+}
+
 export interface HeroConfig {
   version: number;
+  appearance?: HeroAppearance;
   autoRotate: boolean;
   intervalMs: number;
   animationStyle: HeroAnimationStyle;
@@ -2224,6 +2263,7 @@ export function getHeroActiveMessages(hero: HeroConfig): HeroMessageItem[] {
 }
 
 const VALID_HERO_ANIMATION_STYLES = new Set<HeroAnimationStyle>([
+  "none",
   "soft_reveal",
   "float_down",
   "fade_slide",
@@ -2270,6 +2310,9 @@ export function normalizeHeroConfig(
       typeof incoming.version === "number" && Number.isFinite(incoming.version) && incoming.version >= 1
         ? Math.floor(incoming.version)
         : base.version,
+    ...((incoming.appearance || base.appearance) ? {
+      appearance: normalizeHeroAppearance(incoming.appearance, normalizeHeroAppearance(base.appearance)),
+    } : {}),
     autoRotate: incoming.autoRotate !== undefined ? Boolean(incoming.autoRotate) : base.autoRotate,
     intervalMs: Math.max(
       2500,
@@ -2282,7 +2325,7 @@ export function normalizeHeroConfig(
       200,
       Math.min(2500, Math.round(Number(incoming.durationMs ?? base.durationMs) || 650))
     ),
-    delayMs: Math.max(0, Math.min(600, Math.round(Number(incoming.delayMs ?? base.delayMs) || 60))),
+    delayMs: Math.max(0, Math.min(600, Math.round(typeof incoming.delayMs === "number" && Number.isFinite(incoming.delayMs) ? incoming.delayMs : base.delayMs))),
     fontSizePreset:
       incoming.fontSizePreset === "compact" ||
       incoming.fontSizePreset === "display" ||
