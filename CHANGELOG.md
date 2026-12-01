@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 - Compose the homepage hero and monitoring cards
+
+- Lay out monitoring cards as an equally sized pair on mobile and reserve the longest configured hero message’s height at each viewport width. Add validated hero gradient, accent, headline weight and background motion controls to the existing draft and publishing workflow.
+
 ## 2026-12-01 - Simplify admin publishing layout
 
 - Keep website publishing controls on Pages, add a gap before the editor tabs, and remove the redundant card and its request from Overview.
@@ -329,6 +333,16 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.5 | 2026-12-01 | A steadier homepage hero
+
+The homepage stays in place as its messages change.
+
+### Improvements
+
+- Store status and scheduled checks sit side by side in evenly sized cards, including on phones.
+- Adjust the hero’s gradient colors and direction, headline weight, highlight color, and optional background animation in Pages.
+
 
 ## 2026.12.01.4 | 2026-12-01 | Cleaner website editor
 

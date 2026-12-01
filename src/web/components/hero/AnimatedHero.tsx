@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HeroAnimationStyle, HeroConfig } from "@/lib/api";
-import { DEFAULT_HERO_CONFIG, getHeroActiveMessages } from "../../../shared/presentation";
+import { DEFAULT_HERO_CONFIG, getHeroActiveMessages, normalizeHeroAppearance } from "../../../shared/presentation";
 import { cn } from "@/lib/utils";
 
 const SCRAMBLE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%@";
 const HIGHLIGHT_GRADIENT_CLASS =
-  "bg-gradient-to-r from-white via-zinc-200 to-zinc-400 bg-clip-text text-transparent";
+  "text-[color:var(--hero-highlight)]";
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState<boolean>(() => {
@@ -105,13 +105,14 @@ function DecryptingTextLine({
       {/* Invisible settled text reserves final box width and height so scrambling never shifts layout */}
       <span
         aria-hidden="true"
-        className="invisible block whitespace-pre-line select-none pointer-events-none"
+        className="invisible block whitespace-pre-line [overflow-wrap:anywhere] select-none pointer-events-none"
       >
         {targetText}
       </span>
       <span
+        aria-label={targetText}
         className={cn(
-          "absolute inset-0 block whitespace-pre-line text-center",
+          "absolute inset-0 block whitespace-pre-line [overflow-wrap:anywhere] text-center",
           isHighlight && HIGHLIGHT_GRADIENT_CLASS
         )}
       >
@@ -128,7 +129,8 @@ function renderTokenizedText(
   delayMs: number,
   activeKey: string,
   reducedMotion: boolean,
-  isHighlight = false
+  isHighlight = false,
+  sizing = false
 ) {
   const leafClass = isHighlight ? HIGHLIGHT_GRADIENT_CLASS : undefined;
 
@@ -137,6 +139,7 @@ function renderTokenizedText(
   }
 
   if (style === "decrypting_text") {
+    if (sizing) return <span className="relative inline-block max-w-full overflow-hidden align-top"><span className="block whitespace-pre-line [overflow-wrap:anywhere]">{text}</span></span>;
     return (
       <DecryptingTextLine
         targetText={text}
@@ -150,7 +153,7 @@ function renderTokenizedText(
 
   if (style === "character_reveal") {
     const lines = text.split("\n");
-    const stepDelay = Math.max(8, Math.min(45, Math.round((delayMs || 60) / 3)));
+    const stepDelay = Math.max(8, Math.min(45, Math.round(delayMs / 3)));
     let charCounter = 0;
 
     return (
@@ -176,14 +179,14 @@ function renderTokenizedText(
                 return (
                   <span
                     key={`${activeKey}-wd-${lineIdx}-${segIdx}`}
-                    className="inline-block whitespace-nowrap"
+                    className="inline-block max-w-full"
                   >
                     {chars.map((char, chIdx) => {
                       const globalIdx = charCounter++;
                       return (
                         <span
                           key={`${activeKey}-c-${lineIdx}-${segIdx}-${chIdx}`}
-                          className={cn("animate-hero-token inline-block", leafClass)}
+                          className={cn("inline-block", !sizing && "animate-hero-token", leafClass)}
                           style={
                             {
                               "--hero-duration": `${Math.max(220, durationMs)}ms`,
@@ -208,7 +211,7 @@ function renderTokenizedText(
 
   if (style === "word_stagger") {
     const lines = text.split("\n");
-    const stepDelay = Math.max(25, Math.min(200, delayMs || 60));
+    const stepDelay = Math.max(25, Math.min(200, delayMs));
     let wordCounter = 0;
 
     return (
@@ -222,7 +225,7 @@ function renderTokenizedText(
                 return (
                   <span
                     key={`${activeKey}-w-${lineIdx}-${idx}`}
-                    className={cn("animate-hero-token inline-block whitespace-nowrap", leafClass)}
+                    className={cn("inline-block max-w-full [overflow-wrap:anywhere]", !sizing && "animate-hero-token", leafClass)}
                     style={
                       {
                         "--hero-duration": `${Math.max(260, durationMs)}ms`,
@@ -314,67 +317,80 @@ export function AnimatedHero({
           : "";
 
   const durationMs = effective.durationMs || 650;
-  const delayMs = effective.delayMs || 60;
-  const subtitle = currentMessage.subtext?.trim() || effective.secondaryDescription;
-  const primaryText = (currentMessage.text || "").trim();
-  const highlightText = (currentMessage.highlightText || "").trim();
+  const delayMs = effective.delayMs;
+  const appearance = normalizeHeroAppearance(effective.appearance);
+  const weightClass = {
+    semibold: "font-semibold",
+    bold: "font-bold",
+    "extra-bold": "font-extrabold",
+  }[appearance.textWeight];
+
+  const renderCopy = (message: typeof currentMessage, sizing: boolean) => {
+    const primary = message.text.trim();
+    const highlight = message.highlightText?.trim();
+    const Heading = sizing ? "div" : "h1";
+    const token = (value: string, emphasized = false) => renderTokenizedText(
+      value, effective.animationStyle, durationMs, delayMs,
+      emphasized ? `${animationKey}-highlight` : animationKey,
+      reducedMotion, emphasized, sizing,
+    );
+
+    return (
+      <>
+        <Heading className={cn("max-w-full [overflow-wrap:anywhere] tracking-tight text-white", weightClass, headingSizeClass)}>
+          {primary ? token(primary) : null}
+          {highlight && <>{primary && <>{" "}<br className="hidden sm:inline" /></>}{token(highlight, true)}</>}
+        </Heading>
+        <p className={cn(
+          "mx-auto max-w-2xl whitespace-pre-line [overflow-wrap:anywhere] leading-relaxed text-muted-foreground",
+          compact ? "mt-3 text-sm" : "mt-5 text-base sm:text-lg",
+        )}>
+          {message.subtext?.trim() || effective.secondaryDescription}
+        </p>
+      </>
+    );
+  };
 
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center text-center",
-        compact ? "min-h-[120px]" : "min-h-[150px] sm:min-h-[188px]"
+        "grid w-full grid-cols-1 items-center text-center",
+        compact ? "min-h-[120px]" : "min-h-[150px] sm:min-h-[188px]",
       )}
+      style={{
+        "--hero-highlight": appearance.highlightColor,
+        "--hero-duration": `${durationMs}ms`,
+      } as React.CSSProperties}
     >
+      {/* All enabled messages size one responsive track; only the visible copy can be read. */}
+      {activeMessages.map((message, idx) => (
+        <div
+          key={`size-${idx}`}
+          aria-hidden="true"
+          className="invisible pointer-events-none col-start-1 row-start-1 w-full min-w-0 select-none"
+        >
+          {renderCopy(message, true)}
+        </div>
+      ))}
       <div
         key={animationKey}
-        className={cn("w-full min-w-0", wrapperAnimationClass)}
-        style={{ "--hero-duration": `${durationMs}ms` } as React.CSSProperties}
+        className={cn("col-start-1 row-start-1 w-full min-w-0", wrapperAnimationClass)}
       >
-        <h1 className={cn("max-w-full break-words [overflow-wrap:anywhere] font-extrabold tracking-tight text-white", headingSizeClass)}>
-          {primaryText
-            ? renderTokenizedText(
-                primaryText,
-                effective.animationStyle,
-                durationMs,
-                delayMs,
-                animationKey,
-                reducedMotion,
-                false
-              )
-            : null}
-          {highlightText ? (
-            <>
-              {primaryText ? (
-                <>
-                  {" "}
-                  <br className="hidden sm:inline" />
-                </>
-              ) : null}
-              <span className="inline">
-                {renderTokenizedText(
-                  highlightText,
-                  effective.animationStyle,
-                  durationMs,
-                  delayMs,
-                  `${animationKey}-hl`,
-                  reducedMotion,
-                  true
-                )}
-              </span>
-            </>
-          ) : null}
-        </h1>
-
-        <p
-          className={cn(
-            "mx-auto max-w-2xl break-words [overflow-wrap:anywhere] leading-relaxed text-muted-foreground",
-            compact ? "mt-3 text-sm" : "mt-5 text-base sm:text-lg"
-          )}
-        >
-          {subtitle}
-        </p>
+        {renderCopy(currentMessage, false)}
       </div>
+    </div>
+  );
+}
+
+export function HeroBackdrop({ config }: { config?: HeroConfig | null }) {
+  const { gradientStart, gradientEnd, gradientAngle, backgroundMotion } = normalizeHeroAppearance(config?.appearance);
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden bg-zinc-950">
+      <div
+        className={cn("absolute -inset-[12%] opacity-50", backgroundMotion === "drift" && "hero-background-drift")}
+        style={{ backgroundImage: `linear-gradient(${gradientAngle}deg, ${gradientStart}, ${gradientEnd})` }}
+      />
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-zinc-950/30 to-zinc-950/95" />
     </div>
   );
 }

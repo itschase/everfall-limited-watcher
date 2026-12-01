@@ -66,21 +66,22 @@ export function MonitoringDisplay({
           : state === "data_stale"
             ? copy.stale
             : copy.waiting;
+  const paired = settings.layout === "cards" && showScheduled && settings.showStatus && mode === "both";
   const surface =
     settings.layout === "inline"
       ? "flex flex-wrap items-center gap-x-4 gap-y-1 p-3"
-      : "space-y-1 p-4";
+      : "grid min-w-0 content-start justify-items-center gap-1.5 p-2.5 text-center [overflow-wrap:anywhere] sm:p-4";
   return (
     <div
       className={cn(
-        "grid gap-3",
-        settings.layout === "cards" && mode === "both" && "sm:grid-cols-2",
+        "grid gap-2.5 sm:gap-3",
+        paired && "grid-cols-2",
       )}
     >
       {showScheduled && mode !== "status" && (
         <Card className={surface}>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Clock aria-hidden="true" className="h-4 w-4" />
+          <div className="flex min-w-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <Clock aria-hidden="true" className="h-4 w-4 shrink-0" />
             {scheduledLabel}
           </div>
           <p className="text-sm font-semibold tabular-nums">
@@ -95,16 +96,16 @@ export function MonitoringDisplay({
       )}
       {settings.showStatus && mode !== "cadence" && (
         <Card className={surface}>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Activity aria-hidden="true" className="h-4 w-4" />
+          <div className="flex min-w-0 items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <Activity aria-hidden="true" className="h-4 w-4 shrink-0" />
             {copy.title}
           </div>
           <div role="status" className="space-y-1">
-            <p className="flex items-center gap-2 text-sm font-semibold">
+            <p className="flex items-center justify-center gap-1.5 text-sm font-semibold">
               {healthy && (
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 rounded-full bg-emerald-400"
+                  className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
                 />
               )}
               {label}

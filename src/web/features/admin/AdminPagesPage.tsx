@@ -66,6 +66,9 @@ import {
   DEFAULT_SOLD_OUT_TEMPLATE,
   DEFAULT_WIDGET_TEMPLATE,
   normalizeHeroConfig,
+  normalizeHeroAppearance,
+  DEFAULT_HERO_APPEARANCE,
+  type HeroAppearance,
   normalizeSitePagesConfig,
 } from "../../../shared/presentation";
 import { cn } from "@/lib/utils";
@@ -108,11 +111,68 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 type PageTabKey = keyof SitePagesConfig;
 type PreviewViewport = "desktop" | "tablet" | "mobile";
 
+function HeroAppearanceControls({ value, onChange, onReset }: {
+  value: HeroAppearance;
+  onChange: (patch: Partial<HeroAppearance>) => void;
+  onReset: () => void;
+}) {
+  const colors = [
+    ["gradientStart", "Gradient start"],
+    ["gradientEnd", "Gradient end"],
+    ["highlightColor", "Highlight text"],
+  ] as const;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Hero Colors &amp; Style</CardTitle>
+        <CardDescription>Adjust the homepage hero and see the result in Preview.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-3 gap-3">
+          {colors.map(([key, label]) => (
+            <div key={key} className="min-w-0 space-y-1.5">
+              <Label htmlFor={`hero-${key}`} className="text-xs">{label}</Label>
+              <Input id={`hero-${key}`} type="color" className="h-9 w-full cursor-pointer p-1" value={value[key]}
+                onChange={event => onChange({ [key]: event.target.value })} />
+              <span className="block text-[10px] uppercase text-muted-foreground">{value[key]}</span>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="hero-gradient-angle">Gradient angle: {value.gradientAngle}°</Label>
+          <Input id="hero-gradient-angle" type="range" min={0} max={360} value={value.gradientAngle}
+            className="h-5 cursor-pointer p-0" onChange={event => onChange({ gradientAngle: Number(event.target.value) })} />
+          <div className="h-3 rounded-sm border border-border" aria-hidden="true"
+            style={{ backgroundImage: `linear-gradient(${value.gradientAngle}deg, ${value.gradientStart}, ${value.gradientEnd})` }} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="hero-text-weight">Headline weight</Label>
+            <Select value={value.textWeight} onValueChange={textWeight => onChange({ textWeight: textWeight as HeroAppearance["textWeight"] })}>
+              <SelectTrigger id="hero-text-weight"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="semibold">Semibold</SelectItem><SelectItem value="bold">Bold</SelectItem><SelectItem value="extra-bold">Extra bold</SelectItem></SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="hero-background-motion">Background animation</Label>
+            <Select value={value.backgroundMotion} onValueChange={backgroundMotion => onChange({ backgroundMotion: backgroundMotion as HeroAppearance["backgroundMotion"] })}>
+              <SelectTrigger id="hero-background-motion"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none">Still</SelectItem><SelectItem value="drift">Subtle drift on entry</SelectItem></SelectContent>
+            </Select>
+          </div>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onReset}>Reset style</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 const ANIMATION_STYLES: Array<{
   value: HeroAnimationStyle;
   label: string;
   description: string;
 }> = [
+  { value: "none", label: "None", description: "Show the headline without an entrance animation." },
   {
     value: "soft_reveal",
     label: "Soft Reveal",
@@ -1655,6 +1715,15 @@ export function AdminPagesPage() {
                       </div>
                     </CardContent>
                   </Card>
+
+                  <HeroAppearanceControls
+                    value={normalizeHeroAppearance(heroDraft.appearance)}
+                    onChange={(patch) => setHeroDraft(draft => ({
+                      ...draft,
+                      appearance: normalizeHeroAppearance(patch, normalizeHeroAppearance(draft.appearance)),
+                    }))}
+                    onReset={() => setHeroDraft(draft => ({ ...draft, appearance: { ...DEFAULT_HERO_APPEARANCE } }))}
+                  />
 
                   <Card>
                     <CardHeader>

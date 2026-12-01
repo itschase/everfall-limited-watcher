@@ -33,7 +33,7 @@ import {
   DEFAULT_SITE_PAGES_CONFIG,
 } from "../../../shared/presentation";
 import { cn, formatLocalTime } from "@/lib/utils";
-import { AnimatedHero } from "@/components/hero/AnimatedHero";
+import { AnimatedHero, HeroBackdrop } from "@/components/hero/AnimatedHero";
 import { SlashCommandsSection } from "@/components/discord/SlashCommandsSection";
 import { VehicleCard } from "@/components/listings/VehicleCard";
 import { SavedArchiveNotice } from "@/components/listings/SavedArchiveNotice";
@@ -174,7 +174,7 @@ export function HomePageSections({
   };
 
   const order = orderedPageSections(builtinOrder, homePageCopy.extraSections);
-  const renderTelemetryGrid = (withTopBorder: boolean) => <div className={cn("max-w-xl", homePageCopy.sectionAlignment !== "left" && "mx-auto", withTopBorder && "mt-10 border-t border-border pt-6")}><MonitoringDisplay settings={site.monitoring} state={isStatusFetching && !lastCheckedAt ? "loading" : monitorHealth.state} intervalMs={scheduledIntervalMs} lastCheckedAt={lastCheckedAt} lastSuccessAt={lastVerifiedSuccessAt} pending={historyPending} refreshing={isStatusFetching} showScheduled={homePageCopy.showScheduledCheck !== false} scheduledLabel={homePageCopy.scheduledCheckLabel ?? "Scheduled Store Check"} /></div>;
+  const renderTelemetryGrid = (withTopBorder: boolean) => <div className={cn("mx-auto w-full max-w-xl", withTopBorder && "mt-10 border-t border-border pt-6")}><MonitoringDisplay settings={site.monitoring} state={isStatusFetching && !lastCheckedAt ? "loading" : monitorHealth.state} intervalMs={scheduledIntervalMs} lastCheckedAt={lastCheckedAt} lastSuccessAt={lastVerifiedSuccessAt} pending={historyPending} refreshing={isStatusFetching} showScheduled={homePageCopy.showScheduledCheck !== false} scheduledLabel={homePageCopy.scheduledCheckLabel ?? "Scheduled Store Check"} /></div>;
 
   // Pair hero + telemetry seamlessly when telemetry immediately follows hero in sectionOrder
   const heroIdx = order.indexOf("hero");
@@ -192,9 +192,7 @@ export function HomePageSections({
               key="hero"
               className="relative w-full overflow-hidden overflow-x-clip border-b border-border bg-background"
             >
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="absolute -top-32 left-1/2 h-[450px] w-full max-w-[700px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-emerald-500/10 via-zinc-800/15 to-transparent blur-[140px] opacity-70" />
-              </div>
+              <HeroBackdrop config={heroConfig} />
 
               <div
                 className={cn(
