@@ -1,3 +1,6 @@
+import { useSiteContent } from "@/lib/useSiteContent";
+import { visibleWebsiteLinks } from "../../../shared/website";
+import { resolveSiteIcon } from "@/components/common/SiteIcon";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
@@ -96,6 +99,20 @@ export const GROUPS: NavGroup[] = [
   },
 ];
 
+export function useConfiguredNavigation(user?: { isAdmin?: boolean } | null) {
+  const site = useSiteContent();
+  const items = visibleWebsiteLinks(site.navigation, "sidebar", user).filter(item => !item.action && item.url.startsWith("/")).map(item => ({ label: item.label, to: item.url, icon: resolveSiteIcon(item.icon), exact: true, group: item.group, audience: item.audience }));
+  const general = items.filter(item => item.audience !== "admin");
+  const overview = items.find(item => item.to === "/admin");
+  const groups: NavGroup[] = [];
+  for (const item of items.filter(item => item.audience === "admin" && item.to !== "/admin")) {
+    let group = groups.find(group => group.label === item.group);
+    if (!group) { group = { id: `configured-${groups.length}`, label: item.group, icon: item.icon, items: [] }; groups.push(group); }
+    group.items.push(item);
+  }
+  return { general, groups, overview };
+}
+
 // Keep choices across route remounts without writing cookies or browser storage.
 type Preferences = {
   collapsed: boolean | null;
@@ -173,6 +190,7 @@ export function AppSidebarNavigation({
   onNavigate?: () => void;
 }) {
   const { pathname } = useLocation();
+  const { general: GENERAL, groups: GROUPS, overview: OVERVIEW } = useConfiguredNavigation(isAdmin ? { isAdmin: true } : {});
   const { preferences, updatePreferences } = useSidebarPreferences();
   const instanceId = useId();
   const navigation = useRef<HTMLElement>(null);
@@ -287,7 +305,7 @@ export function AppSidebarNavigation({
             />
           )}
           <div className="space-y-1">
-            {renderLink(OVERVIEW)}
+            {OVERVIEW && renderLink(OVERVIEW)}
             {GROUPS.map((group) => {
               const active = activeGroup?.id === group.id,
                 Icon = group.icon;

@@ -1,4 +1,6 @@
 import { legalContentErrors } from "./shared/legalContent";
+import { approvedSiteFallback } from "./shared/approvedSite";
+import { readPublishedSite, readSiteState, ensureSiteState, editorBundle, publicationSummary, saveSiteDraft, publishSite, markSiteOperationalSync, SiteEditorError, projectPublicSite, publicSiteView } from "./publicSitePublication";
 import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getEffectiveListingPrice, getListingPriceOverrides, setManualListingPrice } from "./listingPrices";
 import { normalizeListingPrice } from "./shared/listingPrice";
@@ -627,23 +629,21 @@ export async function handleApiRequest(
       }
     }
 
-    const bundle = await getPresentationConfig(env);
-    const res = publicCachedJson(
-      {
-        ok: true,
-        version: bundle.version,
-        updatedAt: bundle.updatedAt,
-        publicOrigin: resolvePublicOrigin(env, origin),
-        announcements: {
-          inStock: bundle.announcements.inStock,
-          soldOut: bundle.announcements.soldOut,
-        },
-        widgetDefault: bundle.widgetDefault,
-        hero: bundle.hero,
-        pages: bundle.pages || DEFAULT_SITE_PAGES_CONFIG,
-      },
-      45
-    );
+    let content;
+    let source = "published";
+    try {
+      content = await readPublishedSite(env);
+      if (!content) {
+        content = env.MEDIA_BUCKET
+          ? (await ensureSiteState(env, () => getPresentationConfig(env))).state.published
+          : projectPublicSite(await getPresentationConfig(env));
+        source = "current";
+      }
+    } catch {
+      content = approvedSiteFallback();
+      source = "packaged";
+    }
+    const res = publicCachedJson({ ok: true, ...publicSiteView(content), source, publicOrigin: resolvePublicOrigin(env, origin) }, source === "packaged" ? 5 : 15);
     if (edgeCache) {
       try {
         await edgeCache.put(cacheKey, res.clone());
@@ -1540,6 +1540,37 @@ export async function handleApiRequest(
   if (url.pathname.startsWith("/api/admin/")) {
     if (!user) return json({ error: "Authentication required." }, 401);
     if (!user.isAdmin) return json({ error: "Master administrator access required." }, 403);
+    if (url.pathname === "/api/admin/pages-editor") {
+      try {
+        let state = (await ensureSiteState(env, () => getPresentationConfig(env))).state;
+        if (method === "PUT" || method === "POST") {
+          let body: any;
+          try { body = await request.json(); } catch { return json({ error: "Invalid JSON payload." }, 400); }
+          if (!Number.isSafeInteger(body?.expectedRevision)) return json({ error: "Reload the editor before saving." }, 409);
+          if (method === "PUT") state = await saveSiteDraft(env, body.expectedRevision, body);
+          else if (body.action === "publish" || body.action === "rollback") {
+            if (body.action === "rollback" && typeof body.restoreId !== "string") return json({ error: "Choose a saved revision." }, 400);
+            state = await publishSite(env, body.expectedRevision, body.action === "rollback" ? body.restoreId : undefined);
+            await purgePublicEdgeCaches(resolvePublicOrigin(env, origin));
+          } else if (body.action !== "sync") return json({ error: "Unknown publication action." }, 400);
+          if (method === "POST") {
+            try {
+              await savePresentationPages(env, state.published.pages, state.published.hero, state.published.version);
+              state = await markSiteOperationalSync(env, state.published.version);
+              await refreshPresenceAfterCheck(env);
+            } catch {
+              // Keep the verified publication and expose pending sync. Another
+              // editor may have published while synchronization was running.
+              const latest = await readSiteState(env).catch(() => null);
+              if (latest) state = latest.state;
+            }
+          }
+        } else if (method !== "GET") return json({ error: "Method not allowed." }, 405);
+        return json({ ok: true, ...(url.searchParams.get("summary") === "1" && method === "GET" ? {} : { bundle: editorBundle(state) }), publication: publicationSummary(state, url.searchParams.get("summary") !== "1"), packagedVersion: approvedSiteFallback().version });
+      } catch (error) {
+        return json({ error: error instanceof SiteEditorError ? error.message : "Website storage could not confirm this action. Reload to check the saved draft and active publication before retrying." }, error instanceof SiteEditorError ? error.status : 503);
+      }
+    }
     if (url.pathname === "/api/admin/changelog") {
       if (method === "GET") return json({ entries: await getReleaseNotes(env, true) });
       if (method === "POST" || method === "PUT") {
@@ -1827,6 +1858,7 @@ export async function handleApiRequest(
 
       const legalErrors = legalContentErrors(body?.pages);
       if (legalErrors.length) return json({ error: legalErrors.join(" ") }, 400);
+      if ((body.pages || body.hero) && await readSiteState(env)) return json({ error: "Use the Pages editor to save a private draft and publish website changes." }, 409);
       const cadence = body?.pages?.site?.storeCheckIntervalMinutes;
       if (cadence !== undefined && (typeof cadence !== "number" || !Number.isInteger(cadence) || cadence < 1 || cadence > 1440)) {
         return json({ error: "Store check interval must be a whole number from 1 to 1,440 minutes." }, 400);

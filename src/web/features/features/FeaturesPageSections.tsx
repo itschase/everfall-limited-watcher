@@ -1,3 +1,4 @@
+import { orderedPageSections } from "../../../shared/pageSections";
 import { PublicExtraSections } from "@/components/common/PublicExtraSections";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -165,10 +166,11 @@ export function FeaturesPageSections({
     (c) => c.enabled !== false
   );
 
-  const order: FeaturesSectionKey[] =
+  const builtinOrder: FeaturesSectionKey[] =
     featuresCopy.sectionOrder && featuresCopy.sectionOrder.length > 0
       ? featuresCopy.sectionOrder
       : DEFAULT_FEATURES_SECTION_ORDER;
+  const order = orderedPageSections(builtinOrder, featuresCopy.extraSections);
 
   const scrollToShowcase = () => {
     if (previewMode || typeof document === "undefined") return;
@@ -183,6 +185,7 @@ export function FeaturesPageSections({
   return (
     <>
       {order.map((sectionKey) => {
+        if (sectionKey.startsWith("extra:")) return <PublicExtraSections key={sectionKey} sections={(featuresCopy.extraSections || []).filter(item => `extra:${item.id}` === sectionKey)} previewMode={previewMode} />;
         if (sectionKey === "header") {
           if (featuresCopy.showHeader === false) return null;
           return (
@@ -1070,7 +1073,7 @@ export function FeaturesPageSections({
 
         return null;
       })}
-      <PublicExtraSections sections={featuresCopy.extraSections} previewMode={previewMode} />
+
     </>
   );
 }

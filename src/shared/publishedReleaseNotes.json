@@ -1,5 +1,21 @@
 [
   {
+    "version": "2026.12.01.3",
+    "title": "More control over your website",
+    "summary": "Website changes can now be prepared privately and published when ready.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Preview page changes, review edited fields and restore an earlier website revision.",
+      "Customize navigation, user menus, monitoring labels, page appearance and additional public pages.",
+      "Place supported modules between existing sections and insert live values without memorizing placeholders.",
+      "Keep saved website content available during an interruption while live monitoring information shows its own status."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.01.2",
     "title": "Simpler server embed previews",
     "summary": "See your server’s configured embeds without extra explanations.",

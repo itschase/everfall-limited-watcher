@@ -264,6 +264,7 @@ export async function fetchPublicHeartbeat(signal?: AbortSignal): Promise<Partia
 }
 
 export interface PublicPresentationResponse {
+  source?: "published" | "current" | "packaged";
   ok: boolean;
   version: number;
   updatedAt: number;
@@ -686,6 +687,14 @@ export interface AdminEmojisResponse {
 }
 
 export interface PresentationBundleResponse {
+  packagedVersion?: number;
+  publication?: {
+    revision: number; hasDraft: boolean; draftUpdatedAt: number; pageCount: number; moduleCount: number;
+    operationalSyncPending: boolean; changedPages: string[];
+    changes?: { field: string; before: string; after: string }[];
+    active: { id: string; version: number; publishedAt: number; hash: string };
+    history: { id: string; version: number; publishedAt: number; hash: string }[];
+  };
   ok: boolean;
   bundle: PresentationConfigBundle;
   widgetRefresh?: { refreshed: number; skipped: number; failed: number } | null;

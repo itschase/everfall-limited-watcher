@@ -1,3 +1,7 @@
+import { useSiteContent } from "@/lib/useSiteContent";
+import { visibleWebsiteLinks } from "../../../shared/website";
+import { resolveSiteIcon } from "@/components/common/SiteIcon";
+import { useConfiguredNavigation } from "./AppSidebarNavigation";
 import {
   useEffect,
   useId,
@@ -163,6 +167,10 @@ const publicPages: Destination[] = [
 ];
 export function CommandSearch() {
   const { data: session } = useSession();
+  const site = useSiteContent();
+  const { general: GENERAL, groups: GROUPS, overview: configuredOverview } = useConfiguredNavigation(session?.user);
+  const OVERVIEW = configuredOverview;
+  const publicPages = visibleWebsiteLinks(site.navigation, "header", session?.user).filter(item => item.url.startsWith("/")).map(item => ({ label: item.label, to: item.url, icon: resolveSiteIcon(item.icon), group: "Website" }));
   const navigate = useNavigate();
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -172,6 +180,7 @@ export function CommandSearch() {
     id = useId();
   const destinations: Destination[] = [
     ...publicPages,
+    ...(session?.user?.isAdmin && !GROUPS.some(group => group.items.some(item => item.to === "/admin/pages")) ? [{ label: "Website editor", to: "/admin/pages", icon: BookOpen, group: "Administrator" }] : []),
     ...(session?.user
       ? GENERAL.map((item) => ({ ...item, group: "Your workspace" }))
       : [
@@ -184,7 +193,7 @@ export function CommandSearch() {
         ]),
     ...(session?.user?.isAdmin
       ? [
-          { ...OVERVIEW, group: "Administrator" },
+          ...(OVERVIEW ? [{ ...OVERVIEW, group: "Administrator" }] : []),
           ...GROUPS.flatMap((group) =>
             group.items.map((item) => ({ ...item, group: group.label })),
           ),

@@ -134,6 +134,7 @@ export function HomePage() {
     <PublicLayout>
       <HomePageSections
         homePageCopy={homePageCopy}
+        siteContent={presentationData?.pages?.site}
         heroConfig={heroConfig}
         listings={allListings}
         isLoading={isPending}

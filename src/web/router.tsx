@@ -224,6 +224,7 @@ const adminHeroRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
+  createRoute({ getParentRoute: () => rootRoute, path: "/pages/$slug", component: lazyRouteComponent(() => import("@/features/pages/EditorialPage"), "EditorialPage") }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/changelog",

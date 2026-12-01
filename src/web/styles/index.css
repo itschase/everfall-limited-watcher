@@ -291,3 +291,11 @@
 .animate-hero-token {
   animation: heroTokenReveal var(--hero-duration, 420ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Owner-selected website presets. Operational colors retain their semantic meaning. */
+[data-website-radius="small"] { --radius: .375rem; }
+[data-website-width="wide"] .public-shell .max-w-4xl,
+[data-website-width="wide"] .public-shell .max-w-5xl { max-width: 80rem; }
+[data-website-density="compact"] .public-shell main > section { padding-block: 1.5rem; }
+[data-website-density="spacious"] .public-shell main > section { padding-block: 4rem; }
+[data-website-type="large"] .public-shell main p { font-size: 1rem; line-height: 1.7; }

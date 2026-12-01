@@ -67,19 +67,21 @@ export function LegalPageSections({
               </section>
             ))}
 
-          {signInNotice && (
+          {(signInNotice ?? config.signInNotice) && (
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-white sm:text-lg">Sign-in security</h2>
-              <p>{signInNotice}</p>
+              <h2 className="text-base font-semibold text-white sm:text-lg">{config.signInHeading ?? "Sign-in security"}</h2>
+              <p>{signInNotice ?? config.signInNotice}</p>
             </section>
           )}
 
-          {deliveryNotice && (
+          {(deliveryNotice ?? config.deliveryNotice) && (
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-white sm:text-lg">Alert delivery during interruptions</h2>
-              <p>{deliveryNotice}</p>
+              <h2 className="text-base font-semibold text-white sm:text-lg">{config.deliveryHeading ?? "Alert delivery during interruptions"}</h2>
+              <p>{deliveryNotice ?? config.deliveryNotice}</p>
             </section>
           )}
+
+          {config.publicationNotice && <section className="space-y-2"><h2 className="text-base font-semibold text-white sm:text-lg">{config.publicationHeading}</h2><p>{config.publicationNotice}</p></section>}
 
           {config.showContact !== false && (
             <section className="space-y-2 border-t border-border pt-6">

@@ -19,8 +19,6 @@ export function TermsPage() {
       <LegalPageSections
         kind="terms"
         config={config}
-        signInNotice="Complete Discord sign-in through the application. Messages from unrelated sites or windows are rejected. Browser requests to change settings must pass origin checks, and test notifications are restricted to servers designated Test."
-        deliveryNotice="Verified release alerts may be delivered to the configured Discord channel while the website history is catching up. Store checks and Discord delivery depend on those services being reachable and on the bot retaining permission to post."
       />
     </PublicLayout>
   );

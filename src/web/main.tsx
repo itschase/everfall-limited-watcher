@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { router } from "./router";
 import { homeListingsQuery } from "./lib/homeListings";
 import "./styles/index.css";
+import { WebsiteBoundary } from "./components/layout/WebsiteBoundary";
+import { retainPublishedSite } from "./lib/publishedSiteCache";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,6 +22,8 @@ const queryClient = new QueryClient({
   },
 });
 
+queryClient.setQueryDefaults(["public-presentation"], { structuralSharing: retainPublishedSite, refetchInterval: 60_000, refetchOnWindowFocus: false });
+
 if (window.location.pathname === "/") {
   void queryClient.prefetchQuery(homeListingsQuery);
 }
@@ -28,7 +32,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={250}>
-        <RouterProvider router={router} />
+        <WebsiteBoundary><RouterProvider router={router} /></WebsiteBoundary>
         <Toaster theme="dark" position="bottom-right" richColors closeButton />
       </TooltipProvider>
     </QueryClientProvider>

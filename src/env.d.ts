@@ -54,6 +54,7 @@ interface R2HTTPMetadata {
 }
 
 interface R2PutOptions {
+  onlyIf?: { etagMatches?: string; etagDoesNotMatch?: string };
   httpMetadata?: R2HTTPMetadata;
   customMetadata?: Record<string, string>;
 }

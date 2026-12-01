@@ -4,3 +4,4 @@ dist/
 .env
 .dev-kv.json
 .dev-d1.sqlite*
+.impeccable/review/
