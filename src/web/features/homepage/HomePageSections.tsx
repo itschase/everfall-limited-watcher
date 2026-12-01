@@ -1,3 +1,4 @@
+import { LiveStatusDot } from "@/components/common/LiveStatusDot";
 import { fillWebsiteValues } from "../../../shared/website";
 import { DEFAULT_SITE_CONTENT, type SiteContentConfig } from "../../../shared/siteContent";
 import { MonitoringDisplay, websiteTime } from "@/components/common/MonitoringDisplay";
@@ -59,10 +60,7 @@ function BotHealthBadge({ status, online, offline }: { status: BotStatus; online
   }
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-950/60 px-3 py-1 text-xs font-semibold text-emerald-300 backdrop-blur-sm shadow-[0_0_12px_rgba(16,185,129,0.25)]">
-      <span className="relative flex h-2 w-2">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-80 duration-1000" />
-        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,1)]" />
-      </span>
+      <LiveStatusDot />
       {online}
     </span>
   );

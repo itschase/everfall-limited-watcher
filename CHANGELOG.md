@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-01 - Match online status indicators
+
+- Reuse the pulsing online indicator for the Store Monitoring and Bot Online states while keeping unavailable and pending states unchanged.
+
 ## 2026-12-01 - Separate schedule and monitoring details
 
 - Center the contents of both monitoring cards. When shown together, keep the cadence and last check on the schedule card, put its timestamp on a separate line, and preserve status and outage details on the monitoring card.
@@ -337,6 +341,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.7 | 2026-12-01 | Consistent online indicators
+
+The Store Monitoring card now uses the same pulsing green dot as Bot Online.
+
+### Fixes
+
+- The dot pulses only when store monitoring is online.
+
 
 ## 2026.12.01.6 | 2026-12-01 | Clearer store status cards
 

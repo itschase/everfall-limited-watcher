@@ -1,3 +1,4 @@
+import { LiveStatusDot } from "./LiveStatusDot";
 import { Activity, Clock } from "lucide-react";
 import {
   fillWebsiteValues,
@@ -116,12 +117,7 @@ export function MonitoringDisplay({
           </div>
           <div role="status" className="space-y-1">
             <p className="flex items-center justify-center gap-1.5 text-sm font-semibold">
-              {healthy && (
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full bg-emerald-400"
-                />
-              )}
+              {healthy && <LiveStatusDot />}
               {label}
             </p>
             {refreshing && (

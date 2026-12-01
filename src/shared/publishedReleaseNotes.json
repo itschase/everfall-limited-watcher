@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.01.7",
+    "title": "Consistent online indicators",
+    "summary": "The Store Monitoring card now uses the same pulsing green dot as Bot Online.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "The dot pulses only when store monitoring is online."
+    ]
+  },
+  {
     "version": "2026.12.01.6",
     "title": "Clearer store status cards",
     "summary": "The homepage no longer repeats store check details across both cards.",
