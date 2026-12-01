@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.01.2",
+    "title": "Simpler server embed previews",
+    "summary": "See your server’s configured embeds without extra explanations.",
+    "date": "2026-12-01",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Live widget and vehicle announcement previews now show the message directly, without line-by-line callouts or process diagrams.",
+      "Choose a vehicle and switch between in-stock and sold-out previews using the current announcement formats."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.11.30.5",
     "title": "Release alerts continue during archive interruptions",
     "summary": "Verified new vehicle alerts can reach Discord while the website history catches up.",

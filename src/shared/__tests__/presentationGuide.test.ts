@@ -24,8 +24,7 @@ test("Operator vehicle guide renders the published Discord announcement for each
     }));
     assert.match(html, isAvailable ? /Server drop announcement/ : /Server sold-out update/);
     assert.match(html, /data-preview-region="announcement-0"/);
-    assert.match(html, /Discord image gallery/);
-    assert.match(html, /Member action links/);
+    assert.doesNotMatch(html, /Preview explanations|data-highlight|<style|Discord image gallery|Member action links|From store to members|follow its data|Read-only Discord embed preview/);
     assert.match(html, /vehicle-6.webp/);
     assert.doesNotMatch(html, /View Metadata &amp; Specs|First Recorded:|vehicle-title|vehicle-price/);
   }
@@ -37,5 +36,5 @@ test("Operator vehicle guide renders the published Discord announcement for each
 test("Operator guide handles an empty catalog without inventing a preview", () => {
   const html = renderToStaticMarkup(createElement(VehicleCardsGuide, { listings: [], monitorStatus: null }));
   assert.match(html, /No vehicles are available for preview/);
-  assert.doesNotMatch(html, /data-preview-region="announcement-/);
+  assert.doesNotMatch(html, /data-preview-region="announcement-|From store to members|data flow below/);
 });

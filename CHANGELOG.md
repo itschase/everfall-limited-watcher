@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — Straightforward server embed previews
+
+- Removed the Server Manager preview annotations, selection highlights, and store-to-server diagram. Live widgets and vehicle announcements render directly through the existing Discord preview components using the selected server widget template, saved announcement formats, and catalog data.
+- Kept the vehicle selector, in-stock/sold-out examples, and concise unavailable/empty states. Preview controls remain read-only. Updated rendered-preview regression coverage to reject the removed explanations while retaining published-template and gallery checks.
+
+
 ## 2026-11-30 — Release delivery independent of the archive
 
 - Persist authenticated external scans and send new release announcements through a SQLite-backed Durable Object. Seed known vehicle IDs and server destinations from the existing archive, then retain delivery receipts until they can be copied to D1.
@@ -306,6 +312,17 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.01.2 | 2026-12-01 | Simpler server embed previews
+
+See your server’s configured embeds without extra explanations.
+
+### Improvements
+
+- Live widget and vehicle announcement previews now show the message directly, without line-by-line callouts or process diagrams.
+- Choose a vehicle and switch between in-stock and sold-out previews using the current announcement formats.
+
+
 
 ## 2026.11.30.5 | 2026-11-30 | Release alerts continue during archive interruptions
 
