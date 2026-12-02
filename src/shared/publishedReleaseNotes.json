@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.02.1",
+    "title": "Embed Manager saves restored",
+    "summary": "Discord templates can be saved again without touching website drafts.",
+    "date": "2026-12-02",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Save announcement and live widget templates directly from Embed Manager."
+    ]
+  },
+  {
     "version": "2026.12.01.7",
     "title": "Consistent online indicators",
     "summary": "The Store Monitoring card now uses the same pulsing green dot as Bot Online.",

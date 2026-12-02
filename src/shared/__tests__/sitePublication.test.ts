@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemoryR2 } from "../../localR2";
-import { createDefaultPresentationConfig, normalizeHeroAppearance, DEFAULT_HERO_APPEARANCE } from "../presentation";
+import { buildDiscordTemplateSavePayload, createDefaultPresentationConfig, normalizeHeroAppearance, DEFAULT_HERO_APPEARANCE } from "../presentation";
 import { ensureSiteState, saveSiteDraft, publishSite, readPublishedSite, readSiteState, SITE_STATE_KEY, SiteEditorError } from "../../publicSitePublication";
 import { createLocalD1 } from "../../localD1";
 import { createSessionToken } from "../../admin";
@@ -190,6 +190,57 @@ test("template saves update public previews without leaking a draft, and old tem
   assert.equal((await readSiteState(env))?.state.draft.pages.home.sectionTitle, "Still private");
   await syncPublishedSiteTemplates(env, { ...bundle, version: bundle.version + 2 });
   assert.equal((await readPublishedSite(env))?.announcements.inStock.titlePrefix, "New template");
+});
+
+test("Embed Manager saves announcements and widget templates while a Pages draft is active", async () => {
+  const { bucket } = storage();
+  const db = createLocalD1(":memory:");
+  const secret = "fixture-embed-secret";
+  const env = { DB: db, MEDIA_BUCKET: bucket, DISCORD_CLIENT_SECRET: secret, DISCORD_PRIMARY_ADMINISTRATOR: "123456789012345678" };
+  const token = await createSessionToken(env.DISCORD_PRIMARY_ADMINISTRATOR, "Owner", "", secret);
+  const url = new URL("https://example.test/api/admin/presentation");
+  const save = (body: unknown) => handleApiRequest(new Request(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Origin: url.origin, Cookie: `everfall_session=${token}` },
+    body: JSON.stringify(body),
+  }), env, url);
+  try {
+    const bundle = await getPresentationConfig(env);
+    const { state } = await ensureSiteState(env, async () => bundle);
+    const activePages = structuredClone(state.published.pages);
+    const activeHero = structuredClone(state.published.hero);
+    const draftPages = structuredClone(state.draft.pages);
+    draftPages.home.sectionTitle = "Private website draft";
+    const draftHero = { ...state.draft.hero, durationMs: 900 };
+    await saveSiteDraft(env, state.revision, { pages: draftPages, hero: draftHero });
+    const beforeSave = await readSiteState(env);
+
+    const edited = structuredClone(bundle);
+    edited.announcements.soldOut.titlePrefix = "Sold out template edited in Embed Manager";
+    edited.announcements.inStock.titlePrefix = "In stock template edited in Embed Manager";
+    edited.widgetDefault.title = "Updated widget";
+    edited.widgetTemplates = [{ ...edited.widgetDefault, id: "custom-test", name: "Custom", title: "Custom widget" }];
+    assert.equal((await save(edited))?.status, 409, "the Pages guard must still reject the old mixed request");
+    const payload = buildDiscordTemplateSavePayload(edited, false);
+    assert.deepEqual(Object.keys(payload).sort(), ["announcements", "recentEmojis", "refreshWidgets", "widgetDefault", "widgetTemplates"]);
+    assert.equal(buildDiscordTemplateSavePayload(edited, true).refreshWidgets, true);
+    const result = await save(payload);
+    assert.equal(result?.status, 200);
+    assert.equal((await result!.json() as { widgetRefresh: unknown }).widgetRefresh, null);
+
+    const saved = await getPresentationConfig(env);
+    assert.equal(saved.announcements.soldOut.titlePrefix, edited.announcements.soldOut.titlePrefix);
+    assert.equal(saved.announcements.inStock.titlePrefix, edited.announcements.inStock.titlePrefix);
+    assert.equal(saved.widgetDefault.title, edited.widgetDefault.title);
+    assert.equal(saved.widgetTemplates[0]?.title, edited.widgetTemplates[0].title);
+    const publicSite = await readPublishedSite(env);
+    assert.equal(publicSite?.announcements.soldOut.titlePrefix, edited.announcements.soldOut.titlePrefix);
+    assert.deepEqual(publicSite?.pages, activePages);
+    assert.deepEqual(publicSite?.hero, activeHero);
+    assert.deepEqual((await readSiteState(env))?.state.draft, beforeSave?.state.draft);
+  } finally {
+    db.close();
+  }
 });
 
 test("an already loaded publication is retained when an older packaged response arrives", () => {

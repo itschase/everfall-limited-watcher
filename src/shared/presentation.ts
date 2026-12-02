@@ -463,6 +463,20 @@ export interface PresentationConfigBundle {
   recentEmojis: DiscordEmojiRef[];
 }
 
+export function buildDiscordTemplateSavePayload(
+  bundle: PresentationConfigBundle,
+  refreshWidgets: boolean,
+) {
+  // Website drafts and hero settings are edited and published separately.
+  return {
+    announcements: bundle.announcements,
+    widgetDefault: bundle.widgetDefault,
+    widgetTemplates: bundle.widgetTemplates,
+    recentEmojis: bundle.recentEmojis,
+    refreshWidgets,
+  };
+}
+
 export const STORE_CATEGORY_URL = SHARED_STORE_CATEGORY_URL;
 export const STORE_HOME_URL = SHARED_STORE_HOME_URL;
 
