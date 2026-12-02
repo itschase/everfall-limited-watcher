@@ -36,6 +36,7 @@ import {
 } from "../../../shared/appConfig";
 import { resolveListingPresentation } from "../../../shared/features";
 import {
+  buildDiscordTemplateSavePayload,
   createDefaultPresentationConfig,
   DEFAULT_ANNOUNCEMENT_SECTION_ORDER,
   DEFAULT_IN_STOCK_TEMPLATE,
@@ -1018,10 +1019,7 @@ export function AdminEmbedsPage() {
     mutationFn: () =>
       apiFetch<PresentationBundleResponse>("/api/admin/presentation", {
         method: "PUT",
-        body: JSON.stringify({
-          ...bundle,
-          refreshWidgets: activeTab === "widgets" && refreshWidgetsOnSave,
-        }),
+        body: JSON.stringify(buildDiscordTemplateSavePayload(bundle, activeTab === "widgets" && refreshWidgetsOnSave)),
       }),
     onSuccess: (res) => {
       if (res.bundle) setBundle(res.bundle);

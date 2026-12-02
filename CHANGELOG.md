@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-02 - Save Discord templates separately from Pages
+
+- Send only Discord template fields from Embed Manager so Pages drafts and publishing rules do not block template saves.
+
 ## 2026-12-01 - Match online status indicators
 
 - Reuse the pulsing online indicator for the Store Monitoring and Bot Online states while keeping unavailable and pending states unchanged.
@@ -341,6 +345,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.02.1 | 2026-12-02 | Embed Manager saves restored
+
+Discord templates can be saved again without touching website drafts.
+
+### Fixes
+
+- Save announcement and live widget templates directly from Embed Manager.
+
 
 ## 2026.12.01.7 | 2026-12-01 | Consistent online indicators
 
