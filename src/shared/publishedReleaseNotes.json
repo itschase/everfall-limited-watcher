@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.02.2",
+    "title": "Fresh check times on in-stock announcements",
+    "summary": "Discord announcements now keep you informed while a vehicle remains in stock.",
+    "date": "2026-12-02",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "In-stock announcements refresh their Last Checked time after each successful store check.",
+      "Updates edit the existing message without reposting it or pinging roles. Failed checks keep the last verified time."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.02.1",
     "title": "Embed Manager saves restored",
     "summary": "Discord templates can be saved again without touching website drafts.",

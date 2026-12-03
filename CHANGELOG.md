@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02 - Refresh in-stock announcement check times
+
+- Refresh tracked in-stock Discord announcements in place after each authoritative store scan, including queued, scheduled, and manual checks. Suppress mentions and keep failed checks, untracked messages, and sold-out history unchanged.
+- Render the successful scan time even when unchanged listing records use the existing six-hour write throttle. Skip older scan replays and messages already updated for that check; failed edits remain eligible for the next verified check.
+- Reviewed both legal routes: this uses existing listing timestamps, message tracking, and delivery logs without changing data categories, OAuth scopes, cookies, retention, services, or deletion behavior.
+
 ## 2026-12-02 - Save Discord templates separately from Pages
 
 - Send only Discord template fields from Embed Manager so Pages drafts and publishing rules do not block template saves.
@@ -345,6 +351,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.02.2 | 2026-12-02 | Fresh check times on in-stock announcements
+
+Discord announcements now keep you informed while a vehicle remains in stock.
+
+### Improvements
+
+- In-stock announcements refresh their Last Checked time after each successful store check.
+- Updates edit the existing message without reposting it or pinging roles. Failed checks keep the last verified time.
 
 ## 2026.12.02.1 | 2026-12-02 | Embed Manager saves restored
 

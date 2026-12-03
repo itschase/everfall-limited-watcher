@@ -458,6 +458,7 @@ async function syncListingHistory(
   }
 
   const currentIds = new Set(result.listings.map((listing) => listing.id));
+  const verifiedAt = options.observedAt ?? Date.now();
   const enriched: CarListing[] = [];
   const initialSnapshot = await getCatalogSnapshot(env);
   const history = initialSnapshot.records;
@@ -487,7 +488,8 @@ async function syncListingHistory(
       ...archived,
       isAvailable,
       detectedAt: record.firstSeenAt,
-      lastVerifiedAt: record.lastVerifiedAt,
+      // The record write may be throttled; this scan still verified the listing now.
+      lastVerifiedAt: verifiedAt,
       soldOutAt: record.soldOutAt,
       lastHttpStatus: record.lastHttpStatus,
     });
@@ -557,8 +559,10 @@ async function syncListingHistory(
     await setMonitorStatus(env, nextMonitorStatus, !options.observedAt);
     await purgePublicEdgeCaches(options.originHint || env?.PUBLIC_ORIGIN);
   }
+  const availableListings = enriched.filter((listing) => listing.isAvailable !== false);
+  await refreshInStockListingEmbeds(env, availableListings);
   return {
-    availableListings: enriched.filter((listing) => listing.isAvailable !== false),
+    availableListings,
     newDiscoveries,
     soldOutIds,
     totalHistoryCount: latestSnapshot.records.length,
@@ -1274,6 +1278,25 @@ export async function updateSentListingEmbedForGuild(
     channelId: ref.channelId,
     error: res.error,
   };
+}
+
+async function refreshInStockListingEmbeds(env: any, listings: CarListing[]): Promise<void> {
+  if (!env.DISCORD_BOT_TOKEN || listings.length === 0) return;
+  const guildIds = await getAllGuildIds(env);
+  for (const guildId of guildIds) {
+    const sent = await getGuildSentMessages(env, guildId);
+    for (const car of listings) {
+      const meta = sent[car.id];
+      if (!meta?.messageId || !meta.channelId || !car.lastVerifiedAt) continue;
+      // Avoid replaying older scans or editing a message already rendered for this check.
+      if (Math.max(meta.sentAt || 0, meta.updatedAt || 0) >= car.lastVerifiedAt) continue;
+      await updateSentListingEmbedForGuild(env, car, guildId, {
+        overrideChannelId: meta.channelId,
+        overrideMessageId: meta.messageId,
+        method: "auto",
+      });
+    }
+  }
 }
 
 export async function updateSoldOutListingEmbeds(

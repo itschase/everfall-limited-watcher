@@ -1387,7 +1387,7 @@ test("Independent widget timestamp controls support partial combinations, editab
   assert.doesNotMatch(embB.description, /<t:\d+:/);
 });
 
-test("Widget updates skip Discord PATCH and KV writes on unchanged/blocked checks and batch-save on real changes", async () => {
+test("Unchanged checks refresh announcement clocks while widget updates skip PATCH and KV writes", async () => {
   const kv = createMemoryKv();
   let kvPutCount = 0;
   const trackedKv = {
@@ -1469,7 +1469,7 @@ test("Widget updates skip Discord PATCH and KV writes on unchanged/blocked check
     const registryBefore = await getAllWidgetDeployments(env);
     assert.equal(registryBefore.length, 2);
 
-    // 1. Subsequent verified check with identical stock -> 0 Discord PATCHes, 0 widget KV writes!
+    // 1. Identical stock refreshes announcement check clocks, while widgets stay unchanged.
     kvPutCount = 0;
     discordPatches.length = 0;
     await ingestVerifiedStoreScan(env, "https://portal.example.com", {
@@ -1485,10 +1485,12 @@ test("Widget updates skip Discord PATCH and KV writes on unchanged/blocked check
         },
       ],
     });
-    assert.equal(discordPatches.length, 0, "Unchanged check must trigger 0 Discord PATCH calls");
+    assert.equal(discordPatches.length, 2, "Verified check refreshes both in-stock announcement messages");
+    assert.ok(discordPatches.every(p => !widgetMsgIds.has(p.url.split("/").pop())));
     assert.equal(kvPutCount, 0, "Unchanged check must trigger 0 widget KV writes");
 
     // 2. Blocked/non-authoritative check -> 0 Discord PATCHes, 0 widget KV writes!
+    discordPatches.length = 0;
     await ingestVerifiedStoreScan(env, "https://portal.example.com", {
       source: "cron-fetch",
       authoritative: false,
