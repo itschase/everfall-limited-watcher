@@ -7,7 +7,7 @@ import { handleApiRequest } from "../../api";
 import { setCachedUserGuilds } from "../../d1";
 import { decodeListingImage, initWebp } from "../../eventImage";
 import { encodeListingCover, getListingCover, initListingCoverEncoder, listingCoverKey } from "../../listingCover";
-import { appendDeliveryLog, getListingRecordById, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, upsertListingRecord } from "../../kv";
+import { appendDeliveryLog, getListingRecordById, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, setWidgetDeployment, upsertListingRecord } from "../../kv";
 import { createLocalD1 } from "../../localD1";
 import { ensureHistoricalKnownListingsPreserved, ingestVerifiedStoreScan } from "../../scraper";
 import app from "../../index";
@@ -64,6 +64,11 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   await upsertListingRecord(env, "7815819", { name: "Previously recorded" }, false);
   await markListingSentToGuild(env, first, "7815819", { channelId: channel, messageId: message });
 
+  const widgetId = "777777777777777777";
+  await setWidgetDeployment(env, { guildId: first, channelId: channel, messageId: widgetId, deployedAt: Date.now() });
+  const fallbackEdits: { messageId: string; payload: any }[] = [];
+  let captureFallbackEdits = false;
+
   const sends: { nonce: string; enforce_nonce: boolean; allowed_mentions: { roles: string[] } }[] = [];
   const edits: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -73,6 +78,10 @@ test("verified releases arrive and notify Discord without D1, then replay histor
       // Discord accepted the first POST and its response was interrupted.
       if (sends.length === 1) throw new Error("connection interrupted");
       return Response.json({ id: message });
+    }
+    if (init?.method === "PATCH" && captureFallbackEdits) {
+      fallbackEdits.push({ messageId: url.split("/").at(-1)!, payload: JSON.parse(String(init.body)) });
+      return Response.json({ id: url.split("/").at(-1) });
     }
     if (init?.method === "PATCH" && url.endsWith(`/channels/${channel}/messages/${message}`)) {
       edits.push(url);
@@ -88,7 +97,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   const scanId = crypto.randomUUID();
   const normal = {
     verifiedStoreSync: true, authoritative: true, source: "scrapling", observedAt, scanId,
-    listings: [{ id: listingId, name: "Outage release", price: { amount: 92, currency: "USD" } }],
+    listings: [{ id: listingId, name: "Outage release", images: Array.from({ length: 6 }, (_, i) => "https://images.example.test/" + i + ".jpg"), price: { amount: 92, currency: "USD" } }],
   };
   const post = (body: unknown, authorized = true) => app.fetch(new Request(`${origin}/cron`, {
     method: "POST", body: JSON.stringify(body),
@@ -107,6 +116,9 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   assert.equal((await readReleaseQueueStatus(env))?.ready, true);
   assert.equal(sends.length, 0);
   assert.equal(await getListingRecordById(env, listingId), null);
+  // Finish healthy post-scan processing and seed the backup widget targets.
+  await queue.alarm();
+  assert.equal((values.get("discord-continuity:v1") as any).widgets[0].messageId, widgetId);
 
   offline = true;
   assert.equal((await post(normal)).status, 202);
@@ -137,7 +149,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   const homeUrl = new URL("/api/public/home-listings", origin);
   const readHome = () => app.fetch(new Request(homeUrl), env, state);
   for (const oldDeployment of [false, true]) {
-    if (oldDeployment) values.delete("public-stock:v1");
+    if (oldDeployment) values.delete("public-stock:v2");
     const home = await readHome();
     assert.equal(home.status, 200);
     assert.match(home.headers.get("Cache-Control")!, /no-store/);
@@ -146,29 +158,55 @@ test("verified releases arrive and notify Discord without D1, then replay histor
     assert.equal(data.listings[0].id, listingId);
     assert.equal(data.listings[0].isAvailable, true);
     assert.equal(data.listings[0].price, undefined);
+    assert.deepEqual(data.listings[0].images, normal.listings[0].images);
     assert.ok(data.listings.some((item: any) => item.id === "7815813" && !item.isAvailable));
     const detail = await app.fetch(new Request(`${origin}/api/public/history/${listingId}`), env, state);
     assert.equal((await detail.json() as any).listing.isAvailable, true);
   }
   assert.equal(sends.length, 2);
 
-  // A second verified scan catches a sellout before D1 recovers.
+  // Independently advance tracked announcements and widgets on every new
+  // verified check, including a restart and retries of an already applied scan.
+  captureFallbackEdits = true;
+  fallbackEdits.length = 0;
+  const again = { ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 2_000 };
+  const onceMore = { ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 4_000 };
+  // Confirm the alarm does not repeat already acknowledged edits.
+  assert.equal((await post(again)).status, 202);
+  await flush();
+  await queue.alarm();
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId).sort(), [message, widgetId].sort());
+  for (const edit of fallbackEdits) {
+    assert.deepEqual(edit.payload.allowed_mentions.parse, []);
+    assert.deepEqual(edit.payload.allowed_mentions.roles, []);
+    assert.doesNotMatch(JSON.stringify(edit.payload), /92\.00|92 USD/);
+  }
+  // Widget removal must apply to fallback even before the archive can update.
+  await queue.fetch(new Request("https://releases.internal/discord-widget-invalidate", {
+    method: "POST", body: JSON.stringify({ widgetId: first + ":" + channel }),
+  }));
+  queue = new ReleaseQueue(state, appEnv);
+  assert.equal((await post(onceMore)).status, 202);
+  await flush();
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message]);
+  captureFallbackEdits = false;
+  assert.equal(sends.length, 2);
+
+  // A later verified scan catches a sellout before D1 recovers.
   assert.equal((await post({
-    ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 1,
+    ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 6_000,
     listings: [], confirmedSoldOutIds: [listingId],
   })).status, 202);
   await flush();
   assert.equal(((await (await readHome()).json()) as any).listings.some((item: any) => item.id === listingId && item.isAvailable), false);
   offline = false;
-  await queue.alarm();
-  await queue.alarm();
-  await queue.alarm();
+  for (let step = 0; step < 8; step++) await queue.alarm();
   assert.equal(sends.length, 2);
   assert.equal(edits.length, 1);
   assert.equal((await readReleaseQueueStatus(env))?.historyPending, false);
   const archived = await getListingRecordById(env, listingId);
   assert.equal(archived?.firstSeenAt, observedAt);
-  assert.equal(archived?.soldOutAt, observedAt + 1);
+  assert.equal(archived?.soldOutAt, observedAt + 6_000);
   assert.equal((await getTrackedListingMessage(env, first, listingId))?.messageId, message);
   assert.equal((await getTrackedListingMessage(env, first, listingId))?.isSoldOutRendered, true);
 });

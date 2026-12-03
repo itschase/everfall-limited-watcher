@@ -405,6 +405,7 @@ async function syncListingHistory(
     originHint?: string;
     skipHistoryFetchWhenBlocked?: boolean;
     forceRecordWrite?: boolean;
+    mayRefreshDiscord?: () => Promise<boolean>;
     source?: MonitorLogSource;
     observedAt?: number;
   } = {}
@@ -561,7 +562,7 @@ async function syncListingHistory(
     await purgePublicEdgeCaches(options.originHint || env?.PUBLIC_ORIGIN);
   }
   const availableListings = enriched.filter((listing) => listing.isAvailable !== false);
-  await refreshInStockListingEmbeds(env, availableListings);
+  if (!options.mayRefreshDiscord || await options.mayRefreshDiscord()) await refreshInStockListingEmbeds(env, availableListings);
   return {
     availableListings,
     newDiscoveries,
@@ -3065,12 +3066,13 @@ export async function sendQueuedRelease(
   });
 }
 
-export async function persistQueuedStoreScan(env: any, scan: StoreScan, receipts: ReleaseReceipt[]) {
+export async function persistQueuedStoreScan(env: any, scan: StoreScan, receipts: ReleaseReceipt[], mayRefreshDiscord?: () => Promise<boolean>) {
   if (!getD1Database(env)) throw new Error("The archive binding is unavailable.");
   const synced = await syncListingHistory(env, scan.result, {
     originHint: env.PUBLIC_ORIGIN,
     source: scan.source,
     observedAt: scan.observedAt,
+    mayRefreshDiscord,
     skipHistoryFetchWhenBlocked: true,
   });
   for (const receipt of receipts) {

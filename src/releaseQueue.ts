@@ -6,6 +6,9 @@ import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, up
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import type { AnnouncementTemplate } from "./shared/presentation";
 import type { PresenceRelease } from "./shared/richPresence";
+import { databaseUnavailableReason } from "./databaseAvailability";
+import { loadDiscordContinuity, refreshContinuityEmbed, refreshContinuityWidget, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
+import { getStoreMonitoringHealth } from "./shared/storeMonitoring";
 
 const SCAN = "scan:";
 const DISPATCH = "dispatch:";
@@ -14,7 +17,7 @@ const DESTINATION = "destination:";
 const SUSPENDED = "suspended:";
 const READY = "ready";
 const TIMING = "timing";
-const PUBLIC_STOCK = "public-stock:v1";
+const PUBLIC_STOCK = "public-stock:v2";
 const PUBLIC_LIMIT = 10;
 
 function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan, availableIds: string[]) {
@@ -23,7 +26,7 @@ function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan, avai
     if (!/^\d{1,64}$/.test(listing.id)) continue;
     listings.set(listing.id, {
       id: listing.id, name: listing.name.slice(0, 140), description: listing.description.slice(0, 2500),
-      images: listing.images.filter(url => url.length <= 2048 && url.startsWith("https://")).slice(0, 3),
+      images: [...new Set(listing.images.filter(url => url.length <= 2048 && /^https:\/\//i.test(url)))].slice(0, 10),
       detectedAt: listings.get(listing.id)?.detectedAt ?? scan.observedAt,
       verifiedAt: scan.observedAt,
     });
@@ -37,6 +40,11 @@ const KNOWN = "known";
 const PRESENTATION = "presentation";
 const UPDATES = "post-scan-updates";
 const PRESENCE_RELEASE = "presence:release";
+const CONTINUITY = "discord-continuity:v1";
+const CONTINUITY_EPOCH = "discord-continuity:epoch";
+const REFRESHED = "discord-continuity:refreshed";
+const RECEIPT = "discord-continuity:receipt:";
+const REFRESH_LIMIT = 12;
 
 interface QueuedPresenceRelease extends PresenceRelease {
   scanKey: string;
@@ -249,6 +257,7 @@ export class ReleaseQueue {
     const hold = await this.storage.get<SuspendedDestination>(SUSPENDED + guildId);
     if (hold?.revision !== revision) return;
     await this.storage.put(DESTINATION + guildId, destination);
+    await this.dropContinuityWidgets({ guildId });
     await this.storage.delete(SUSPENDED + guildId);
   }
 
@@ -316,8 +325,130 @@ export class ReleaseQueue {
           delivery.receipt = { ...base, messageId: sent.messageId, timestamp: Date.now(), error: sent.error };
         }
       }
-      await this.storage.put(key, job);
+      const receipt = delivery.receipt;
+      if (receipt?.messageId) {
+        await this.storage.put({ [key]: job, [RECEIPT + receipt.guildId + ":" + receipt.listingId]: receipt });
+      } else {
+        await this.storage.put(key, job);
+      }
     }
+  }
+
+  private async dropContinuityWidgets(match: { widgetId?: string; guildId?: string }) {
+    const continuity = await this.storage.get<DiscordContinuity>(CONTINUITY);
+    const change: Record<string, unknown> = { [CONTINUITY_EPOCH]: crypto.randomUUID() };
+    if (continuity) {
+      continuity.widgets = continuity.widgets.filter(widget => widget.id !== match.widgetId && widget.guildId !== match.guildId);
+      change[CONTINUITY] = continuity;
+    }
+    await this.storage.put(change);
+  }
+
+  private async refreshDiscordWithoutArchive(presentation: Presentation) {
+    if (!this.env.DISCORD_BOT_TOKEN) return;
+    const stock = await this.publicStock();
+    if (!stock || getStoreMonitoringHealth(stock.timing).state !== "verification_successful") return;
+    const at = stock.timing.lastSuccessAt!;
+    // Avoid applying stock or a timestamp superseded by a newer scan.
+    const stillCurrent = async () => {
+      const timing = await this.storage.get<Timing>(TIMING);
+      return timing?.lastCheckedAt === at && timing.authoritative === true;
+    };
+    const timing = await this.storage.get<Timing>(TIMING);
+    if (!timing || timing.lastSuccessAt !== at) return;
+    const nonempty = !stock.availableCount || stock.listings.length > 0;
+    const [saved, receipts, pendingScans] = await Promise.all([
+      this.storage.get<DiscordContinuity>(CONTINUITY),
+      this.storage.list<EmbedTarget>({ prefix: RECEIPT, limit: 100 }),
+      // Adopt confirmed receipts already saved by the pre-upgrade Worker.
+      this.storage.list<PendingScan>({ prefix: SCAN, reverse: true, limit: 30 }),
+    ]);
+    const embeds = new Map<string, EmbedTarget>();
+    for (const ref of [...(saved?.embeds ?? []), ...receipts.values(),
+      ...[...pendingScans.values()].flatMap(job => (job.deliveries ?? []).flatMap(delivery =>
+        delivery.receipt?.messageId ? [delivery.receipt] : []))]) {
+      if (!ref.messageId) continue;
+      const key = ref.guildId + ":" + ref.listingId;
+      if (!embeds.has(key) || embeds.get(key)!.timestamp < ref.timestamp) embeds.set(key, ref);
+    }
+
+    const stamp = { checkedAt: at, lastSuccessAt: at, authoritative: true };
+    const available = new Set(timing.availableIds);
+    const confirmedSoldOut = new Set(timing.confirmedSoldOutIds ?? []);
+    const records = new Map((saved?.records ?? []).map(record => [record.id, {
+      ...record, isAvailable: available.has(record.id),
+      soldOutAt: record.soldOutAt || (confirmedSoldOut.has(record.id) ? at : undefined),
+    }]));
+    const observed = new Map(stock.listings.map(item => [item.id, item]));
+    for (const item of stock.listings) {
+      const previous = records.get(item.id);
+      records.set(item.id, {
+        id: item.id, isAvailable: true, firstSeenAt: previous?.firstSeenAt ?? item.detectedAt,
+        lastVerifiedAt: item.verifiedAt, soldOutAt: undefined,
+        payload: { name: item.name, description: item.description, images: item.images,
+          url: "https://store.everfallcommunity.com/package/" + item.id },
+        override: previous?.override ?? null,
+      });
+    }
+    const savedProgress = await this.storage.get<{ at: number; completed: string[] }>(REFRESHED);
+    const completed = new Set(savedProgress?.at === at ? savedProgress.completed : []);
+    let attempts = 0;
+    let embedsEdited = 0;
+    let widgetsEdited = 0;
+    const report = () => {
+      if (attempts) console.info("Discord continuity refresh", { verifiedAt: at, attempts, embedsEdited, widgetsEdited });
+    };
+    const once = async (key: string, edit: () => Promise<"edited" | "skip" | "retry">) => {
+      if (completed.has(key) || attempts >= REFRESH_LIMIT || !await stillCurrent()) return;
+      attempts++;
+      const result = await edit().catch(() => "retry" as const);
+      if (result === "retry") return;
+      if (result === "edited") {
+        if (key.startsWith("embed:")) embedsEdited++;
+        else widgetsEdited++;
+      }
+      completed.add(key);
+      await this.storage.put(REFRESHED, { at, completed: [...completed] });
+    };
+    // Existing messages only: no new alerts or role pings on the backup path.
+    for (const ref of embeds.values()) {
+      const item = observed.get(ref.listingId);
+      const record = records.get(ref.listingId);
+      const soldOut = Boolean(confirmedSoldOut.has(ref.listingId) && record && saved?.soldOutTemplate);
+      if ((!item || item.verifiedAt !== at) && !soldOut) continue;
+      if (ref.timestamp >= at || !ref.messageId || attempts >= REFRESH_LIMIT) continue;
+      // Check (and preserve) the current stored server settings.
+      if (await this.storage.get(SUSPENDED + ref.guildId)) continue;
+      const destination = await this.storage.get<ReleaseDestination | null>(DESTINATION + ref.guildId);
+      if (!destination || destination.channelId !== ref.channelId) continue;
+      const source = item ?? record!.payload;
+      if (!source?.name) continue;
+      await once("embed:" + ref.messageId, () => refreshContinuityEmbed(
+        this.env, ref, {
+          id: ref.listingId, name: source.name!, description: source.description || "",
+          url: "https://store.everfallcommunity.com/package/" + ref.listingId,
+          images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
+          detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
+        }, soldOut ? saved!.soldOutTemplate : presentation.template,
+        stamp, presentation.intervalMs, destination.roleIds, saved?.overrides[ref.listingId],
+      ));
+    }
+
+    if (!nonempty || !saved || [...records.values()].filter(record => record.isAvailable).length < stock.availableCount) {
+      report();
+      return;
+    }
+    // Check that widget targets were not removed or invalidated mid-refresh.
+    const widgets = (await this.storage.get<DiscordContinuity>(CONTINUITY))?.widgets ?? [];
+    const widgetRecords = [...records.values()];
+    for (const widget of widgets) {
+      if (attempts >= REFRESH_LIMIT) break;
+      if (await this.storage.get(SUSPENDED + widget.guildId)) continue;
+      await once("widget:" + widget.messageId, () => refreshContinuityWidget(
+        this.env, widget, widgetRecords, stamp, presentation.intervalMs,
+      ));
+    }
+    report();
   }
 
   private pump() {
@@ -352,7 +483,18 @@ export class ReleaseQueue {
       for (const [key, job] of scans) {
         if (await this.storage.get(DISPATCH + key.slice(SCAN.length))) break;
         const receipts = (job.deliveries || []).flatMap(delivery => delivery.receipt ? [delivery.receipt] : []);
-        const persisted = await persistQueuedStoreScan(this.env, job.scan, receipts);
+        let persisted;
+        try {
+          persisted = await persistQueuedStoreScan(this.env, job.scan, receipts, async () => {
+            const timing = await this.storage.get<Timing>(TIMING);
+            return timing?.lastSuccessAt === job.scan.observedAt && timing.lastCheckedAt === job.scan.observedAt;
+          });
+        } catch (error) {
+          if (databaseUnavailableReason(error) || !getD1Database(this.env)) {
+            await this.refreshDiscordWithoutArchive(presentation).catch(() => console.warn("Discord continuity refresh will retry"));
+          }
+          throw error;
+        }
         if (job.scan.result.authoritative) {
           const pending = await this.storage.get<string[]>(UPDATES) || [];
           await this.storage.put(UPDATES, [...new Set([...pending, ...persisted.soldOutIds])]);
@@ -364,7 +506,25 @@ export class ReleaseQueue {
       if (!scans.size) {
         const soldOutIds = await this.storage.get<string[]>(UPDATES);
         if (soldOutIds) {
-          await updateAfterQueuedStoreScan(this.env, soldOutIds);
+          try {
+            await updateAfterQueuedStoreScan(this.env, soldOutIds);
+            if (this.env.DISCORD_BOT_TOKEN) {
+              const epoch = await this.storage.get<string>(CONTINUITY_EPOCH);
+              const snapshot = await loadDiscordContinuity(this.env);
+              await this.serialize(async () => {
+                if (epoch !== await this.storage.get<string>(CONTINUITY_EPOCH)) return;
+                await this.storage.put(CONTINUITY, snapshot);
+              });
+              // Archive-confirmed receipts are now discoverable in the mirror.
+              const current = await this.storage.list<EmbedTarget>({ prefix: RECEIPT, limit: 100 });
+              if (current.size) await this.storage.delete([...current.keys()]);
+            }
+          } catch (error) {
+            if (databaseUnavailableReason(error)) {
+              await this.refreshDiscordWithoutArchive(presentation).catch(() => console.warn("Discord continuity refresh will retry"));
+            }
+            throw error;
+          }
           await this.storage.delete(UPDATES);
         }
       }
@@ -402,8 +562,21 @@ export class ReleaseQueue {
       const presentation = await request.json() as Presentation;
       await this.serialize(async () => {
         const previous = await this.storage.get<Presentation>(PRESENTATION);
-        if (!previous || previous.updatedAt <= presentation.updatedAt) await this.storage.put(PRESENTATION, presentation);
+        if (!previous || previous.updatedAt <= presentation.updatedAt) {
+          await this.storage.put(PRESENTATION, presentation);
+          if (!previous || previous.updatedAt < presentation.updatedAt) {
+            const saved = await this.storage.get<DiscordContinuity>(CONTINUITY);
+            await this.storage.put({
+              [CONTINUITY_EPOCH]: crypto.randomUUID(), ...(saved ? { [CONTINUITY]: { ...saved, widgets: [] } } : {}),
+            });
+          }
+        }
       });
+      return Response.json({ ok: true });
+    }
+    if (path === "/discord-widget-invalidate") {
+      const match = await request.json() as { widgetId?: string; guildId?: string };
+      await this.serialize(() => this.dropContinuityWidgets(match));
       return Response.json({ ok: true });
     }
     if (path === "/destination/suspend" || path === "/destination/confirm") {

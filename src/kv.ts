@@ -2014,6 +2014,7 @@ export async function deleteWidgetDeploymentById(env: any, widgetId: string): Pr
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
     await ensureWidgetsMigrated(db, kv);
+    if (env.RELEASE_QUEUE) await releaseQueueRequest(env, "/discord-widget-invalidate", { widgetId });
     await db.prepare("DELETE FROM widgets WHERE id = ?").bind(widgetId).run();
     return;
   }
@@ -2033,6 +2034,7 @@ export async function deleteWidgetDeployment(env: any, guildId: string): Promise
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
     await ensureWidgetsMigrated(db, kv);
+    if (env.RELEASE_QUEUE) await releaseQueueRequest(env, "/discord-widget-invalidate", { guildId });
     await db.prepare("DELETE FROM widgets WHERE guild_id = ?").bind(guildId).run();
     return;
   }

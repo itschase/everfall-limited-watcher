@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-03 - Keep full verified galleries during archive outages
+
+- Preserve up to ten verified listing images in the live fallback and recover full galleries from scans already in the queue.
+- Keep a backup of the Discord message targets and rendering settings after a healthy check. Use verified scans and confirmed delivery receipts to update existing messages without waiting for history to commit. Suppress all mentions, retry unconfirmed edits, and invalidate removed widget targets.
+
 ## 2026-12-03 - Keep verified live listings visible during archive outages
 
 - Serve verified current stock from the existing release queue when the archive database hits its quota. Keep saved history separate, omit prices, and show only saved archive records when verification is stale or blocked.
@@ -385,6 +390,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.4 | 2026-12-03 | Full galleries during archive outages
+
+Verified listings retain all of their supported gallery images when the archive is temporarily unavailable.
+
+### Fixes
+
+- Keep full listing galleries when the archive is temporarily unavailable.
+- Refresh existing tracked Discord announcements and widgets from verified checks while the archive catches up, once their message settings have been saved.
 
 ## 2026.12.03.3 | 2026-12-03 | Live listings stay visible during archive outages
 
