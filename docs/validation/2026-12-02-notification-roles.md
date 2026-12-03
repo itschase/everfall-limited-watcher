@@ -28,3 +28,9 @@
 ## Validation limits
 
 Discord REST and signed interaction fixtures verify the behavior without mutating live server roles or sending test messages. Real member clicks, role hierarchy changes in a live Discord server, and the production one-time rollout have not been exercised by those fixtures. Deployment/build verification is distinct from confirming a live member's successful subscription.
+
+## Deployment follow-up
+
+- The initial production build and both GitHub verification jobs passed. Production configuration checks confirmed the six pre-existing mention-role selections were preserved and the one-time setup began creating roles only for roleless servers.
+- Corrected equal-position role ordering using Discord's snowflake tie-break. Added regression coverage for future invites requesting Manage Roles without Administrator. Existing installation permissions are never upgraded automatically.
+- The final integrated suite passed all 133 tests, followed by lint/type checks, the production build and Worker packaging. A server without Manage Roles remains pending until its owner grants permission or re-authorizes the installation.

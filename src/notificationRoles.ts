@@ -13,6 +13,14 @@ interface CreationIntent { before: string[]; startedAt: number }
 interface Cohort { guildIds: string[]; cursor: number; retry?: string[] }
 const SILVER_COLORS = { primary_color: NOTIFICATION_ROLE_COLOR, secondary_color: null, tertiary_color: null };
 
+// Discord breaks equal numeric positions by snowflake: the older (smaller) ID
+// ranks higher. @everyone remains the lowest role regardless of its ID.
+function roleIsAbove(role: Role, other: Role, guildId: string): boolean {
+  if (role.id === other.id || role.id === guildId) return false;
+  if (other.id === guildId) return true;
+  return role.position > other.position || (role.position === other.position && BigInt(role.id) < BigInt(other.id));
+}
+
 // One coordinator per server serializes creation and member toggles. The separately
 // named rollout coordinator snapshots existing servers once, then processes that cohort.
 export class NotificationRoles {
@@ -32,7 +40,7 @@ export class NotificationRoles {
     return response.status === 204 ? null : response.json();
   }
 
-  private async roles(guildId: string): Promise<{ roles: Role[]; highest: number }> {
+  private async roles(guildId: string): Promise<{ roles: Role[]; highest: Role | null }> {
     const botId = this.env.DISCORD_APPLICATION_ID || this.env.DISCORD_CLIENT_ID;
     const [roles, member] = await Promise.all([
       this.discord(`/guilds/${guildId}/roles`) as Promise<Role[]>,
@@ -41,13 +49,14 @@ export class NotificationRoles {
     const own = roles.filter(role => role.id === guildId || member.roles?.includes(role.id));
     const permissions = own.reduce((bits, role) => bits | BigInt(role.permissions), 0n);
     if (!(permissions & (0x10000000n | 8n))) throw new Error("Grant the bot Manage Roles in Discord before enabling member notification toggles.");
-    return { roles, highest: Math.max(0, ...own.map(role => role.position)) };
+    const highest = own.reduce<Role | null>((top, role) => !top || roleIsAbove(role, top, guildId) ? role : top, null);
+    return { roles, highest };
   }
 
-  private validateTargets(guildId: string, ids: string[], roles: Role[], highest: number, selfService = true) {
+  private validateTargets(guildId: string, ids: string[], roles: Role[], highest: Role | null, selfService = true) {
     for (const id of ids) {
       const role = roles.find(item => item.id === id);
-      if (!role || role.id === guildId || role.managed || role.position >= highest) {
+      if (!role || !highest || role.id === guildId || role.managed || !roleIsAbove(highest, role, guildId)) {
         throw new Error("Every notification mention role must exist below the bot's highest role and be assignable by the bot.");
       }
       if (selfService && BigInt(role.permissions) !== 0n) throw new Error("Self-service notification roles must not grant server permissions. Use a dedicated notification role.");
@@ -59,7 +68,7 @@ export class NotificationRoles {
     const result: NotificationRoleStatus = { enabled: config?.notificationRole?.enabled === true, managedRoleId: config?.notificationRole?.managedRoleId, roleIds: config?.roleIds || [], canEnable: false, canRestyle: false, roles: [] };
     try {
       const { roles, highest } = await this.roles(guildId);
-      if (highest === 0) throw new Error("Move the bot's role above the notification roles in Discord.");
+      if (!highest || highest.id === guildId) throw new Error("Move the bot's role above the notification roles in Discord.");
       this.validateTargets(guildId, result.roleIds, roles, highest, false);
       result.roles = roles.filter(role => result.roleIds.includes(role.id)).map(({ id, name, color }) => ({ id, name, color }));
       result.canRestyle = result.roles.length > 0;
@@ -71,7 +80,7 @@ export class NotificationRoles {
 
   private async ensure(guildId: string, config: GuildConfig): Promise<GuildConfig> {
     const { roles, highest } = await this.roles(guildId);
-    if (highest === 0) throw new Error("Move the bot's role above the notification roles in Discord.");
+    if (!highest || highest.id === guildId) throw new Error("Move the bot's role above the notification roles in Discord.");
     if (config.roleIds.length === 1 && config.roleIds[0] === config.notificationRole?.managedRoleId && !roles.some(role => role.id === config.roleIds[0])) config = { ...config, roleIds: [] };
     if (config.roleIds.length) {
       this.validateTargets(guildId, config.roleIds, roles, highest);

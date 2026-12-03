@@ -1,7 +1,13 @@
 # Changelog
 
+## 2026-12-03 - Notification role ordering and install permissions
+
+- Compare roles with equal numeric positions using Discord's role-ID ordering, including selecting the bot's highest role. Recover a previously created eligible role without creating a duplicate.
+- Guard Manage Roles on future invitation links while keeping Administrator unrequested and leaving existing server permissions unchanged. Explain the installation behavior beside notification-role settings.
+
 ## 2026-12-02 - Personal Discord listing notification roles
 
+- Compare tied Discord role positions using snowflake ordering when choosing the bot's highest role and checking assignability. Recover an already-created EF Limited role below the bot at the same numeric position without creating a duplicate; continue rejecting roles that actually outrank the bot.
 - Add a separate action row below listing announcements for members to toggle their own notification role membership. Defer privately and return an ephemeral confirmation without posting a channel message or mentioning roles.
 - Add matching controls in operator settings and the creator's Admin server details. A one-time snapshot opts in existing servers with no configured mention roles; later servers remain off until enabled manually. Create a permission-free silver EF Limited role only when no mention role exists. Explicitly enabled existing mention roles are reused, checked below the bot's highest role, and never duplicated.
 - Provide a separate confirmed override that previews existing role names and colors before applying the EF Limited name and silver color. Recheck role hierarchy on submission and preserve role permissions and members.
@@ -367,6 +373,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.1 | 2026-12-03 | Notification role setup follows Discord ordering
+
+Notification role setup now recognizes the full role order shown in Discord.
+
+### Fixes
+
+- Recognize notification roles below the bot even when Discord gives them the same position number.
+- Clarify that new installations request role-management access while existing server permissions stay unchanged.
 
 ## 2026.12.02.4 | 2026-12-02 | Choose your listing notification pings
 

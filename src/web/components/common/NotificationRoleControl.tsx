@@ -41,7 +41,7 @@ export function NotificationRoleControl({ guildId, scope, onSaved, disabled = fa
       </div>
     </div>
     {data?.roles.length ? <ul className="space-y-1 break-words text-xs text-zinc-300">{data.roles.map(role => <li key={role.id}>@{role.name} <span className="text-muted-foreground">({role.id})</span></li>)}</ul> : null}
-    <p id={`${id}-status`} className="text-xs text-muted-foreground" role="status">{disabled ? "Save your channel and role selections before changing this setting." : error ? error.message : data?.reason || (isPending ? "Checking role permissions…" : "The bot must have Manage Roles and sit above every notification role. Self-service roles cannot grant server permissions.")}</p>
+    <p id={`${id}-status`} className="text-xs text-muted-foreground" role="status">{disabled ? "Save your channel and role selections before changing this setting." : error ? error.message : data?.reason || (isPending ? "Checking role permissions…" : "New installations request Manage Roles; existing server permissions stay unchanged. The bot must sit above every notification role. Self-service roles cannot grant server permissions.")}</p>
     {save.error && <p className="text-xs text-red-300" role="alert">{save.error.message}</p>}
     <div className="flex flex-wrap gap-2">
       {data?.enabled && !data.roleIds.length && <Button variant="secondary" size="sm" disabled={save.isPending || disabled || !data.canEnable} onClick={() => save.mutate({ enabled: true })}>Retry role setup</Button>}

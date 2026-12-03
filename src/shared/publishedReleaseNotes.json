@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.03.1",
+    "title": "Notification role setup follows Discord ordering",
+    "summary": "Notification role setup now recognizes the full role order shown in Discord.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Recognize notification roles below the bot even when Discord gives them the same position number.",
+      "Clarify that new installations request role-management access while existing server permissions stay unchanged."
+    ]
+  },
+  {
     "version": "2026.12.02.4",
     "title": "Choose your listing notification pings",
     "summary": "Members can now choose whether they receive listing pings when their server enables the option.",

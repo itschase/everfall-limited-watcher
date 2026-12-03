@@ -7,7 +7,7 @@ import { NotificationRoles } from "../../notificationRoles";
 import { notificationRoleRequest, NOTIFICATION_ROLE_COLOR, NOTIFICATION_TOGGLE_ID } from "../../notificationRoleClient";
 import { buildCarDropPayload } from "../presentation";
 import { handleInteraction } from "../../commands";
-import { createSessionToken } from "../../admin";
+import { createSessionToken, BOT_PERMISSIONS } from "../../admin";
 import { handleApiRequest } from "../../api";
 import { getReleaseDestination } from "../../releaseQueueClient";
 
@@ -18,6 +18,12 @@ const bot = "333333333333333333";
 const member = "444444444444444444";
 const roleId = "555555555555555555";
 const secondRole = "666666666666666666";
+
+test("new bot invites request Manage Roles without requesting Administrator", () => {
+  const permissions = BigInt(BOT_PERMISSIONS);
+  assert.notEqual(permissions & (1n << 28n), 0n);
+  assert.equal(permissions & 8n, 0n);
+});
 
 function fixture(t: any) {
   const db = createLocalD1(":memory:");
@@ -141,7 +147,7 @@ test("role hierarchy and permissions are rechecked for enable, assignment and co
   const f = fixture(t);
   await setGuildConfig(f.env, guild, { channelId: "", roleIds: [roleId] });
   const role = f.roles.find(item => item.id === roleId)!;
-  role.position = 10;
+  role.position = 11;
   await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true }), /below/i);
   await assert.rejects(notificationRoleRequest(f.env, guild, "restyle", { confirmation: [{ id: role.id, name: role.name, color: role.color }] }), /below/i);
   role.position = 1;
@@ -166,6 +172,42 @@ test("creation is serialized and an ambiguous creation is recovered without dupl
   assert.deepEqual((await getGuildConfig(f.env, guild))?.roleIds, []);
   await notificationRoleRequest(f.env, guild, "configure", { enabled: true });
   assert.equal(f.creates, 1, "Re-enabling reuses the managed role and its existing members");
+  await f.flush();
+});
+
+test("equal role positions use Discord's snowflake order for enable, toggle, and confirmed styling", async t => {
+  const f = fixture(t);
+  f.roles.find(role => role.id === bot)!.position = 1;
+  const selected = f.roles.find(role => role.id === roleId)!;
+  selected.position = 1;
+  await setGuildConfig(f.env, guild, { channelId: "", roleIds: [roleId] });
+  await notificationRoleRequest(f.env, guild, "configure", { enabled: true });
+  const status = await notificationRoleRequest<{ canEnable: boolean; canRestyle: boolean; roles: Array<{ id: string; name: string; color: number }> }>(f.env, guild, "status");
+  assert.equal(status.canEnable, true, "A newer role at the same numeric position is below the bot");
+  assert.equal(status.canRestyle, true);
+  await notificationRoleRequest(f.env, guild, "toggle", { userId: member, interactionId: future });
+  assert.deepEqual(f.memberRoles.get(member), [roleId]);
+  await notificationRoleRequest(f.env, guild, "restyle", { confirmation: status.roles });
+  assert.equal(selected.name, "EF Limited");
+  await notificationRoleRequest(f.env, guild, "configure", { enabled: false });
+  selected.id = other; // This older ID outranks the bot at the same numeric position.
+  await setGuildConfig(f.env, guild, { channelId: "", roleIds: [other] });
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true }), /below/i);
+  await assert.rejects(notificationRoleRequest(f.env, guild, "restyle", { confirmation: [{ id: selected.id, name: selected.name, color: selected.color }] }), /below/i);
+  await f.flush();
+});
+
+test("role provisioning and recovery accept a new role below the bot at an equal numeric position", async t => {
+  const f = fixture(t);
+  f.roles.find(role => role.id === bot)!.position = 1;
+  await setGuildConfig(f.env, guild, { channelId: "", roleIds: [] });
+  f.setAmbiguous();
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true }), /Disconnected/);
+  await notificationRoleRequest(f.env, guild, "configure", { enabled: true });
+  const config = await getGuildConfig(f.env, guild);
+  assert.equal(config?.notificationRole?.enabled, true);
+  assert.equal(config?.roleIds[0], config?.notificationRole?.managedRoleId);
+  assert.equal(f.creates, 1, "The pending role is recovered without creating a duplicate");
   await f.flush();
 });
 

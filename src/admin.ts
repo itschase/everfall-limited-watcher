@@ -53,6 +53,8 @@ const REDIRECT_PATH = "/auth/callback";
 const SESSION_COOKIE = "everfall_session";
 const OAUTH_STATE_COOKIE = "everfall_oauth_state";
 const OAUTH_STATE_TTL_MS = 600 * 1000;
+// Includes Manage Roles (1 << 28) for optional notification subscriptions.
+// Invite permissions do not upgrade an existing installation automatically.
 export const BOT_PERMISSIONS = "8462935362366544";
 
 class OAuthStateStorageError extends Error {}
