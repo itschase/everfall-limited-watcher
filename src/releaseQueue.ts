@@ -1,7 +1,7 @@
 import { getD1Database } from "./d1";
 import { getGuildConfig } from "./kv";
 import { refreshPresenceAfterCheck } from "./presenceEvents";
-import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus, type ReleaseReceipt, type StoreScan } from "./releaseQueueClient";
+import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus, type ReleaseReceipt, type QueuedPublicListing, type QueuedPublicStock, type StoreScan } from "./releaseQueueClient";
 import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, updateAfterQueuedStoreScan } from "./scraper";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import type { AnnouncementTemplate } from "./shared/presentation";
@@ -14,6 +14,25 @@ const DESTINATION = "destination:";
 const SUSPENDED = "suspended:";
 const READY = "ready";
 const TIMING = "timing";
+const PUBLIC_STOCK = "public-stock:v1";
+const PUBLIC_LIMIT = 10;
+
+function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan, availableIds: string[]) {
+  const listings = new Map(previous.map(listing => [listing.id, listing]));
+  for (const listing of scan.result.listings) {
+    if (!/^\d{1,64}$/.test(listing.id)) continue;
+    listings.set(listing.id, {
+      id: listing.id, name: listing.name.slice(0, 140), description: listing.description.slice(0, 2500),
+      images: listing.images.filter(url => url.length <= 2048 && url.startsWith("https://")).slice(0, 3),
+      detectedAt: listings.get(listing.id)?.detectedAt ?? scan.observedAt,
+      verifiedAt: scan.observedAt,
+    });
+  }
+  const available = new Set(availableIds);
+  return [...listings.values()].filter(listing => available.has(listing.id))
+    .sort((a, b) => b.detectedAt - a.detectedAt || b.verifiedAt - a.verifiedAt)
+    .slice(0, PUBLIC_LIMIT);
+}
 const KNOWN = "known";
 const PRESENTATION = "presentation";
 const UPDATES = "post-scan-updates";
@@ -30,7 +49,7 @@ interface Storage {
   put<T>(key: string, value: T): Promise<void>;
   put(entries: Record<string, unknown>): Promise<void>;
   delete(keys: string | string[]): Promise<unknown>;
-  list<T>(options: { prefix: string; limit?: number }): Promise<Map<string, T>>;
+  list<T>(options: { prefix: string; limit?: number; reverse?: boolean }): Promise<Map<string, T>>;
   getAlarm(): Promise<number | null>;
   setAlarm(time: number): Promise<void>;
 }
@@ -117,6 +136,24 @@ export class ReleaseQueue {
     };
   }
 
+  private async publicStock(): Promise<QueuedPublicStock | null> {
+    const status = await this.status();
+    if (!status.ready || !status.timing?.lastSuccessAt) return null;
+    let listings = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK);
+    if (!listings) {
+      // Recover scans queued before rollout without replaying announcements.
+      listings = [];
+      const scans = await this.storage.list<PendingScan>({ prefix: SCAN, limit: PUBLIC_LIMIT, reverse: true });
+      for (const { scan } of [...scans.values()].reverse()) {
+        if (scan.result.authoritative && scan.observedAt <= status.timing.lastSuccessAt) {
+          listings = mergePublicStock(listings, scan, status.availableIds);
+        }
+      }
+    }
+    const available = new Set(status.availableIds);
+    return { timing: status.timing, availableCount: available.size, listings: listings.filter(listing => available.has(listing.id)) };
+  }
+
   private async accept(scan: StoreScan) {
     const key = `${String(scan.observedAt).padStart(13, "0")}:${scan.id}`;
     const result = { accepted: true, checked: scan.result.listings.length, authoritative: scan.result.authoritative, historyPending: true };
@@ -133,7 +170,7 @@ export class ReleaseQueue {
       if (scan.result.authoritative) {
         for (const id of scan.result.confirmedSoldOutIds || []) if (!observedIds.includes(id)) soldOut.add(id);
       }
-      changes[TIMING] = {
+      const timing = {
         lastCheckedAt: scan.observedAt,
         lastSuccessAt: scan.result.authoritative ? scan.observedAt : previous?.lastSuccessAt ?? null,
         authoritative: scan.result.authoritative,
@@ -143,6 +180,12 @@ export class ReleaseQueue {
         observedIds: scan.result.authoritative ? observedIds : previous?.observedIds ?? [],
         confirmedSoldOutIds: [...soldOut],
       } satisfies Timing;
+      changes[TIMING] = timing;
+      if (scan.result.authoritative) {
+        const existing = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK)
+          ?? (await this.publicStock())?.listings ?? [];
+        changes[PUBLIC_STOCK] = mergePublicStock(existing, scan, timing.availableIds);
+      }
     }
     // Schedule before committing. The alarm and the scheduled worker both
     // recover accepted work if the response or this instance is interrupted.
@@ -343,6 +386,7 @@ export class ReleaseQueue {
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/status") return Response.json(await this.status());
+    if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock()));
     if (request.method !== "POST") return new Response(null, { status: 404 });
     if (path === "/ensure") {
       this.state.waitUntil(this.pump());

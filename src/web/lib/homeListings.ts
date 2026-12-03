@@ -9,5 +9,5 @@ export const homeListingsQuery = queryOptions({
     return data;
   },
   staleTime: 60_000,
-  refetchInterval: query => query.state.data?.archiveFallback ? 60_000 : false,
+  refetchInterval: query => (query.state.data?.archiveFallback || query.state.data?.liveFallback) ? 60_000 : false,
 });

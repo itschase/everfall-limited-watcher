@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.3",
+    "title": "Live listings stay visible during archive outages",
+    "summary": "The site can show verified new listings while the archive catches up.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "See verified in-stock vehicles and open their details even when the archive is temporarily unavailable. If store verification stops, the site shows saved history instead of marking old stock as current."
+    ]
+  },
+  {
     "version": "2026.12.03.2",
     "title": "Choose your notification role source",
     "summary": "Server settings now separate which roles receive listing pings from whether members can toggle those roles themselves.",

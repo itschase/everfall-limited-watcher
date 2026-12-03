@@ -68,10 +68,11 @@ export function HomePage() {
     if (!statusHeartbeat || !listingsData) return;
     const nextVersion = statusHeartbeat.catalogVersion || 0;
     const prevVersion = listingsData.catalogVersion || 0;
-    if (nextVersion > prevVersion) {
+    if (nextVersion > prevVersion ||
+      (statusHeartbeat.historyPending && !nextVersion && !listingsData.archiveFallback && !listingsData.liveFallback)) {
       void queryClient.invalidateQueries({ queryKey: homeListingsQuery.queryKey, exact: true });
     }
-  }, [statusUpdatedAt, statusHeartbeat?.catalogVersion, listingsData?.catalogVersion, queryClient]);
+  }, [statusUpdatedAt, statusHeartbeat?.catalogVersion, statusHeartbeat?.historyPending, listingsData?.catalogVersion, listingsData?.archiveFallback, listingsData?.liveFallback, queryClient]);
 
   useEffect(() => {
     if (presentationData && (statusHeartbeat?.presentationVersion ?? 0) > presentationData.version) {

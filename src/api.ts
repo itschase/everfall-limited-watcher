@@ -126,7 +126,7 @@ import { getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getPresenceSnapshot } from "./presenceSnapshot";
 import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
-import { readReleaseQueueStatus } from "./releaseQueueClient";
+import { readQueuedPublicStock, readReleaseQueueStatus } from "./releaseQueueClient";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -365,6 +365,30 @@ async function getSavedPublicArchive(env: any, origin: string) {
   return { listings, catalogVersion, savedAt: 1796018687088 };
 }
 
+async function getPublicListingsFallback(env: any, origin: string, packageId?: string) {
+  const [archive, stock] = await Promise.all([getSavedPublicArchive(env, origin), readQueuedPublicStock(env)]);
+  const health = stock && getStoreMonitoringHealth(stock.timing);
+  if (!stock || health?.state !== "verification_successful" || (stock.availableCount > 0 && !stock.listings.length)) {
+    return { ...archive, archiveFallback: true as const, archiveSavedAt: archive.savedAt, hasMoreArchive: false };
+  }
+  const version = stock.timing.lastSuccessAt!;
+  const active = stock.listings.map(item => serializeHomeListing({
+    id: item.id, isAvailable: true, firstSeenAt: item.detectedAt,
+    lastSeenAt: item.verifiedAt, lastVerifiedAt: item.verifiedAt,
+    payload: { name: item.name, description: item.description, images: item.images },
+  }, undefined, version));
+  const activeIds = new Set(active.map(item => item.id));
+  const combined = [...active, ...archive.listings.filter(item => !activeIds.has(item.id))];
+  return {
+    listings: packageId ? combined.filter(item => item.id === packageId) : combined.slice(0, 10),
+    catalogVersion: version, liveFallback: true as const,
+    archiveSavedAt: archive.savedAt, hasMoreArchive: combined.length > 10,
+    availableCount: stock.availableCount, soldOutCount: combined.length - active.length,
+    lastCheckedAt: stock.timing.lastCheckedAt, lastSuccessAt: version,
+    scheduledIntervalMs: stock.timing.scheduledIntervalMs, monitorHealth: health,
+  };
+}
+
 async function getCurrentSessionUser(request: Request, env: any): Promise<SessionUser | null> {
   return verifySessionCookie(
     request.headers.get("Cookie"),
@@ -597,8 +621,7 @@ export async function handleApiRequest(
       return null;
     });
     if (!recent) {
-      const saved = await getSavedPublicArchive(env, origin);
-      return json({ listings: saved.listings, catalogVersion: saved.catalogVersion, hasMoreArchive: false, archiveFallback: true, archiveSavedAt: saved.savedAt });
+      return json(await getPublicListingsFallback(env, origin));
     }
     const { records, overrides, version, summary } = recent;
     const listings = records.map(record => serializeHomeListing(record, overrides[record.id], version));
@@ -668,14 +691,27 @@ export async function handleApiRequest(
       }
     }
 
-    await ensureHistoricalKnownListingsPreserved(env, origin);
-    const [snapshot, monitorStatus, presentationBundle, overridesMap, botHealth] = await Promise.all([
+    const inputs = await ensureHistoricalKnownListingsPreserved(env, origin).then(() => Promise.all([
       getCatalogSnapshot(env),
       getMonitorStatus(env),
       getPresentationConfig(env),
       getListingOverridesMap(env),
       checkBotHealthSnapshot(env, false),
-    ]);
+    ])).catch(error => {
+      if (!databaseUnavailableReason(error)) throw error;
+      return null;
+    });
+    if (!inputs) {
+      const fallback = await getPublicListingsFallback(env, origin);
+      const availableCount = fallback.availableCount ?? 0;
+      const soldOutCount = fallback.soldOutCount ?? fallback.listings.length;
+      return json({
+        monitorStatus: null, monitorHealth: ARCHIVE_MODE_HEALTH, botStatus: "offline",
+        lastCheckedAt: null, lastSuccessAt: null, ...fallback,
+        availableCount, soldOutCount, totalCount: availableCount + soldOutCount,
+      });
+    }
+    const [snapshot, monitorStatus, presentationBundle, overridesMap, botHealth] = inputs;
 
     const sorted = [...snapshot.records].sort((a, b) => b.firstSeenAt - a.firstSeenAt);
     const limited = sorted.slice(0, 10).map((r) => serializeListing(r, overridesMap[r.id] || null));
@@ -730,11 +766,13 @@ export async function handleApiRequest(
       getListingOverride(env, packageId),
     ])).catch(async error => {
       if (!databaseUnavailableReason(error)) throw error;
-      const saved = await getSavedPublicArchive(env, origin);
-      const listing = saved.listings.find(item => item.id === packageId);
+      const fallback = await getPublicListingsFallback(env, origin, packageId);
+      const listing = fallback.listings.find(item => item.id === packageId);
       if (!listing) throw error;
-      return json({ ok: true, listing, monitorStatus: null, monitorHealth: ARCHIVE_MODE_HEALTH,
-        publicOrigin: resolvePublicOrigin(env, origin), archiveFallback: true, archiveSavedAt: saved.savedAt });
+      return json({ ok: true, listing, monitorStatus: null,
+        monitorHealth: listing.isAvailable ? fallback.monitorHealth : ARCHIVE_MODE_HEALTH,
+        publicOrigin: resolvePublicOrigin(env, origin), archiveFallback: !listing.isAvailable,
+        liveFallback: listing.isAvailable, archiveSavedAt: fallback.archiveSavedAt });
     });
     if (detail instanceof Response) return detail;
     const [record, monitorStatus, override] = detail;

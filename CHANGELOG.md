@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-03 - Keep verified live listings visible during archive outages
+
+- Serve verified current stock from the existing release queue when the archive database hits its quota. Keep saved history separate, omit prices, and show only saved archive records when verification is stale or blocked.
+- Recover scans already queued at rollout without resending Discord alerts. Refresh the homepage during fallback and keep direct links working for current listings.
+
 ## 2026-12-03 - Separate notification role source from member toggles
 
 - Add an explicit existing-role versus managed EF Limited source choice in operator and Admin server controls. Infer older configurations as managed when roleless or using only their recorded managed role, and as existing when custom mention roles are selected.
@@ -380,6 +385,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.3 | 2026-12-03 | Live listings stay visible during archive outages
+
+The site can show verified new listings while the archive catches up.
+
+### Fixes
+
+- See verified in-stock vehicles and open their details even when the archive is temporarily unavailable. If store verification stops, the site shows saved history instead of marking old stock as current.
 
 ## 2026.12.03.2 | 2026-12-03 | Choose your notification role source
 

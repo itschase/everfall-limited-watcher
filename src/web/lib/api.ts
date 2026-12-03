@@ -214,6 +214,7 @@ export interface ListingDeliveryReceipt {
 export interface SavedArchiveState {
   archiveFallback?: boolean;
   archiveSavedAt?: number;
+  liveFallback?: boolean;
 }
 
 export type HomeListingsResponse = Pick<PublicListingsResponse, "listings" | "catalogVersion" | "hasMoreArchive"> & SavedArchiveState;

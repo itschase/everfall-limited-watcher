@@ -134,12 +134,31 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   const ids = await app.fetch(new Request(`${origin}/api/public/current-vehicle-ids`), env, state);
   assert.deepEqual(await ids.json(), { ids: [listingId] });
 
+  const homeUrl = new URL("/api/public/home-listings", origin);
+  const readHome = () => app.fetch(new Request(homeUrl), env, state);
+  for (const oldDeployment of [false, true]) {
+    if (oldDeployment) values.delete("public-stock:v1");
+    const home = await readHome();
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get("Cache-Control")!, /no-store/);
+    const data = await home.json() as any;
+    assert.equal(data.liveFallback, true);
+    assert.equal(data.listings[0].id, listingId);
+    assert.equal(data.listings[0].isAvailable, true);
+    assert.equal(data.listings[0].price, undefined);
+    assert.ok(data.listings.some((item: any) => item.id === "7815813" && !item.isAvailable));
+    const detail = await app.fetch(new Request(`${origin}/api/public/history/${listingId}`), env, state);
+    assert.equal((await detail.json() as any).listing.isAvailable, true);
+  }
+  assert.equal(sends.length, 2);
+
   // A second verified scan catches a sellout before D1 recovers.
   assert.equal((await post({
     ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 1,
     listings: [], confirmedSoldOutIds: [listingId],
   })).status, 202);
   await flush();
+  assert.equal(((await (await readHome()).json()) as any).listings.some((item: any) => item.id === listingId && item.isAvailable), false);
   offline = false;
   await queue.alarm();
   await queue.alarm();
@@ -276,7 +295,7 @@ test("an exhausted database budget preserves public archive access while monitor
   assert.equal((await history.json() as any).items[0].id, "7815819");
   assert.equal((await read("/api/listing-prices", sessionCookie)).status, 503);
   assert.equal((await read("/api/public/heartbeat")).status, 503);
-  assert.equal((await read("/api/public/listings")).status, 503);
+  assert.equal((await (await read("/api/public/listings")).json() as any).archiveFallback, true);
 
   const syncRequest = (body: string) => new Request(`${origin}/cron`, {
     method: "POST", body,

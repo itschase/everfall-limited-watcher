@@ -31,6 +31,24 @@ export interface ReleaseQueueStatus {
   release?: PresenceRelease;
 }
 
+export interface QueuedPublicListing {
+  id: string;
+  name: string;
+  description: string;
+  images: string[];
+  detectedAt: number;
+  verifiedAt: number;
+}
+export interface QueuedPublicStock {
+  timing: StoreCheckTiming;
+  availableCount: number;
+  listings: QueuedPublicListing[];
+}
+export async function readQueuedPublicStock(env: QueueBinding) {
+  if (!env.RELEASE_QUEUE) return null;
+  return releaseQueueRequest<QueuedPublicStock | null>(env, "/public-stock").catch(() => null);
+}
+
 export interface ReleaseReceipt {
   guildId: string;
   listingId: string;
