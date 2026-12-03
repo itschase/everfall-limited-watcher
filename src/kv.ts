@@ -31,6 +31,7 @@ async function syncReleasePresentation(env: any, bundle: PresentationConfigBundl
   if (!env.RELEASE_QUEUE) return;
   await releaseQueueRequest(env, "/presentation", {
     template: bundle.announcements.inStock,
+    soldOutTemplate: bundle.announcements.soldOut,
     intervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
     updatedAt: bundle.updatedAt,
   }).catch(() => console.warn("Could not refresh the release announcement template."));

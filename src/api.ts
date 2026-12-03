@@ -368,22 +368,22 @@ async function getSavedPublicArchive(env: any, origin: string) {
 async function getPublicListingsFallback(env: any, origin: string, packageId?: string) {
   const [archive, stock] = await Promise.all([getSavedPublicArchive(env, origin), readQueuedPublicStock(env)]);
   const health = stock && getStoreMonitoringHealth(stock.timing);
-  if (!stock || health?.state !== "verification_successful" || (stock.availableCount > 0 && !stock.listings.length)) {
-    return { ...archive, archiveFallback: true as const, archiveSavedAt: archive.savedAt, hasMoreArchive: false };
-  }
-  const version = stock.timing.lastSuccessAt!;
-  const active = stock.listings.map(item => serializeHomeListing({
-    id: item.id, isAvailable: true, firstSeenAt: item.detectedAt,
+  if (!stock) return { ...archive, archiveFallback: true as const, archiveSavedAt: archive.savedAt, hasMoreArchive: false };
+  const live = health?.state === "verification_successful" &&
+    (!stock.availableCount || stock.listings.some(item => !item.soldOutAt));
+  const version = stock.timing.lastSuccessAt ?? archive.catalogVersion;
+  const current = stock.listings.filter(item => live || item.soldOutAt).map(item => serializeHomeListing({
+    id: item.id, isAvailable: !item.soldOutAt, firstSeenAt: item.detectedAt, soldOutAt: item.soldOutAt,
     lastSeenAt: item.verifiedAt, lastVerifiedAt: item.verifiedAt,
     payload: { name: item.name, description: item.description, images: item.images },
   }, undefined, version));
-  const activeIds = new Set(active.map(item => item.id));
-  const combined = [...active, ...archive.listings.filter(item => !activeIds.has(item.id))];
+  const currentIds = new Set(current.map(item => item.id));
+  const combined = [...current, ...archive.listings.filter(item => !currentIds.has(item.id))];
   return {
     listings: packageId ? combined.filter(item => item.id === packageId) : combined.slice(0, 10),
-    catalogVersion: version, liveFallback: true as const,
+    catalogVersion: version, liveFallback: live, archiveFallback: live ? undefined : true as const,
     archiveSavedAt: archive.savedAt, hasMoreArchive: combined.length > 10,
-    availableCount: stock.availableCount, soldOutCount: combined.length - active.length,
+    availableCount: live ? stock.availableCount : 0, soldOutCount: combined.filter(item => !item.isAvailable).length,
     lastCheckedAt: stock.timing.lastCheckedAt, lastSuccessAt: version,
     scheduledIntervalMs: stock.timing.scheduledIntervalMs, monitorHealth: health,
   };

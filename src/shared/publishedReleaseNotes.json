@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.5",
+    "title": "Confirmed sellouts stay visible",
+    "summary": "Verified sellouts remain visible even when the archive is temporarily unavailable.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep sold-out vehicles and their galleries visible, and use confirmed stock changes in existing Discord messages."
+    ]
+  },
+  {
     "version": "2026.12.03.4",
     "title": "Full galleries during archive outages",
     "summary": "Verified listings retain all of their supported gallery images when the archive is temporarily unavailable.",

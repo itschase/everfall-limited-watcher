@@ -43,8 +43,9 @@ test("verified releases arrive and notify Discord without D1, then replay histor
         for (const [id, data] of Object.entries(typeof key === "string" ? { [key]: value } : key)) values.set(id, structuredClone(data));
       },
       async delete(keys: string | string[]) { for (const key of [keys].flat()) values.delete(key); },
-      async list<T>({ prefix, limit }: { prefix: string; limit?: number }) {
-        return new Map([...values.keys()].sort().filter(key => key.startsWith(prefix)).slice(0, limit)
+      async list<T>({ prefix, limit, reverse }: { prefix: string; limit?: number; reverse?: boolean }) {
+        const keys = [...values.keys()].sort();
+        return new Map((reverse ? keys.reverse() : keys).filter(key => key.startsWith(prefix)).slice(0, limit)
           .map(key => [key, structuredClone(values.get(key)) as T]));
       },
       async getAlarm() { return alarm; },
@@ -149,7 +150,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   const homeUrl = new URL("/api/public/home-listings", origin);
   const readHome = () => app.fetch(new Request(homeUrl), env, state);
   for (const oldDeployment of [false, true]) {
-    if (oldDeployment) values.delete("public-stock:v2");
+    if (oldDeployment) values.delete("public-stock:v3");
     const home = await readHome();
     assert.equal(home.status, 200);
     assert.match(home.headers.get("Cache-Control")!, /no-store/);
@@ -181,15 +182,10 @@ test("verified releases arrive and notify Discord without D1, then replay histor
     assert.deepEqual(edit.payload.allowed_mentions.roles, []);
     assert.doesNotMatch(JSON.stringify(edit.payload), /92\.00|92 USD/);
   }
-  // Widget removal must apply to fallback even before the archive can update.
-  await queue.fetch(new Request("https://releases.internal/discord-widget-invalidate", {
-    method: "POST", body: JSON.stringify({ widgetId: first + ":" + channel }),
-  }));
   queue = new ReleaseQueue(state, appEnv);
   assert.equal((await post(onceMore)).status, 202);
   await flush();
-  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message]);
-  captureFallbackEdits = false;
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message, widgetId]);
   assert.equal(sends.length, 2);
 
   // A later verified scan catches a sellout before D1 recovers.
@@ -198,7 +194,29 @@ test("verified releases arrive and notify Discord without D1, then replay histor
     listings: [], confirmedSoldOutIds: [listingId],
   })).status, 202);
   await flush();
-  assert.equal(((await (await readHome()).json()) as any).listings.some((item: any) => item.id === listingId && item.isAvailable), false);
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message, widgetId, message, widgetId]);
+  assert.match(JSON.stringify(fallbackEdits.at(-2)?.payload), /sold out/i);
+  assert.match(JSON.stringify(fallbackEdits.at(-1)?.payload), /sold out/i);
+  // Recover the same confirmed sale on a cold deployment and preserve its gallery.
+  for (const cold of [false, true]) {
+    if (cold) values.delete("public-stock:v3");
+    const body = await (await readHome()).json() as any;
+    const listing = body.listings.find((item: any) => item.id === listingId);
+    assert.ok(listing, cold ? "reconstructed sold-out listing is missing" : "saved sold-out listing is missing");
+    assert.equal(listing.isAvailable, false);
+    assert.equal(listing.soldOutAt, observedAt + 6_000);
+    assert.deepEqual(listing.images, normal.listings[0].images);
+    const detail = await app.fetch(new Request(`${origin}/api/public/history/${listingId}`), env, state);
+    assert.equal((await detail.json() as any).listing.isAvailable, false);
+  }
+  // A further verified scan does not re-alert or re-edit a confirmed sellout.
+  await queue.fetch(new Request("https://releases.internal/discord-widget-invalidate", {
+    method: "POST", body: JSON.stringify({ widgetId: first + ":" + channel }),
+  }));
+  assert.equal((await post({ ...normal, scanId: crypto.randomUUID(), observedAt: observedAt + 8_000, listings: [] })).status, 202);
+  await flush();
+  assert.equal(fallbackEdits.length, 6);
+  captureFallbackEdits = false;
   offline = false;
   for (let step = 0; step < 8; step++) await queue.alarm();
   assert.equal(sends.length, 2);

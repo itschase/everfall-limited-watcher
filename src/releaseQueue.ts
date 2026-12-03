@@ -4,7 +4,7 @@ import { refreshPresenceAfterCheck } from "./presenceEvents";
 import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus, type ReleaseReceipt, type QueuedPublicListing, type QueuedPublicStock, type StoreScan } from "./releaseQueueClient";
 import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, updateAfterQueuedStoreScan } from "./scraper";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
-import type { AnnouncementTemplate } from "./shared/presentation";
+import { DEFAULT_SOLD_OUT_TEMPLATE, type AnnouncementTemplate } from "./shared/presentation";
 import type { PresenceRelease } from "./shared/richPresence";
 import { databaseUnavailableReason } from "./databaseAvailability";
 import { loadDiscordContinuity, refreshContinuityEmbed, refreshContinuityWidget, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
@@ -17,10 +17,11 @@ const DESTINATION = "destination:";
 const SUSPENDED = "suspended:";
 const READY = "ready";
 const TIMING = "timing";
-const PUBLIC_STOCK = "public-stock:v2";
+const PUBLIC_STOCK = "public-stock:v3";
+const PRIOR_PUBLIC_STOCK = "public-stock:v2";
 const PUBLIC_LIMIT = 10;
 
-function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan, availableIds: string[]) {
+function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan) {
   const listings = new Map(previous.map(listing => [listing.id, listing]));
   for (const listing of scan.result.listings) {
     if (!/^\d{1,64}$/.test(listing.id)) continue;
@@ -31,10 +32,15 @@ function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan, avai
       verifiedAt: scan.observedAt,
     });
   }
-  const available = new Set(availableIds);
-  return [...listings.values()].filter(listing => available.has(listing.id))
-    .sort((a, b) => b.detectedAt - a.detectedAt || b.verifiedAt - a.verifiedAt)
-    .slice(0, PUBLIC_LIMIT);
+  const observed = new Set(scan.result.listings.map(listing => listing.id));
+  for (const id of scan.result.confirmedSoldOutIds ?? []) {
+    const listing = listings.get(id);
+    if (!listing || observed.has(id) || listing.soldOutAt) continue;
+    listings.set(id, { ...listing, verifiedAt: scan.observedAt, soldOutAt: scan.observedAt });
+  }
+  const sorted = [...listings.values()].sort((a, b) => b.detectedAt - a.detectedAt || b.verifiedAt - a.verifiedAt);
+  return [...sorted.filter(listing => !listing.soldOutAt).slice(0, PUBLIC_LIMIT),
+    ...sorted.filter(listing => listing.soldOutAt).slice(0, PUBLIC_LIMIT)];
 }
 const KNOWN = "known";
 const PRESENTATION = "presentation";
@@ -73,6 +79,7 @@ interface Timing {
 
 interface Presentation {
   template: AnnouncementTemplate;
+  soldOutTemplate?: AnnouncementTemplate;
   intervalMs: number;
   updatedAt: number;
 }
@@ -144,22 +151,27 @@ export class ReleaseQueue {
     };
   }
 
-  private async publicStock(): Promise<QueuedPublicStock | null> {
+  private async publicStock(persistRebuild = false): Promise<QueuedPublicStock | null> {
     const status = await this.status();
     if (!status.ready || !status.timing?.lastSuccessAt) return null;
     let listings = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK);
     if (!listings) {
       // Recover scans queued before rollout without replaying announcements.
+      const previous = await this.storage.get<QueuedPublicListing[]>(PRIOR_PUBLIC_STOCK) ?? [];
       listings = [];
-      const scans = await this.storage.list<PendingScan>({ prefix: SCAN, limit: PUBLIC_LIMIT, reverse: true });
-      for (const { scan } of [...scans.values()].reverse()) {
+      const scans = await this.storage.list<PendingScan>({ prefix: SCAN, limit: 40, reverse: true });
+      for (const [, { scan }] of [...scans.entries()].sort(([left], [right]) => left.localeCompare(right))) {
         if (scan.result.authoritative && scan.observedAt <= status.timing.lastSuccessAt) {
-          listings = mergePublicStock(listings, scan, status.availableIds);
+          listings = mergePublicStock(listings, scan);
         }
       }
+      const restored = new Set(listings.map(item => item.id));
+      listings.push(...previous.filter(item => !restored.has(item.id) && status.availableIds.includes(item.id)));
+      if (persistRebuild) await this.storage.put(PUBLIC_STOCK, listings);
     }
     const available = new Set(status.availableIds);
-    return { timing: status.timing, availableCount: available.size, listings: listings.filter(listing => available.has(listing.id)) };
+    return { timing: status.timing, availableCount: available.size,
+      listings: listings.filter(listing => listing.soldOutAt ? !available.has(listing.id) : available.has(listing.id)) };
   }
 
   private async accept(scan: StoreScan) {
@@ -176,7 +188,9 @@ export class ReleaseQueue {
       const observedIds = scan.result.listings.map(listing => listing.id);
       const soldOut = new Set(previous?.confirmedSoldOutIds || []);
       if (scan.result.authoritative) {
-        for (const id of scan.result.confirmedSoldOutIds || []) if (!observedIds.includes(id)) soldOut.add(id);
+        const observed = new Set(observedIds);
+        for (const id of observed) soldOut.delete(id);
+        for (const id of scan.result.confirmedSoldOutIds || []) if (!observed.has(id)) soldOut.add(id);
       }
       const timing = {
         lastCheckedAt: scan.observedAt,
@@ -192,7 +206,7 @@ export class ReleaseQueue {
       if (scan.result.authoritative) {
         const existing = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK)
           ?? (await this.publicStock())?.listings ?? [];
-        changes[PUBLIC_STOCK] = mergePublicStock(existing, scan, timing.availableIds);
+        changes[PUBLIC_STOCK] = mergePublicStock(existing, scan);
       }
     }
     // Schedule before committing. The alarm and the scheduled worker both
@@ -215,7 +229,7 @@ export class ReleaseQueue {
       [READY]: true,
     };
     if (!await this.storage.get(PRESENTATION)) changes[PRESENTATION] = {
-      template: baseline.template, intervalMs: baseline.intervalMs, updatedAt: baseline.updatedAt,
+      template: baseline.template, soldOutTemplate: baseline.soldOutTemplate, intervalMs: baseline.intervalMs, updatedAt: baseline.updatedAt,
     };
     for (const [guildId, destination] of Object.entries(baseline.destinations)) {
       // A concurrent configuration save publishes its own committed route.
@@ -356,7 +370,7 @@ export class ReleaseQueue {
     };
     const timing = await this.storage.get<Timing>(TIMING);
     if (!timing || timing.lastSuccessAt !== at) return;
-    const nonempty = !stock.availableCount || stock.listings.length > 0;
+    const nonempty = !stock.availableCount || stock.listings.some(item => !item.soldOutAt);
     const [saved, receipts, pendingScans] = await Promise.all([
       this.storage.get<DiscordContinuity>(CONTINUITY),
       this.storage.list<EmbedTarget>({ prefix: RECEIPT, limit: 100 }),
@@ -383,8 +397,8 @@ export class ReleaseQueue {
     for (const item of stock.listings) {
       const previous = records.get(item.id);
       records.set(item.id, {
-        id: item.id, isAvailable: true, firstSeenAt: previous?.firstSeenAt ?? item.detectedAt,
-        lastVerifiedAt: item.verifiedAt, soldOutAt: undefined,
+        id: item.id, isAvailable: !item.soldOutAt, firstSeenAt: previous?.firstSeenAt ?? item.detectedAt,
+        lastVerifiedAt: item.verifiedAt, soldOutAt: item.soldOutAt,
         payload: { name: item.name, description: item.description, images: item.images,
           url: "https://store.everfallcommunity.com/package/" + item.id },
         override: previous?.override ?? null,
@@ -414,8 +428,10 @@ export class ReleaseQueue {
     for (const ref of embeds.values()) {
       const item = observed.get(ref.listingId);
       const record = records.get(ref.listingId);
-      const soldOut = Boolean(confirmedSoldOut.has(ref.listingId) && record && saved?.soldOutTemplate);
-      if ((!item || item.verifiedAt !== at) && !soldOut) continue;
+      const soldOut = Boolean(confirmedSoldOut.has(ref.listingId) && record && record.soldOutAt);
+      if (!soldOut && (!item || item.soldOutAt || item.verifiedAt !== at)) continue;
+      const soldOutKey = soldOut ? "discord-sold-out:" + ref.messageId + ":" + record!.soldOutAt : null;
+      if (soldOutKey && await this.storage.get<boolean>(soldOutKey)) continue;
       if (ref.timestamp >= at || !ref.messageId || attempts >= REFRESH_LIMIT) continue;
       // Check (and preserve) the current stored server settings.
       if (await this.storage.get(SUSPENDED + ref.guildId)) continue;
@@ -423,15 +439,17 @@ export class ReleaseQueue {
       if (!destination || destination.channelId !== ref.channelId) continue;
       const source = item ?? record!.payload;
       if (!source?.name) continue;
-      await once("embed:" + ref.messageId, () => refreshContinuityEmbed(
-        this.env, ref, {
+      await once("embed:" + ref.messageId, async () => {
+        const result = await refreshContinuityEmbed(this.env, ref, {
           id: ref.listingId, name: source.name!, description: source.description || "",
           url: "https://store.everfallcommunity.com/package/" + ref.listingId,
           images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
           detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
-        }, soldOut ? saved!.soldOutTemplate : presentation.template,
-        stamp, presentation.intervalMs, destination.roleIds, saved?.overrides[ref.listingId],
-      ));
+        }, soldOut ? presentation.soldOutTemplate ?? saved?.soldOutTemplate ?? DEFAULT_SOLD_OUT_TEMPLATE : presentation.template,
+        stamp, presentation.intervalMs, destination.roleIds, saved?.overrides[ref.listingId]);
+        if (soldOutKey && result !== "retry") await this.storage.put(soldOutKey, true);
+        return result;
+      });
     }
 
     if (!nonempty || !saved || [...records.values()].filter(record => record.isAvailable).length < stock.availableCount) {
@@ -546,7 +564,7 @@ export class ReleaseQueue {
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/status") return Response.json(await this.status());
-    if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock()));
+    if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock(true)));
     if (request.method !== "POST") return new Response(null, { status: 404 });
     if (path === "/ensure") {
       this.state.waitUntil(this.pump());

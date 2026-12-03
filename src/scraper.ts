@@ -3039,6 +3039,7 @@ export async function loadReleaseQueueBaseline(env: any) {
     availableIds: catalog.records.filter(item => item.isAvailable).map(item => item.id),
     destinations: Object.fromEntries(guilds.filter(item => item.destination).map(item => [item.guildId, item.destination!])),
     template: presentation.announcements.inStock,
+    soldOutTemplate: presentation.announcements.soldOut,
     updatedAt: presentation.updatedAt,
     intervalMs: getStoreCheckIntervalMs(presentation.pages?.site),
     status,

@@ -38,6 +38,7 @@ export interface QueuedPublicListing {
   images: string[];
   detectedAt: number;
   verifiedAt: number;
+  soldOutAt?: number;
 }
 export interface QueuedPublicStock {
   timing: StoreCheckTiming;

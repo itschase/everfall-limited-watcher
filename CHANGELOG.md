@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Preserve confirmed sellouts during archive outages
+
+- Keep verified sold-out listings and galleries in the public queue and update tracked Discord messages and widgets from the same state without new notifications.
+
 ## 2026-12-03 - Keep full verified galleries during archive outages
 
 - Preserve up to ten verified listing images in the live fallback and recover full galleries from scans already in the queue.
@@ -390,6 +394,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.5 | 2026-12-03 | Confirmed sellouts stay visible
+
+Verified sellouts remain visible even when the archive is temporarily unavailable.
+
+### Fixes
+
+- Keep sold-out vehicles and their galleries visible, and use confirmed stock changes in existing Discord messages.
 
 ## 2026.12.03.4 | 2026-12-03 | Full galleries during archive outages
 
