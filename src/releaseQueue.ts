@@ -4,10 +4,9 @@ import { refreshPresenceAfterCheck } from "./presenceEvents";
 import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus, type ReleaseReceipt, type QueuedPublicListing, type QueuedPublicStock, type StoreScan } from "./releaseQueueClient";
 import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, updateAfterQueuedStoreScan } from "./scraper";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
-import { DEFAULT_SOLD_OUT_TEMPLATE, type AnnouncementTemplate } from "./shared/presentation";
+import type { AnnouncementTemplate } from "./shared/presentation";
 import type { PresenceRelease } from "./shared/richPresence";
-import { databaseUnavailableReason } from "./databaseAvailability";
-import { loadDiscordContinuity, refreshContinuityEmbed, refreshContinuityWidget, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
+import { findPublishedSellouts, loadDiscordContinuity, readLegacyWidgetTargets, refreshContinuityEmbed, refreshContinuityWidget, refreshLegacyWidgetStock, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
 import { getStoreMonitoringHealth } from "./shared/storeMonitoring";
 
 const SCAN = "scan:";
@@ -50,6 +49,8 @@ const CONTINUITY = "discord-continuity:v1";
 const CONTINUITY_EPOCH = "discord-continuity:epoch";
 const REFRESHED = "discord-continuity:refreshed";
 const RECEIPT = "discord-continuity:receipt:";
+const DISCOVERY = "discord-continuity:discovery:";
+const WIDGET_INVALID = "discord-continuity:widget-invalid:";
 const REFRESH_LIMIT = 12;
 
 interface QueuedPresenceRelease extends PresenceRelease {
@@ -351,6 +352,9 @@ export class ReleaseQueue {
   private async dropContinuityWidgets(match: { widgetId?: string; guildId?: string }) {
     const continuity = await this.storage.get<DiscordContinuity>(CONTINUITY);
     const change: Record<string, unknown> = { [CONTINUITY_EPOCH]: crypto.randomUUID() };
+    // A retired message must not reappear from the older KV registry.
+    if (match.widgetId) change[WIDGET_INVALID + match.widgetId] = true;
+    if (match.guildId) change[WIDGET_INVALID + "guild:" + match.guildId] = true;
     if (continuity) {
       continuity.widgets = continuity.widgets.filter(widget => widget.id !== match.widgetId && widget.guildId !== match.guildId);
       change[CONTINUITY] = continuity;
@@ -384,6 +388,28 @@ export class ReleaseQueue {
       if (!ref.messageId) continue;
       const key = ref.guildId + ":" + ref.listingId;
       if (!embeds.has(key) || embeds.get(key)!.timestamp < ref.timestamp) embeds.set(key, ref);
+    }
+
+    const soldRecently = stock.listings.filter(item => item.soldOutAt && at - item.soldOutAt <= 24 * 60 * 60_000);
+    if (soldRecently.length) {
+      const configured = await this.storage.list<ReleaseDestination | null>({ prefix: DESTINATION, limit: 30 });
+      let probes = 0;
+      for (const [key, destination] of configured) {
+        if (!destination?.channelId || probes >= 8) continue;
+        const guildId = key.slice(DESTINATION.length);
+        if (await this.storage.get(SUSPENDED + guildId)) continue;
+        const missing = soldRecently.filter(item => !embeds.has(guildId + ":" + item.id));
+        if (!missing.length || !await stillCurrent()) continue;
+        const discoveredAt = await this.storage.get<number>(DISCOVERY + guildId);
+        if (discoveredAt === at) continue;
+        await this.storage.put(DISCOVERY + guildId, at);
+        probes++;
+        for (const ref of await findPublishedSellouts(this.env, guildId, destination.channelId, missing).catch(() => [])) {
+          const key = guildId + ":" + ref.listingId;
+          embeds.set(key, ref);
+          await this.storage.put(RECEIPT + key, ref);
+        }
+      }
     }
 
     const stamp = { checkedAt: at, lastSuccessAt: at, authoritative: true };
@@ -445,13 +471,26 @@ export class ReleaseQueue {
           url: "https://store.everfallcommunity.com/package/" + ref.listingId,
           images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
           detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
-        }, soldOut ? presentation.soldOutTemplate ?? saved?.soldOutTemplate ?? DEFAULT_SOLD_OUT_TEMPLATE : presentation.template,
-        stamp, presentation.intervalMs, destination.roleIds, saved?.overrides[ref.listingId]);
+        }, stamp);
         if (soldOutKey && result !== "retry") await this.storage.put(soldOutKey, true);
         return result;
       });
     }
 
+    if (nonempty && !saved && soldRecently.length) {
+      // Until the first healthy D1 check, the pre-migration KV registry can
+      // identify older widgets. Only patch a verified bot-owned message whose
+      // existing field directly references the confirmed sold-out package.
+      for (const widget of await readLegacyWidgetTargets(this.env).catch(() => [])) {
+        if (attempts >= REFRESH_LIMIT) break;
+        if (await this.storage.get(SUSPENDED + widget.guildId) ||
+          await this.storage.get(WIDGET_INVALID + widget.id) ||
+          await this.storage.get(WIDGET_INVALID + "guild:" + widget.guildId) ||
+          !await this.storage.get(DESTINATION + widget.guildId)) continue;
+        await once("widget:" + widget.messageId, () =>
+          refreshLegacyWidgetStock(this.env, widget, soldRecently, stock.availableCount, at));
+      }
+    }
     if (!nonempty || !saved || [...records.values()].filter(record => record.isAvailable).length < stock.availableCount) {
       report();
       return;
@@ -476,12 +515,14 @@ export class ReleaseQueue {
   }
 
   private async drain() {
+    let continuityPresentation: Presentation | undefined;
     try {
       await this.seed();
       // A database outage must not prevent configured destinations from sending.
       await this.repairRoutes().catch(() => {});
       const presentation = await this.storage.get<Presentation>(PRESENTATION);
       if (!presentation) throw new Error("Release presentation is missing.");
+      continuityPresentation = presentation;
       const dispatch = await this.storage.list({ prefix: DISPATCH, limit: 10 });
       for (const dispatchKey of dispatch.keys()) {
         const key = SCAN + dispatchKey.slice(DISPATCH.length);
@@ -499,20 +540,15 @@ export class ReleaseQueue {
       // Replay in the order observed, and only after the receipts are saved.
       const scans = await this.storage.list<PendingScan>({ prefix: SCAN, limit: 1 });
       for (const [key, job] of scans) {
-        if (await this.storage.get(DISPATCH + key.slice(SCAN.length))) break;
-        const receipts = (job.deliveries || []).flatMap(delivery => delivery.receipt ? [delivery.receipt] : []);
-        let persisted;
-        try {
-          persisted = await persistQueuedStoreScan(this.env, job.scan, receipts, async () => {
-            const timing = await this.storage.get<Timing>(TIMING);
-            return timing?.lastSuccessAt === job.scan.observedAt && timing.lastCheckedAt === job.scan.observedAt;
-          });
-        } catch (error) {
-          if (databaseUnavailableReason(error) || !getD1Database(this.env)) {
-            await this.refreshDiscordWithoutArchive(presentation).catch(() => console.warn("Discord continuity refresh will retry"));
-          }
-          throw error;
+        if (await this.storage.get(DISPATCH + key.slice(SCAN.length))) {
+          await this.refreshDiscordWithoutArchive(presentation).catch(() => console.warn("Discord continuity refresh will retry"));
+          break;
         }
+        const receipts = (job.deliveries || []).flatMap(delivery => delivery.receipt ? [delivery.receipt] : []);
+        const persisted = await persistQueuedStoreScan(this.env, job.scan, receipts, async () => {
+          const timing = await this.storage.get<Timing>(TIMING);
+          return timing?.lastSuccessAt === job.scan.observedAt && timing.lastCheckedAt === job.scan.observedAt;
+        });
         if (job.scan.result.authoritative) {
           const pending = await this.storage.get<string[]>(UPDATES) || [];
           await this.storage.put(UPDATES, [...new Set([...pending, ...persisted.soldOutIds])]);
@@ -524,7 +560,7 @@ export class ReleaseQueue {
       if (!scans.size) {
         const soldOutIds = await this.storage.get<string[]>(UPDATES);
         if (soldOutIds) {
-          try {
+          {
             await updateAfterQueuedStoreScan(this.env, soldOutIds);
             if (this.env.DISCORD_BOT_TOKEN) {
               const epoch = await this.storage.get<string>(CONTINUITY_EPOCH);
@@ -537,11 +573,6 @@ export class ReleaseQueue {
               const current = await this.storage.list<EmbedTarget>({ prefix: RECEIPT, limit: 100 });
               if (current.size) await this.storage.delete([...current.keys()]);
             }
-          } catch (error) {
-            if (databaseUnavailableReason(error)) {
-              await this.refreshDiscordWithoutArchive(presentation).catch(() => console.warn("Discord continuity refresh will retry"));
-            }
-            throw error;
           }
           await this.storage.delete(UPDATES);
         }
@@ -552,6 +583,9 @@ export class ReleaseQueue {
       if (expired.length) await this.storage.delete(expired);
     } catch (error) {
       console.warn("Release queue retry scheduled", error instanceof Error ? error.name : "Error");
+      if (continuityPresentation) {
+        await this.refreshDiscordWithoutArchive(continuityPresentation).catch(() => console.warn("Discord continuity refresh will retry"));
+      }
     } finally {
       const work = await this.status();
       if (!work.ready || work.historyPending || await this.storage.get(UPDATES) ||

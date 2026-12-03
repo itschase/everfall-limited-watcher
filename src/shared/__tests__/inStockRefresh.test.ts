@@ -19,6 +19,11 @@ test("verified in-stock checks refresh tracked messages, including throttled wri
   let failEdit = false;
   t.mock.method(globalThis, "fetch", async (input: any, init?: RequestInit) => {
     const url = String(input);
+    if ((!init?.method || init.method === "GET") && url.endsWith("/messages/444444444444444444")) {
+      return Response.json({ flags: 32768, components: [{ type: 17, components: [
+        { type: 10, content: "# Fixture vehicle\n\n**Availability:** In Stock\n\n**Quantity:** Limited" },
+      ] }] });
+    }
     if (init?.method === "PATCH") {
       patches.push({ url, body: JSON.parse(String(init.body)) });
       return new Response(JSON.stringify({ id: "444444444444444444" }), { status: failEdit ? 403 : 200 });
@@ -32,7 +37,8 @@ test("verified in-stock checks refresh tracked messages, including throttled wri
   assert.equal(patches.length, 1);
   assert.match(patches[0].url, /channels\/222222222222222222\/messages\/444444444444444444$/);
   assert.match(JSON.stringify(patches[0].body), new RegExp(`<t:${Math.floor(now / 1000)}:f>`));
-  assert.deepEqual(patches[0].body.allowed_mentions, { parse: [], roles: [] });
+  assert.deepEqual(patches[0].body.allowed_mentions, { parse: [], roles: [], users: [], replied_user: false });
+  assert.match(JSON.stringify(patches[0].body), /Quantity:\*\* Limited/);
   assert.equal((await getListingRecordById(env, car.id))?.lastVerifiedAt, now - 15 * 60_000, "Timestamp refresh must work even when the listing write is throttled");
 
   now += 15 * 60_000;

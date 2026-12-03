@@ -80,6 +80,11 @@ test("verified releases arrive and notify Discord without D1, then replay histor
       if (sends.length === 1) throw new Error("connection interrupted");
       return Response.json({ id: message });
     }
+    if ((!init?.method || init.method === "GET") && url.endsWith("/messages/" + message)) {
+      return Response.json({ id: message, flags: 32768, components: [{ type: 17, components: [
+        { type: 10, content: "# Outage release\n\n**Availability:** In Stock\n\n**Quantity:** Limited\n\n**Cosmetic:** Manual wheels" },
+      ] }] });
+    }
     if (init?.method === "PATCH" && captureFallbackEdits) {
       fallbackEdits.push({ messageId: url.split("/").at(-1)!, payload: JSON.parse(String(init.body)) });
       return Response.json({ id: url.split("/").at(-1) });
@@ -196,6 +201,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   await flush();
   assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message, widgetId, message, widgetId]);
   assert.match(JSON.stringify(fallbackEdits.at(-2)?.payload), /sold out/i);
+  assert.match(JSON.stringify(fallbackEdits.at(-2)?.payload), /Quantity:\*\* Limited.+Cosmetic:\*\* Manual wheels/);
   assert.match(JSON.stringify(fallbackEdits.at(-1)?.payload), /sold out/i);
   // Recover the same confirmed sale on a cold deployment and preserve its gallery.
   for (const cold of [false, true]) {
@@ -286,7 +292,8 @@ test("an authoritative scan catches up a recent sold-out edit after the previous
   await appendDeliveryLog(env, { id: "prior", listingId, listingName: "Fixture", guildId: first, channelId: channel, messageId: message, method: "auto", environment: "production", status: "failed", httpStatus: 503, timestamp: prior });
   let edits = 0;
   t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(init?.method, "PATCH");
+    if (!init?.method || init.method === "GET") return Response.json({ flags: 32768, components: [{ type: 17, components: [{ type: 10, content: "# Fixture\n\n**Availability:** In Stock" }] }] });
+    assert.equal(init.method, "PATCH");
     edits++;
     return Response.json({ id: message });
   });

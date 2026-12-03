@@ -1439,6 +1439,11 @@ test("New checks refresh announcement and widget clocks without repeating edits 
     if (urlStr.includes("/messages") && method === "POST") {
       return new Response(JSON.stringify({ id: String(++nextMsgId) }), { status: 200 });
     }
+    if (urlStr.includes("/messages/") && method === "GET") {
+      return Response.json({ flags: 32768, components: [{ type: 17, components: [
+        { type: 10, content: "# Seraph GTS\n\n**Availability:** In Stock\n\n**Quantity:** Limited" },
+      ] }] });
+    }
     if (urlStr.includes("/messages/") && method === "PATCH") {
       discordPatches.push({ url: urlStr, body: JSON.parse(String(init?.body || "{}")) });
       return new Response(JSON.stringify({ id: urlStr.split("/").pop() }), { status: 200 });

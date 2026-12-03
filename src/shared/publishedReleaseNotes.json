@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.03.6",
+    "title": "Discord sellouts keep manual listing details",
+    "summary": "Stock updates preserve the details already shown in Discord.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep manually edited quantity and cosmetic tags when an announcement switches to Sold Out.",
+      "Update identifiable older widgets without replacing their published copy or re-pinging members."
+    ]
+  },
+  {
     "version": "2026.12.03.5",
     "title": "Confirmed sellouts stay visible",
     "summary": "Verified sellouts remain visible even when the archive is temporarily unavailable.",

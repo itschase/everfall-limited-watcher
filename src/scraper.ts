@@ -1,3 +1,4 @@
+import { patchPublishedListingCheck, patchPublishedListingSoldOut } from "./discordStockPreservation";
 import { extractListingPrice, normalizeListingPrice, type ListingPrice } from "./shared/listingPrice";
 import { listingNotificationToggle, notificationToggleRow, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
 import {
@@ -1201,7 +1202,7 @@ export async function updateSentListingEmbedForGuild(
   env: any,
   car: CarListing,
   guildId: string,
-  options: { overrideMessageId?: string; overrideChannelId?: string; method?: "auto" | "manual" } = {}
+  options: { overrideMessageId?: string; overrideChannelId?: string; method?: "auto" | "manual"; preservePublishedDetails?: boolean } = {}
 ): Promise<{ ok: boolean; messageId?: string; channelId?: string; error?: string; skippedNotSent?: boolean }> {
   const token = env.DISCORD_BOT_TOKEN;
   if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured." };
@@ -1234,7 +1235,21 @@ export async function updateSentListingEmbedForGuild(
       ? presentationBundle.announcements.soldOut
       : presentationBundle.announcements.inStock;
 
-  const messagePayload = buildCarDropPayload({
+  let preserved: ReturnType<typeof patchPublishedListingSoldOut> = null;
+  if (options.method === "auto" || (car.isAvailable === false && options.preservePublishedDetails)) {
+    const actual = await fetchDiscordChannelMessage(token, ref.channelId, ref.messageId);
+    if (!actual.ok) return { ...ref, ok: false, error: actual.error };
+    if (actual.message && !Array.isArray(actual.message)) {
+      const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
+      if (botId && actual.message.author?.id !== botId) return { ...ref, ok: false, error: "Tracked announcement does not belong to this bot." };
+      const origin = resolvePublicOrigin(env);
+      const checkedAt = car.lastVerifiedAt || monitorStatus?.checkedAt;
+      preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin)
+        : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt) : null;
+      if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
+    }
+  }
+  const messagePayload = preserved ?? buildCarDropPayload({
     notificationToggle: await listingNotificationToggle(env, guildId, config),
     scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
@@ -1378,7 +1393,7 @@ export async function retryTrackedSoldOutEdit(env: any, listingId: string, guild
   if (record.isAvailable) return { status: 409, error: "This vehicle is still recorded as in stock." };
   if (meta.isSoldOutRendered) return { status: 200 };
   const edit = await updateSentListingEmbedForGuild(env, soldOutListing(record), guildId, {
-    overrideChannelId: meta.channelId, overrideMessageId: meta.messageId, method,
+    overrideChannelId: meta.channelId, overrideMessageId: meta.messageId, method, preservePublishedDetails: true,
   });
   return edit.ok ? { status: 200 } : { status: 502, error: edit.error || "Discord could not update the tracked announcement." };
 }

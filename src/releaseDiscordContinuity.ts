@@ -1,10 +1,10 @@
 
 import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildConfig, getGuildSentMessages, getListingOverridesMap, getPresentationConfig, type ListingRecord } from "./kv";
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
-import { fetchDiscordChannelMessage } from "./discord";
-import { NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
-import { buildCarDropPayload, buildWidgetPayload, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
-import type { ReleaseReceipt } from "./releaseQueueClient";
+import { fetchDiscordChannelMessage, fetchDiscordWithRetry } from "./discord";
+import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetSoldOut } from "./discordStockPreservation";
+import { buildWidgetPayload, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import type { QueuedPublicListing, ReleaseReceipt } from "./releaseQueueClient";
 import type { VehicleMetadataOverride } from "./shared/features";
 
 export type EmbedTarget = Pick<ReleaseReceipt, "guildId" | "channelId" | "listingId" | "messageId" | "timestamp">;
@@ -77,26 +77,62 @@ function completed(result: { ok: boolean; httpStatus?: number }): EditResult {
 
 const suppressMentions = { parse: [], roles: [], users: [], replied_user: false };
 
-export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, template: AnnouncementTemplate,
-  monitorStatus: Stamp, intervalMs: number, roleIds: string[], override?: VehicleMetadataOverride): Promise<EditResult> {
+export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, monitorStatus: Stamp): Promise<EditResult> {
   if (!target.messageId || !env.DISCORD_BOT_TOKEN) return "skip";
-  // Read the current bot message to keep its existing personal toggle, even
-  // while the database and Discord role settings are temporarily unreadable.
   const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
   if (!actual.ok) return completed(actual);
-  if (!actual.message) return "retry";
+  if (!actual.message || Array.isArray(actual.message)) return "retry";
   const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
-  if (botId && actual.message?.author?.id !== botId) return "skip";
-  const notificationToggle = actual.message?.components?.some((row: any) =>
-    row.components?.some((button: any) => button.custom_id === NOTIFICATION_TOGGLE_ID)) === true;
-  const payload = buildCarDropPayload({
-    car, template, monitorStatus, scheduledIntervalMs: intervalMs, roleIds, override,
-    notificationToggle, isTest: false, isUpdate: true, portalOrigin: resolvePublicOrigin(env),
-    fallbackStoreEmojiId: env.DISCORD_STORE_EMOJI_ID || "1571981507973746868",
+  if (botId && actual.message.author?.id !== botId) return "skip";
+  const origin = resolvePublicOrigin(env);
+  const verified = car.lastVerifiedAt || monitorStatus.checkedAt;
+  const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin)
+    : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified) : null;
+  if (!payload) return "retry";
+  return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
+}
+
+export async function findPublishedSellouts(env: any, guildId: string, channelId: string,
+  soldOut: QueuedPublicListing[]): Promise<EmbedTarget[]> {
+  const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
+  if (!botId || !env.DISCORD_BOT_TOKEN || !/^\d{17,22}$/.test(channelId) || !soldOut.length) return [];
+  const response = await fetchDiscordWithRetry("https://discord.com/api/v10/channels/" + channelId + "/messages?limit=30",
+    { headers: { Authorization: "Bot " + env.DISCORD_BOT_TOKEN } });
+  if (!response.ok) { await response.body?.cancel(); return []; }
+  const messages = await response.json() as any[];
+  if (!Array.isArray(messages)) return [];
+  const owned = messages.filter(message => message.author?.id === botId && /^\d{17,22}$/.test(message.id));
+  return soldOut.flatMap(listing => {
+    const matches = owned.filter(message => matchesPublishedListing(message, listing.id, listing.name, resolvePublicOrigin(env), listing.images));
+    if (matches.length !== 1) return [];
+    const timestamp = Date.parse(matches[0].timestamp);
+    if (!Number.isFinite(timestamp) || timestamp >= listing.soldOutAt!) return [];
+    return [{ guildId, channelId, listingId: listing.id, messageId: matches[0].id, timestamp }];
   });
-  return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, {
-    ...payload, allowed_mentions: suppressMentions,
-  }));
+}
+
+type LegacyWidget = Pick<WidgetTarget, "id" | "guildId" | "channelId" | "messageId">;
+export async function readLegacyWidgetTargets(env: any): Promise<LegacyWidget[]> {
+  const registry = await env.DISCORD_BOT?.get("widgets:registry", "json");
+  if (!registry || typeof registry !== "object") return [];
+  return Object.entries(registry).flatMap(([id, value]: [string, any]) =>
+    value && [value.guildId, value.channelId, value.messageId].every(v => typeof v === "string" && /^\d{17,22}$/.test(v))
+      ? [{ id, guildId: value.guildId, channelId: value.channelId, messageId: value.messageId }] : []);
+}
+
+export async function refreshLegacyWidgetStock(env: any, target: LegacyWidget, soldOut: QueuedPublicListing[],
+  count: number, checkedAt: number): Promise<EditResult> {
+  const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
+  if (!botId || !env.DISCORD_BOT_TOKEN) return "skip";
+  const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
+  if (!actual.ok) return completed(actual);
+  if (actual.message?.author?.id !== botId) return "skip";
+  let payload: any = null;
+  for (const listing of soldOut) {
+    payload = patchPublishedWidgetSoldOut(payload || actual.message, listing.id, resolvePublicOrigin(env), count, checkedAt) || payload;
+  }
+  if (!payload) return "skip";
+  return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
 }
 
 export async function refreshContinuityWidget(env: any, target: WidgetTarget, records: DiscordContinuity["records"],

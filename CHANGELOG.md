@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Preserve published Discord details during stock changes
+
+- Update the stock label and listing link without re-normalizing published quantity or cosmetic copy. Recover missing targets only from exact matches in the configured channel or the previous widget registry.
+
 ## 2026-12-03 - Preserve confirmed sellouts during archive outages
 
 - Keep verified sold-out listings and galleries in the public queue and update tracked Discord messages and widgets from the same state without new notifications.
@@ -394,6 +398,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.6 | 2026-12-03 | Discord sellouts keep manual listing details
+
+Stock updates preserve the details already shown in Discord.
+
+### Fixes
+
+- Keep manually edited quantity and cosmetic tags when an announcement switches to Sold Out.
+- Update identifiable older widgets without replacing their published copy or re-pinging members.
 
 ## 2026.12.03.5 | 2026-12-03 | Confirmed sellouts stay visible
 
