@@ -8,6 +8,7 @@ import type { AnnouncementTemplate } from "./shared/presentation";
 import type { PresenceRelease } from "./shared/richPresence";
 import { findPublishedSellouts, loadDiscordContinuity, readLegacyWidgetTargets, refreshContinuityEmbed, refreshContinuityWidget, refreshLegacyWidgetStock, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
 import { getStoreMonitoringHealth } from "./shared/storeMonitoring";
+import { readPublishedSite } from "./publicSitePublication";
 
 const SCAN = "scan:";
 const DISPATCH = "dispatch:";
@@ -450,13 +451,17 @@ export class ReleaseQueue {
       completed.add(key);
       await this.storage.put(REFRESHED, { at, completed: [...completed] });
     };
+    // The published website keeps a verified copy of Discord templates in R2,
+    // including pre-upgrade deployments without a saved sold-out template.
+    const published = embeds.size ? await readPublishedSite(this.env).catch(() => null) : null;
+    const soldOutTemplate = presentation.soldOutTemplate ?? published?.announcements.soldOut ?? saved?.soldOutTemplate;
     // Existing messages only: no new alerts or role pings on the backup path.
     for (const ref of embeds.values()) {
       const item = observed.get(ref.listingId);
       const record = records.get(ref.listingId);
       const soldOut = Boolean(confirmedSoldOut.has(ref.listingId) && record && record.soldOutAt);
       if (!soldOut && (!item || item.soldOutAt || item.verifiedAt !== at)) continue;
-      const soldOutKey = soldOut ? "discord-sold-out:" + ref.messageId + ":" + record!.soldOutAt : null;
+      const soldOutKey = soldOut ? (soldOutTemplate ? "discord-sold-out:style-v2:" : "discord-sold-out:") + ref.messageId + ":" + record!.soldOutAt : null;
       if (soldOutKey && await this.storage.get<boolean>(soldOutKey)) continue;
       if (ref.timestamp >= at || !ref.messageId || attempts >= REFRESH_LIMIT) continue;
       // Check (and preserve) the current stored server settings.
@@ -465,14 +470,20 @@ export class ReleaseQueue {
       if (!destination || destination.channelId !== ref.channelId) continue;
       const source = item ?? record!.payload;
       if (!source?.name) continue;
-      await once("embed:" + ref.messageId, async () => {
+      await once("embed:style-v2:" + ref.messageId, async () => {
         const result = await refreshContinuityEmbed(this.env, ref, {
           id: ref.listingId, name: source.name!, description: source.description || "",
           url: "https://store.everfallcommunity.com/package/" + ref.listingId,
           images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
           detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
-        }, stamp);
+        }, stamp, soldOut ? soldOutTemplate : presentation.template ?? published?.announcements.inStock);
         if (soldOutKey && result !== "retry") await this.storage.put(soldOutKey, true);
+        if (soldOut && soldOutTemplate && result === "edited") {
+          console.info("Discord sold-out style applied", {
+            listingId: ref.listingId, confirmedAt: record?.soldOutAt,
+            customDot: soldOutTemplate.statusEmoji?.kind === "custom", accent: soldOutTemplate.accentColor,
+          });
+        }
         return result;
       });
     }

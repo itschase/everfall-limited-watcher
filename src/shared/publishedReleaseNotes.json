@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.7",
+    "title": "Discord stock updates keep your configured styling",
+    "summary": "Stock-only repairs use your configured status dot and accent without replacing your manually edited details.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Apply the sold-out dot, accent, and confirmed verification time even when the archive is unavailable."
+    ]
+  },
+  {
     "version": "2026.12.03.6",
     "title": "Discord sellouts keep manual listing details",
     "summary": "Stock updates preserve the details already shown in Discord.",

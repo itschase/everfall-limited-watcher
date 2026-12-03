@@ -77,7 +77,7 @@ function completed(result: { ok: boolean; httpStatus?: number }): EditResult {
 
 const suppressMentions = { parse: [], roles: [], users: [], replied_user: false };
 
-export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, monitorStatus: Stamp): Promise<EditResult> {
+export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, monitorStatus: Stamp, template?: AnnouncementTemplate): Promise<EditResult> {
   if (!target.messageId || !env.DISCORD_BOT_TOKEN) return "skip";
   const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
   if (!actual.ok) return completed(actual);
@@ -85,9 +85,9 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
   if (botId && actual.message.author?.id !== botId) return "skip";
   const origin = resolvePublicOrigin(env);
-  const verified = car.lastVerifiedAt || monitorStatus.checkedAt;
-  const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin)
-    : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified) : null;
+  const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
+  const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified)
+    : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
   return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
 }

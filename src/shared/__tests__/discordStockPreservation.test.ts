@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { matchesPublishedListing, patchPublishedListingSoldOut, patchPublishedWidgetSoldOut } from "../../discordStockPreservation";
-import { findPublishedSellouts, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
+import { DEFAULT_SOLD_OUT_TEMPLATE } from "../../shared/presentation";
+import { findPublishedSellouts, refreshContinuityEmbed, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
 
 const portal = "https://watcher.example.test";
 const pkg = "https://store.everfallcommunity.com/package/7850894";
@@ -88,3 +89,33 @@ test("a legacy widget updates the actual sold-out tile and active count without 
   assert.deepEqual(patched, patch);
 });
 
+
+test("repairing a published sellout restores configured emoji, accent and the confirmation time without rebuilding the post", async t => {
+  const previouslyEdited = structuredClone(publishedEmbed);
+  previouslyEdited.components[1].components![0].content =
+    "# FMJ GTS\n\n**Availability:** \u{1F534} Sold Out\n\n**Quantity:** Limited\n\nCustom forged wheels" +
+    "\n\n**First Detected:** <t:1700000000:f>\n**Last Verified:** <t:1700000010:f>";
+  let patch: any;
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    if (init?.method !== "PATCH") return Response.json(previouslyEdited);
+    patch = JSON.parse(String(init.body));
+    return Response.json({ id: messageId });
+  });
+  const template = { ...DEFAULT_SOLD_OUT_TEMPLATE, accentColor: "#871212", showLastVerified: false,
+    statusEmoji: { kind: "custom" as const, id: "1573780363027808286", name: "red", animated: true } };
+  const result = await refreshContinuityEmbed(
+    { DISCORD_APPLICATION_ID: botId, DISCORD_BOT_TOKEN: "fixture", PUBLIC_ORIGIN: portal },
+    { guildId, channelId, messageId, listingId: record.id, timestamp: record.detectedAt },
+    { ...record, url: pkg, isAvailable: false, lastVerifiedAt: record.detectedAt + 10_000 },
+    { checkedAt: record.verifiedAt + 60_000, authoritative: true }, template,
+  );
+  assert.equal(result, "edited");
+  assert.equal(patch.components[1].accent_color, 0x871212);
+  const content = patch.components[1].components[0].content;
+  assert.ok(content.includes("<a:red:1573780363027808286> Sold Out"));
+  assert.ok(content.includes("**Last Verified:** <t:1700000120:f>"));
+  assert.ok(content.includes("**First Detected:** <t:1700000000:f>"));
+  assert.ok(content.includes("**Quantity:** Limited"));
+  assert.ok(content.includes("Custom forged wheels"));
+  assert.deepEqual(patch.allowed_mentions.parse, []);
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Apply configured Discord stock styling without D1
+
+- Use the saved or published Discord template for the stock dot and accent, and update a visible verification clock using the confirmed stock observation. Repair previous text-only sellout edits in place.
+
 ## 2026-12-03 - Preserve published Discord details during stock changes
 
 - Update the stock label and listing link without re-normalizing published quantity or cosmetic copy. Recover missing targets only from exact matches in the configured channel or the previous widget registry.
@@ -398,6 +402,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.7 | 2026-12-03 | Discord stock updates keep your configured styling
+
+Stock-only repairs use your configured status dot and accent without replacing your manually edited details.
+
+### Fixes
+
+- Apply the sold-out dot, accent, and confirmed verification time even when the archive is unavailable.
 
 ## 2026.12.03.6 | 2026-12-03 | Discord sellouts keep manual listing details
 

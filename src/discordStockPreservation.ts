@@ -1,3 +1,5 @@
+import { formatEmojiForDiscordText, hexToDiscordInt, type AnnouncementTemplate } from "./shared/presentation";
+
 
 const NO_MENTIONS = { parse: [], roles: [], users: [], replied_user: false };
 const STORE_HOSTS = new Set(["store.everfallcommunity.com", "everfall.tebex.io"]);
@@ -96,15 +98,40 @@ function stockLine(text: string, status = "🔴 Sold Out"): { content: string; r
   return { content, replaced };
 }
 
-function withSoldStatus(text: string) {
-  const { content, replaced } = stockLine(text);
+function withSoldStatus(text: string, label = "\u{1F534} Sold Out") {
+  const { content, replaced } = stockLine(text, label);
   if (replaced) return content;
   const boundary = content.indexOf("\n");
-  return boundary < 0 ? content + "\n\n**Availability:** 🔴 Sold Out" :
-    content.slice(0, boundary) + "\n\n**Availability:** 🔴 Sold Out" + content.slice(boundary);
+  const line = "\n\n**Availability:** " + label;
+  return boundary < 0 ? content + line : content.slice(0, boundary) + line + content.slice(boundary);
 }
 
-export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string): Node | null {
+function stockStyle(template: AnnouncementTemplate | undefined, soldOut: boolean) {
+  const icon = template ? formatEmojiForDiscordText(template.statusEmoji) : soldOut ? "\u{1F534}" : "\u{1F7E2}";
+  return {
+    label: [icon, soldOut ? "Sold Out" : "In Stock"].filter(Boolean).join(" "),
+    accent: template ? hexToDiscordInt(template.accentColor, soldOut ? 0xdc2626 : 0x10b981) : undefined,
+    verifiedLabel: template?.lastVerifiedLabel?.trim(),
+  };
+}
+
+function isVerifiedLabel(label: string, configured?: string) {
+  const key = String(label ?? "").trim().replace(/:$/, "").toLowerCase();
+  return key === "last verified" || key === "last checked" || (!!configured && key === configured.toLowerCase().replace(/:$/, ""));
+}
+
+function replaceVerifiedTime(text: string, verifiedAt?: number, label?: string): string {
+  if (!Number.isFinite(verifiedAt) || verifiedAt! <= 0) return text;
+  const time = "<t:" + Math.floor(verifiedAt! / 1000) + ":f>";
+  return text.split("\n").map(line => {
+    const match = line.match(/^(\*\*([^*\n]{1,80}):\*\*)\s*<t:\d+:[a-zA-Z]>(?:\s*\(<t:\d+:[a-zA-Z]>\))?\s*$/);
+    return match && isVerifiedLabel(match[2], label) ? match[1] + " " + time : line;
+  }).join("\n");
+}
+
+export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string,
+  styleTemplate?: AnnouncementTemplate, verifiedAt?: number): Node | null {
+  const style = stockStyle(styleTemplate, true);
   if ((Number(message.flags || 0) & 32768) !== 0 && Array.isArray(message.components)) {
     const components = rewriteButtons(message.components, id, portalOrigin);
     const containers = components.filter(node => node.type === 17);
@@ -112,27 +139,32 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
     const primary = containers[0].components?.find((node: Node) => node.type === 10 && typeof node.content === "string" &&
       /(?:^|\n)#\s/.test(node.content));
     if (!primary) return null;
-    const content = withSoldStatus(primary.content);
+    const content = replaceVerifiedTime(withSoldStatus(primary.content, style.label), verifiedAt, style.verifiedLabel);
     if (content.length > 4000) return null;
     primary.content = content;
+    if (style.accent !== undefined) containers[0].accent_color = style.accent;
     return { components, allowed_mentions: NO_MENTIONS };
   }
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !message.embeds[0]?.title) return null;
   const embed = cleanEmbed(message.embeds[0]);
   const fields: Node[] = Array.isArray(embed.fields) ? embed.fields.map((field: Node) => ({ ...field })) : [];
   const status = fields.find(field => /^(?:availability|stock status|status)$/i.test(field.name));
-  if (status) status.value = "🔴 Sold Out";
-  else {
-    const content = withSoldStatus(embed.description || "");
-    if (content.length > 4096) return null;
-    embed.description = content;
+  if (status) status.value = style.label;
+  const text = status ? embed.description || "" : withSoldStatus(embed.description || "", style.label);
+  const content = replaceVerifiedTime(text, verifiedAt, style.verifiedLabel);
+  if (content.length > 4096) return null;
+  embed.description = content;
+  if (verifiedAt && Number.isFinite(verifiedAt)) {
+    for (const field of fields) if (isVerifiedLabel(field.name, style.verifiedLabel)) field.value = "<t:" + Math.floor(verifiedAt / 1000) + ":f>";
   }
+  if (style.accent !== undefined) embed.color = style.accent;
   if (typeof embed.url === "string" && listingLink(embed.url, id, portalOrigin, true)) embed.url = portalOrigin + "/history/" + id;
   embed.fields = fields;
   return { embeds: [embed], ...(Array.isArray(message.components) ? { components: rewriteButtons(message.components, id, portalOrigin) } : {}), allowed_mentions: NO_MENTIONS };
 }
 
-export function patchPublishedListingCheck(message: Node, id: string, portalOrigin: string, verifiedAt: number): Node | null {
+export function patchPublishedListingCheck(message: Node, id: string, portalOrigin: string, verifiedAt: number, styleTemplate?: AnnouncementTemplate): Node | null {
+  const style = stockStyle(styleTemplate, false);
   const current = patchPublishedListingSoldOut(message, id, portalOrigin);
   if (!current) return null;
   if (current.components) current.components = message.components.map(cleanComponent);
@@ -146,12 +178,16 @@ export function patchPublishedListingCheck(message: Node, id: string, portalOrig
   }
   const time = "<t:" + Math.floor(verifiedAt / 1000) + ":f>";
   const checkedText = (text: string) => {
-    const { content } = stockLine(text, "🟢 In Stock");
-    const pattern = /^(\*\*(?:last checked|last verified):\*\*\s*)<t:\d+:[a-zA-Z]>.*$/im;
-    return pattern.test(content) ? content.replace(pattern, "$1" + time) : content + "\n\n**Last Verified:** " + time;
+    const { content } = stockLine(text, style.label);
+    const hasVerified = content.split("\n").some(line => {
+      const match = line.match(/^\*\*([^*]{1,80}):\*\*\s*<t:/);
+      return match && isVerifiedLabel(match[1], style.verifiedLabel);
+    });
+    return hasVerified ? replaceVerifiedTime(content, verifiedAt, style.verifiedLabel) : content + "\n\n**Last Verified:** " + time;
   };
   const restockUrl = "https://store.everfallcommunity.com/package/" + id;
   for (const component of nodes(current.components)) {
+    if (component.type === 17 && style.accent !== undefined) component.accent_color = style.accent;
     if (component.type === 10 && typeof component.content === "string" && /(?:^|\n)#\s/.test(component.content)) {
       component.content = checkedText(component.content);
       if (component.content.length > 4000) return null;
@@ -165,7 +201,8 @@ export function patchPublishedListingCheck(message: Node, id: string, portalOrig
     if (embed.url === portalOrigin + "/history/" + id) embed.url = restockUrl;
     embed.description = checkedText(embed.description || "");
     if (embed.description.length > 4096) return null;
-    for (const field of embed.fields || []) if (/^(?:availability|stock status|status)$/i.test(field.name)) field.value = "🟢 In Stock";
+    for (const field of embed.fields || []) if (/^(?:availability|stock status|status)$/i.test(field.name)) field.value = style.label;
+    if (style.accent !== undefined) embed.color = style.accent;
   }
   return current;
 }

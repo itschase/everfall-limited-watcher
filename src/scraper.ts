@@ -1243,9 +1243,9 @@ export async function updateSentListingEmbedForGuild(
       const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
       if (botId && actual.message.author?.id !== botId) return { ...ref, ok: false, error: "Tracked announcement does not belong to this bot." };
       const origin = resolvePublicOrigin(env);
-      const checkedAt = car.lastVerifiedAt || monitorStatus?.checkedAt;
-      preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin)
-        : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt) : null;
+      const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
+      preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt)
+        : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
     }
   }
