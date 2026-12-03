@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DEFAULT_SITE_PAGES_CONFIG, normalizeSitePagesConfig } from "../presentation";
 import { LEGACY_LEGAL_CONTENT } from "../legacyLegalContent";
-import { DEFAULT_LEGAL_CONTENT, LEGAL_BODY_LIMIT, legalContentErrors } from "../legalContent";
+import { DEFAULT_LEGAL_CONTENT, LEGAL_ADDITIONAL_COPY, LEGAL_BODY_LIMIT, legalContentErrors } from "../legalContent";
 import { LegalPageSections } from "../../web/features/legal/LegalPageSections";
 import { createLocalD1 } from "../../localD1";
 import { createSessionToken } from "../../admin";
@@ -58,6 +58,36 @@ test("publication validation rejects malformed, empty, hidden, oversized and unr
     const page = patch === null ? null : { ...DEFAULT_LEGAL_CONTENT.privacy, ...patch };
     assert.ok(legalContentErrors({ privacy: page }).length > 0);
   }
+});
+
+test("previously published policies show dated role disclosures without replacing authored clauses", () => {
+  for (const kind of ["privacy", "terms"] as const) {
+    const config = structuredClone(DEFAULT_SITE_PAGES_CONFIG[kind]);
+    delete config.notificationHeading;
+    delete config.notificationNotice;
+    config.effectiveDate = "November 30, 2026";
+    config.sections = [{ id: "owner-clause", heading: "Owner policy", body: "Keep this authored clause unchanged.", enabled: true }];
+    const html = renderToStaticMarkup(createElement(LegalPageSections, { kind, config, previewMode: true }));
+    assert.match(html, /Keep this authored clause unchanged/);
+    assert.match(html, /Effective December 2, 2026/);
+    assert.match(html, /EF Limited/);
+    assert.match(html, kind === "privacy" ? /100 recent interaction identifiers/ : /confirmation is visible only to that member/);
+    assert.match(html, /does not delete existing roles|preserves existing roles/);
+  }
+});
+
+test("notification policy fields stay editable and round-trip without rewriting custom clauses", () => {
+  const pages = structuredClone(DEFAULT_SITE_PAGES_CONFIG);
+  pages.privacy.notificationHeading = "Our notification settings";
+  pages.privacy.notificationNotice = "Our reviewed notification privacy notice.";
+  pages.terms.notificationHeading = "Our role controls";
+  pages.terms.notificationNotice = "Our reviewed notification terms.";
+  const normalized = normalizeSitePagesConfig(pages);
+  assert.equal(normalized.privacy.notificationNotice, pages.privacy.notificationNotice);
+  assert.equal(normalized.terms.notificationNotice, pages.terms.notificationNotice);
+  assert.equal(normalized.privacy.notificationHeading, pages.privacy.notificationHeading);
+  assert.deepEqual(normalized.privacy.sections, pages.privacy.sections);
+  assert.ok(LEGAL_ADDITIONAL_COPY.privacy.notificationNotice.includes("No additional sign-in scopes or cookies"));
 });
 
 test("D1 page saves round-trip edited legal/shared copy without touching other pages", async () => {

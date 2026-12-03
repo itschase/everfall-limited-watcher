@@ -456,8 +456,9 @@ test("buildCarDropPayload omits role pings on sold-out or update edits and keeps
     isTest: false,
   });
   assert.deepEqual(soldOutEditPayload.allowed_mentions.roles, []);
-  assert.equal(soldOutEditPayload.components.length, 1);
-  assert.equal(soldOutEditPayload.components[0].type, 17);
+  assert.equal(soldOutEditPayload.components.length, 2);
+  assert.equal(soldOutEditPayload.components[0].content, "<@&123456789012345678>");
+  assert.equal(soldOutEditPayload.components[1].type, 17);
 });
 
 test("buildWidgetPayload prefers Slot 3 image, falls back to Slot 0, includes View link, and detects stale data", () => {

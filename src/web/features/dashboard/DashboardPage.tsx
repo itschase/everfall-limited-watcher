@@ -734,6 +734,7 @@ function ServerConfigPanel({
           <ServerCustomizationsPanel server={server} onSaved={onSaved} />
         </TabsContent>
         <TabsContent value="settings" className="space-y-4">
+          <NotificationRoleControl guildId={server.id} scope="dashboard" onSaved={onSaved} disabled={isDirty} />
           {server.controlsError && (
             <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/35 bg-amber-950/40 p-3 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
@@ -1350,3 +1351,4 @@ export function DashboardPage() {
     </AppShell>
   );
 }
+import { NotificationRoleControl } from "@/components/common/NotificationRoleControl";

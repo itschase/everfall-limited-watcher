@@ -10,6 +10,7 @@ import { initWebp } from "./eventImage";
 import { initListingCoverEncoder } from "./listingCover";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import { readRequestBody, RequestBodyTooLargeError, resolveStaticFilePath } from "./nodeHttpSafety";
+import { NotificationRoles } from "./notificationRoles";
 
 interface MemoryKVEntry {
   value: string | Uint8Array;
@@ -311,6 +312,27 @@ const ctx: ExecutionContext = {
     promise.catch((err) => console.error("Background task error:", err));
   },
   passThroughOnException() {},
+};
+
+const localNotificationCoordinators = new Map<string, NotificationRoles>();
+env.NOTIFICATION_ROLES = {
+  idFromName(name: string) { return name; },
+  get(name: string) {
+    let coordinator = localNotificationCoordinators.get(name);
+    if (!coordinator) {
+      const prefix = `notification-roles:${name}:`;
+      coordinator = new NotificationRoles({ waitUntil: task => ctx.waitUntil(task), storage: {
+        async get<T>(key: string) {
+          const row = await localDb.prepare("SELECT value_json FROM monitor_state WHERE key = ?").bind(prefix + key).first<{ value_json: string }>();
+          return row ? JSON.parse(row.value_json) as T : undefined;
+        },
+        async put<T>(key: string, value: T) { await localDb.prepare("INSERT INTO monitor_state (key, updated_at, value_json) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET updated_at=excluded.updated_at, value_json=excluded.value_json").bind(prefix + key, Date.now(), JSON.stringify(value)).run(); },
+        async delete(key: string) { await localDb.prepare("DELETE FROM monitor_state WHERE key = ?").bind(prefix + key).run(); },
+      } }, env);
+      localNotificationCoordinators.set(name, coordinator);
+    }
+    return coordinator;
+  },
 };
 
 function isViteDirectRequest(urlPath: string): boolean {

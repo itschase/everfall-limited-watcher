@@ -37,6 +37,7 @@ async function syncReleasePresentation(env: any, bundle: PresentationConfigBundl
 }
 
 export type GuildConfig = {
+  notificationRole?: import("./notificationRoleClient").NotificationRoleSetting;
   customizations?: import("./shared/customizations").ServerCustomizations;
   channelId: string;
   roleIds: string[]; // Discord role IDs to mention
@@ -715,6 +716,7 @@ export async function getGuildConfig(env: any, guildId: string): Promise<GuildCo
 }
 
 export async function setGuildConfig(env: any, guildId: string, cfg: GuildConfig): Promise<void> {
+  cfg = { ...cfg, notificationRole: cfg.notificationRole || { enabled: false } };
   const db = getD1Database(env);
   const kv = env.DISCORD_BOT as KVNamespace | undefined;
   if (db) {
@@ -798,6 +800,8 @@ export async function getAllGuildIds(env: any): Promise<string[]> {
 export async function addGuildRole(env: any, guildId: string, roleId: string): Promise<void> {
   const cfg = (await getGuildConfig(env, guildId)) ?? { channelId: "", roleIds: [] };
   if (!cfg.roleIds.includes(roleId)) cfg.roleIds.push(roleId);
+  if (env.NOTIFICATION_ROLES) { await notificationRoleRequest(env, guildId, "save", { channelId: cfg.channelId, roleIds: cfg.roleIds }); return; }
+  cfg.notificationRole = { ...cfg.notificationRole, enabled: false };
   await setGuildConfig(env, guildId, cfg);
 }
 
@@ -805,6 +809,8 @@ export async function removeGuildRole(env: any, guildId: string, roleId: string)
   const cfg = await getGuildConfig(env, guildId);
   if (!cfg) return;
   cfg.roleIds = cfg.roleIds.filter((r) => r !== roleId);
+  if (env.NOTIFICATION_ROLES) { await notificationRoleRequest(env, guildId, "save", { channelId: cfg.channelId, roleIds: cfg.roleIds }); return; }
+  cfg.notificationRole = { ...cfg.notificationRole, enabled: false };
   await setGuildConfig(env, guildId, cfg);
 }
 
@@ -2864,3 +2870,4 @@ export async function setCreatorProfileInStore(
     await kv.put("creator:profile", JSON.stringify(profile));
   }
 }
+import { notificationRoleRequest } from "./notificationRoleClient";

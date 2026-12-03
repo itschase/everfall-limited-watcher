@@ -267,7 +267,7 @@ export class ReleaseQueue {
         delivery.nonce = nonce;
         delivery.startedAt ??= Date.now();
         await this.storage.put(key, job);
-        const sent = await sendQueuedRelease(this.env, listing, destination, presentation.template, job.scan.observedAt, presentation.intervalMs, nonce)
+        const sent = await sendQueuedRelease(this.env, listing, destination, presentation.template, job.scan.observedAt, presentation.intervalMs, nonce, delivery.guildId)
           .catch(() => null);
         if (sent?.messageId || (sent?.httpStatus && [400, 401, 403, 404].includes(sent.httpStatus))) {
           delivery.receipt = { ...base, messageId: sent.messageId, timestamp: Date.now(), error: sent.error };

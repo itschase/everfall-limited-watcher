@@ -4,6 +4,7 @@ import { DEFAULT_SITE_PAGES_CONFIG } from "../../../shared/presentation";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { PageSeo } from "@/components/seo/PageSeo";
 import { LegalPageSections } from "./LegalPageSections";
+import { LEGAL_ADDITIONAL_COPY } from "../../../shared/legalContent";
 
 export function TermsPage() {
   const { data } = useQuery<PublicPresentationResponse>({
@@ -19,6 +20,7 @@ export function TermsPage() {
       <LegalPageSections
         kind="terms"
         config={config}
+        notificationNotice={config.notificationNotice ?? LEGAL_ADDITIONAL_COPY.terms.notificationNotice}
       />
     </PublicLayout>
   );

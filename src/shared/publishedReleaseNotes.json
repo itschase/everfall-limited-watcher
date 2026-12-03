@@ -1,5 +1,22 @@
 [
   {
+    "version": "2026.12.02.4",
+    "title": "Choose your listing notification pings",
+    "summary": "Members can now choose whether they receive listing pings when their server enables the option.",
+    "date": "2026-12-02",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Use “Toggle Notification Ping (for me)” below a listing to subscribe or unsubscribe. Only you see the confirmation.",
+      "Server operators and the site administrator can enable member controls. Existing mention roles are reused; servers without one can use a silver EF Limited role.",
+      "Existing servers with no mention role receive a one-time setup. Future servers must enable it manually.",
+      "Preview and confirm an optional change to existing role names and colors. Roles above the bot cannot be managed.",
+      "Listing refreshes keep the assigned notification roles visible and restore missing role mentions without pinging members again."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.02.3",
     "title": "Current check times on live widgets",
     "summary": "Live widgets now keep their store check time current while stock stays the same.",

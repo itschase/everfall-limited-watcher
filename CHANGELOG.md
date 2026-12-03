@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-02 - Personal Discord listing notification roles
+
+- Add a separate action row below listing announcements for members to toggle their own notification role membership. Defer privately and return an ephemeral confirmation without posting a channel message or mentioning roles.
+- Add matching controls in operator settings and the creator's Admin server details. A one-time snapshot opts in existing servers with no configured mention roles; later servers remain off until enabled manually. Create a permission-free silver EF Limited role only when no mention role exists. Explicitly enabled existing mention roles are reused, checked below the bot's highest role, and never duplicated.
+- Provide a separate confirmed override that previews existing role names and colors before applying the EF Limited name and silver color. Recheck role hierarchy on submission and preserve role permissions and members.
+- Coordinate role creation, settings changes and member interactions per server, retain bounded interaction receipts, and recover interrupted role creation without blindly creating duplicates. Validate Manage Roles, assignability, role hierarchy and permission-free self-service targets. Disabling preserves Discord roles and membership while hiding the button; changing mention selections disables self-service until explicitly enabled again.
+- Patch only the button row on tracked announcements so settings changes preserve listing content, galleries and recorded check times. Keep test notifications free of notification toggles and mentions, and carry enabled destinations through queued release delivery.
+- Retain configured role mentions visibly when listing announcements refresh, and repair missing role-only mention headers on tracked announcements, including existing custom-role servers during rollout. Suppress mention parsing and allowed roles on edits so restoring the visible mention never repeats its notification ping.
+- Update both legal routes and editable policy notices for membership processing, role setup/recovery records, the fixed rollout cohort, bounded interaction receipts, private confirmations, manual styling and disable behavior. Existing authored clauses remain intact; the new notice supplies a dated fallback for previously published policies.
+
 ## 2026-12-02 - Keep widget check timestamps current
 
 - Resolve the widget's last_verified variable from the latest successful store check before falling back to cached listing metadata, keeping it separate from Widget Last Updated.
@@ -357,6 +367,18 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.02.4 | 2026-12-02 | Choose your listing notification pings
+
+Members can now choose whether they receive listing pings when their server enables the option.
+
+### Improvements
+
+- Use “Toggle Notification Ping (for me)” below a listing to subscribe or unsubscribe. Only you see the confirmation.
+- Server operators and the site administrator can enable member controls. Existing mention roles are reused; servers without one can use a silver EF Limited role.
+- Existing servers with no mention role receive a one-time setup. Future servers must enable it manually.
+- Preview and confirm an optional change to existing role names and colors. Roles above the bot cannot be managed.
+- Listing refreshes keep the assigned notification roles visible and restore missing role mentions without pinging members again.
 
 ## 2026.12.02.3 | 2026-12-02 | Current check times on live widgets
 

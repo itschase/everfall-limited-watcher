@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { SiteIcon } from "@/components/common/SiteIcon";
 import { getSpacingClasses } from "@/components/common/pageLayoutPresets";
 import { Card } from "@/components/ui/card";
+import { LEGAL_ADDITIONAL_COPY } from "../../../shared/legalContent";
 
 export function LegalPageSections({
   kind,
@@ -12,12 +13,14 @@ export function LegalPageSections({
   previewMode = false,
   signInNotice,
   deliveryNotice,
+  notificationNotice,
 }: {
   kind: "privacy" | "terms";
   config: LegalPageContentConfig;
   previewMode?: boolean;
   signInNotice?: string;
   deliveryNotice?: string;
+  notificationNotice?: string;
 }) {
   const spacing = getSpacingClasses(config.spacingPreset);
   const leftAligned = config.sectionAlignment !== "center";
@@ -54,6 +57,7 @@ export function LegalPageSections({
         )}
 
         <div className="space-y-6 text-sm leading-relaxed text-zinc-300">
+          <section className="space-y-2"><h2 className="text-base font-semibold text-white sm:text-lg">{config.notificationHeading ?? LEGAL_ADDITIONAL_COPY[kind].notificationHeading}</h2><p>{notificationNotice ?? config.notificationNotice ?? LEGAL_ADDITIONAL_COPY[kind].notificationNotice}</p></section>
           {config.showSections !== false &&
             visibleSections.map((sec) => (
               <section key={sec.id} className="space-y-2">

@@ -1,4 +1,5 @@
 import { extractListingPrice, normalizeListingPrice, type ListingPrice } from "./shared/listingPrice";
+import { listingNotificationToggle, notificationToggleRow, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
 import {
   findGuildMessageByMessageId,
   getAllGuildIds,
@@ -1123,6 +1124,7 @@ export async function dispatchListingToGuild(
         ? []
         : config?.roleIds || [];
   const messagePayload = buildCarDropPayload({
+    notificationToggle: await listingNotificationToggle(env, guildId, config),
     scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
     override: overridesMap[car.id] || null,
@@ -1232,11 +1234,12 @@ export async function updateSentListingEmbedForGuild(
       : presentationBundle.announcements.inStock;
 
   const messagePayload = buildCarDropPayload({
+    notificationToggle: await listingNotificationToggle(env, guildId, config),
     scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
     override: overridesMap[car.id] || null,
     template,
-    roleIds: [],
+    roleIds: config?.roleIds || [],
     portalOrigin: resolvePublicOrigin(env),
     isTest: false,
     isUpdate: true,
@@ -1296,6 +1299,37 @@ async function refreshInStockListingEmbeds(env: any, listings: CarListing[]): Pr
         method: "auto",
       });
     }
+  }
+}
+
+export async function refreshGuildListingNotificationButtons(env: any, guildId: string): Promise<void> {
+  const config = await getGuildConfig(env, guildId);
+  const show = await listingNotificationToggle(env, guildId, config);
+  const messages = await getGuildSentMessages(env, guildId);
+  for (const meta of Object.values(messages)) {
+    if (!meta.messageId || !meta.channelId) continue;
+    const existing = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, meta.channelId, meta.messageId);
+    if (!existing.ok || !existing.message) continue;
+    const message = existing.message;
+    if (message.author?.id !== (env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID)) continue;
+    const components = (message.components || []).filter((row: any) => !row.components?.some((button: any) => button.custom_id === NOTIFICATION_TOGGLE_ID));
+    if (show) components.push(notificationToggleRow());
+    const mentions = (config?.roleIds || []).map(id => `<@&${id}>`).join(" ");
+    const isV2 = (Number(message.flags || 0) & 32768) !== 0;
+    let content: string | undefined;
+    if (isV2) {
+      for (let index = components.length - 1; index >= 0; index--) {
+        if (components[index].type === 10 && /^(?:\s*<@&\d+>\s*)+$/.test(components[index].content || "")) components.splice(index, 1);
+      }
+      if (mentions) components.unshift({ type: 10, content: mentions });
+    } else {
+      const body = String(message.content || "").replace(/^(?:<@&\d+>[ \t]*)+(?:\r?\n)?/, "").trimStart();
+      content = [mentions, body].filter(Boolean).join("\n");
+    }
+    if (JSON.stringify(components) === JSON.stringify(message.components || []) && (content === undefined || content === (message.content || ""))) continue;
+    // Change only the button row so a settings save cannot rewind a check clock
+    // or replace the listing's existing content, gallery, or stock presentation.
+    await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, meta.channelId, meta.messageId, { components, ...(content !== undefined ? { content } : {}), allowed_mentions: { parse: [], roles: [], users: [] } });
   }
 }
 
@@ -2464,6 +2498,7 @@ export async function publishActiveListingsToGuildOnSetup(
       const template =
         car.isAvailable === false ? bundle.announcements.soldOut : bundle.announcements.inStock;
       const payload = buildCarDropPayload({
+        notificationToggle: await listingNotificationToggle(env, guildId, cfg),
         scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
         car,
         override: overridesMap[car.id] || null,
@@ -3011,11 +3046,12 @@ export async function loadReleaseQueueBaseline(env: any) {
 
 export async function sendQueuedRelease(
   env: any, listing: CarListing, destination: ReleaseDestination, template: AnnouncementTemplate,
-  observedAt: number, intervalMs: number, nonce: string,
+  observedAt: number, intervalMs: number, nonce: string, guildId: string,
 ) {
   if (!env.DISCORD_BOT_TOKEN) return { ok: false, httpStatus: 401, error: "The Discord bot is unavailable." };
   const payload = buildCarDropPayload({
     car: { ...listing, detectedAt: observedAt, lastVerifiedAt: observedAt, isAvailable: true },
+    notificationToggle: destination.notificationToggle === true && await listingNotificationToggle(env, guildId, await getGuildConfig(env, guildId).catch(() => null)),
     template,
     roleIds: destination.roleIds,
     portalOrigin: resolvePublicOrigin(env),

@@ -10,3 +10,4 @@ await Promise.all([initWebp(webpModule), initListingCoverEncoder(webpEncoderModu
 export default app;
 export { RichPresenceGateway } from "./richPresenceGateway";
 export { ReleaseQueue } from "./releaseQueue";
+export { NotificationRoles } from "./notificationRoles";

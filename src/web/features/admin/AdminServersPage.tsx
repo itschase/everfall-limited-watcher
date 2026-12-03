@@ -1,4 +1,5 @@
 import { QueryState } from "@/components/common/QueryState";
+import { NotificationRoleControl } from "@/components/common/NotificationRoleControl";
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -573,6 +574,7 @@ export function AdminServersPage() {
             </DialogHeader>
 
             <div className="space-y-4">
+              <NotificationRoleControl guildId={selectedGuild.id} scope="admin" onSaved={() => void forceRefresh()} />
               {selectedGuild.channelPermissionError && (
                 <div className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-950/35 p-3.5 text-xs text-red-200">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />

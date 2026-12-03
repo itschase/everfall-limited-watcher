@@ -1,4 +1,5 @@
 import { legalContentErrors } from "./shared/legalContent";
+import { notificationRoleRequest } from "./notificationRoleClient";
 import { approvedSiteFallback } from "./shared/approvedSite";
 import { readPublishedSite, readSiteState, ensureSiteState, editorBundle, publicationSummary, saveSiteDraft, publishSite, markSiteOperationalSync, SiteEditorError, projectPublicSite, publicSiteView } from "./publicSitePublication";
 import { isSameOriginMutation } from "./shared/requestSecurity";
@@ -876,6 +877,31 @@ export async function handleApiRequest(
     });
   }
 
+  const notificationRoleMatch = url.pathname.match(/^\/api\/(admin|dashboard)\/servers\/(\d{17,22})\/notification-role$/);
+  if (notificationRoleMatch && (method === "GET" || method === "POST")) {
+    if (!user) return json({ error: "Authentication required." }, 401);
+    const [, scope, guildId] = notificationRoleMatch;
+    if (scope === "admin") {
+      if (!user.isAdmin) return json({ error: "Master administrator access required." }, 403);
+    } else {
+      const auth = await requireManagedGuild(env, user, guildId);
+      if (auth.error) return auth.error;
+    }
+    try {
+      if (method === "GET") return json(await notificationRoleRequest(env, guildId, "status"));
+      const body = await request.json() as { enabled?: boolean; action?: string; confirmation?: unknown };
+      if (body.action === "restyle") {
+        const result = await notificationRoleRequest(env, guildId, "restyle", { confirmation: body.confirmation });
+        await getGuildControlOptions(env, guildId, true).catch(() => {});
+        return json(result);
+      }
+      if (typeof body.enabled !== "boolean") return json({ error: "Choose whether member notification toggles are enabled." }, 400);
+      const result = await notificationRoleRequest(env, guildId, "configure", { enabled: body.enabled });
+      await getGuildControlOptions(env, guildId, true).catch(() => {});
+      return json(result);
+    } catch (error) { return json({ error: error instanceof Error ? error.message : "Notification roles are unavailable." }, 400); }
+  }
+
   // 4. User Managed Servers List (includes per-server widget state & safe preview context)
   if (method === "GET" && url.pathname === "/api/dashboard/servers") {
     if (!user) return json({ error: "Authentication required." }, 401);
@@ -1129,16 +1155,15 @@ export async function handleApiRequest(
     const requestedRoles: string[] = Array.isArray(body?.roleIds)
       ? body.roleIds.map(String)
       : [];
+    if (requestedRoles.some(id => !controls.roles.some(role => role.id === id))) {
+      controls = await getGuildControlOptions(env, guildId, true);
+    }
     const allowedRoleIds = new Set(controls.roles.map((r) => r.id));
     const roleIds = [...new Set(requestedRoles.filter((id) => allowedRoleIds.has(id)))];
 
     const existing = (await getGuildConfig(env, guildId)) || { channelId: "", roleIds: [] };
-    await setGuildConfig(env, guildId, {
-      ...existing,
-      channelId,
-      roleIds,
-      embedConfig: undefined,
-    });
+    if (env.NOTIFICATION_ROLES) await notificationRoleRequest(env, guildId, "save", { channelId, roleIds });
+    else await setGuildConfig(env, guildId, { ...existing, channelId, roleIds, embedConfig: undefined });
 
     return json({
       ok: true,

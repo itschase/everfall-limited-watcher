@@ -1831,7 +1831,8 @@ export async function handleSaveGuildSettings(request: Request, env: any): Promi
   const allowedRoleIds = new Set(controls.roles.map((role) => role.id));
   const roleIds = [...new Set(requestedRoleIds.filter((roleId) => allowedRoleIds.has(roleId)))];
   const existing = (await getGuildConfig(env, guildId)) || { channelId: "", roleIds: [] };
-  await setGuildConfig(env, guildId, { ...existing, channelId, roleIds, embedConfig: undefined });
+  if (env.NOTIFICATION_ROLES) await notificationRoleRequest(env, guildId, "save", { channelId, roleIds });
+  else await setGuildConfig(env, guildId, { ...existing, channelId, roleIds, embedConfig: undefined });
 
   return Response.redirect(`${origin}/dashboard?saved=server`, 303);
 }
@@ -1917,3 +1918,4 @@ function renderOAuthSetupNotice(msg: string, callbackUrl: string): string {
     <p><a href="/" style="color:#5865F2;">Return to Home</a></p>
   </body></html>`;
 }
+import { notificationRoleRequest } from "./notificationRoleClient";

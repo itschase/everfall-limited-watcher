@@ -4,6 +4,7 @@ import type { StoreCheckTiming } from "./shared/storeMonitoring";
 import type { PresenceRelease } from "./shared/richPresence";
 
 export interface ReleaseDestination {
+  notificationToggle?: boolean;
   channelId: string;
   roleIds: string[];
   environment: "production" | "test";
@@ -13,6 +14,7 @@ export interface ReleaseDestination {
 export function getReleaseDestination(config: GuildConfig | null): ReleaseDestination | null {
   if (!config?.channelId) return null;
   return {
+    ...(config.notificationRole?.enabled === true && config.roleIds.length > 0 ? { notificationToggle: true } : {}),
     channelId: config.channelId,
     roleIds: config.roleIds || [],
     environment: config.environment === "test" ? "test" : "production",

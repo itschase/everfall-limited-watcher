@@ -22,6 +22,7 @@ import {
 import { fetchDiscordWithRetry, validateBotChannelPermissions } from "./discord";
 import { formatScheduledCadence, getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getD1Database } from "./d1";
+import { notificationRoleRequest, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
 
 const EPHEMERAL_FLAG = 64;
 
@@ -233,6 +234,20 @@ export async function handleInteraction(
   // 2. Handle Interactive Component Clicks (Buttons & Select Menus)
   if (type === (InteractionType.MESSAGE_COMPONENT || 3)) {
     const customId = data?.custom_id as string;
+    if (customId === NOTIFICATION_TOGGLE_ID) {
+      if (!guild_id || !member?.user?.id || member.user.bot || body.message?.author?.id !== appId) {
+        return jsonResponse({ content: "Use this button on a listing posted by Everfall Limited Watcher inside your server.", flags: EPHEMERAL_FLAG });
+      }
+      runAsync((async () => {
+        let content: string;
+        try {
+          const result = await notificationRoleRequest<{ content: string }>(env, guild_id, "toggle", { userId: member.user.id, interactionId: body.id });
+          content = result.content;
+        } catch (error) { content = error instanceof Error ? error.message : "Your notification preference could not be updated. Try again."; }
+        await editOriginalInteractionResponse(appId, interactionToken, { content, allowed_mentions: { parse: [] } });
+      })());
+      return deferredResponse(true);
+    }
 
     // A. Handle Image Gallery Pagination
     if (customId?.startsWith("img_prev:") || customId?.startsWith("img_next:")) {

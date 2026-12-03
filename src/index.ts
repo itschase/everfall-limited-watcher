@@ -32,6 +32,7 @@ import { isSameOriginMutation } from "./shared/requestSecurity";
 import { getListingCover } from "./listingCover";
 import { databaseUnavailableReason } from "./databaseAvailability";
 import { readReleaseQueueStatus, releaseQueueRequest, type StoreScan } from "./releaseQueueClient";
+import { notificationRoleRequest } from "./notificationRoleClient";
 
 async function acceptStoreScan(env: any, scan: StoreScan): Promise<Response> {
   try {
@@ -345,6 +346,7 @@ export default {
   },
 
   async scheduled(_controller: any, env: any, _ctx: ExecutionContext): Promise<void> {
+    if (env.NOTIFICATION_ROLES) _ctx.waitUntil(notificationRoleRequest(env, "rollout", "rollout").catch(() => console.warn("Notification role rollout will retry.")));
     if (env.RELEASE_QUEUE) {
       _ctx.waitUntil(releaseQueueRequest(env, "/ensure", {}).catch(() => console.warn("Could not wake the release queue.")));
     }

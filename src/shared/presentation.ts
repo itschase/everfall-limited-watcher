@@ -414,6 +414,8 @@ export interface AboutPageContentConfig extends PublicPageExtensions {
 }
 
 export interface LegalPageContentConfig {
+  notificationHeading?: string;
+  notificationNotice?: string;
   signInHeading?: string;
   signInNotice?: string;
   deliveryHeading?: string;
@@ -1304,6 +1306,7 @@ function matchesSectionCondition(
 }
 
 export interface BuildCarDropPayloadParams {
+  notificationToggle?: boolean;
   scheduledIntervalMs?: number;
   car: ListingSourceInput & {
     isAvailable?: boolean;
@@ -1631,13 +1634,16 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
 
   const roleIds = Array.isArray(params.roleIds) ? params.roleIds : [];
   const pings =
-    !isTest && !isUpdate && roleIds.length > 0
+    !isTest && roleIds.length > 0
       ? roleIds.map((r) => `<@&${r}>`).join(" ")
       : "";
 
   const components: any[] = [];
   if (pings) components.push({ type: 10, content: pings });
   components.push({ type: 17, accent_color: color, components: containerComponents });
+  if (params.notificationToggle && !isTest) {
+    components.push(notificationToggleRow());
+  }
 
   return {
     flags: 1 << 15,
@@ -2778,3 +2784,4 @@ export function normalizeSitePagesConfig(
 }
 
 
+import { notificationToggleRow } from "../notificationRoleClient";

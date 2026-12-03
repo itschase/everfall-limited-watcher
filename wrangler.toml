@@ -53,6 +53,14 @@ class_name = "ReleaseQueue"
 type = "durable-object"
 storage = "sqlite"
 
+[[durable_objects.bindings]]
+name = "NOTIFICATION_ROLES"
+class_name = "NotificationRoles"
+
+[exports.NotificationRoles]
+type = "durable-object"
+storage = "sqlite"
+
 [observability.logs]
 enabled = true
 invocation_logs = true
@@ -93,3 +101,7 @@ class_name = "RichPresenceGateway"
 [[env.staging.durable_objects.bindings]]
 name = "RELEASE_QUEUE"
 class_name = "ReleaseQueue"
+
+[[env.staging.durable_objects.bindings]]
+name = "NOTIFICATION_ROLES"
+class_name = "NotificationRoles"
