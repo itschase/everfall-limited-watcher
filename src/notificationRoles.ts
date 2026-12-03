@@ -1,6 +1,6 @@
 import { fetchDiscordWithRetry } from "./discord";
 import { getGuildConfig, setGuildConfig, type GuildConfig } from "./kv";
-import { NOTIFICATION_ROLE_COLOR, NOTIFICATION_ROLE_NAME, notificationRoleRequest, type NotificationRoleStatus } from "./notificationRoleClient";
+import { NOTIFICATION_ROLE_COLOR, NOTIFICATION_ROLE_NAME, notificationRoleRequest, notificationRoleMode, type NotificationRoleStatus, type NotificationRoleMode } from "./notificationRoleClient";
 import { refreshGuildListingNotificationButtons } from "./scraper";
 
 export interface NotificationRoleStorage {
@@ -40,17 +40,18 @@ export class NotificationRoles {
     return response.status === 204 ? null : response.json();
   }
 
-  private async roles(guildId: string): Promise<{ roles: Role[]; highest: Role | null }> {
+  private async roles(guildId: string, requireManageRoles = true): Promise<{ roles: Role[]; highest: Role | null; canManage: boolean }> {
     const botId = this.env.DISCORD_APPLICATION_ID || this.env.DISCORD_CLIENT_ID;
     const [roles, member] = await Promise.all([
       this.discord(`/guilds/${guildId}/roles`) as Promise<Role[]>,
-      this.discord(`/guilds/${guildId}/members/${botId}`),
+      this.discord(`/guilds/${guildId}/members/${botId}`).catch(error => { if (requireManageRoles) throw error; return null; }),
     ]);
-    const own = roles.filter(role => role.id === guildId || member.roles?.includes(role.id));
+    const own = roles.filter(role => role.id === guildId || member?.roles?.includes(role.id));
     const permissions = own.reduce((bits, role) => bits | BigInt(role.permissions), 0n);
-    if (!(permissions & (0x10000000n | 8n))) throw new Error("Grant the bot Manage Roles in Discord before enabling member notification toggles.");
+    const canManage = Boolean(permissions & (0x10000000n | 8n));
+    if (requireManageRoles && !canManage) throw new Error("Grant the bot Manage Roles in Discord before enabling member notification toggles.");
     const highest = own.reduce<Role | null>((top, role) => !top || roleIsAbove(role, top, guildId) ? role : top, null);
-    return { roles, highest };
+    return { roles, highest, canManage };
   }
 
   private validateTargets(guildId: string, ids: string[], roles: Role[], highest: Role | null, selfService = true) {
@@ -65,14 +66,19 @@ export class NotificationRoles {
 
   private async status(guildId: string): Promise<NotificationRoleStatus> {
     const config = await getGuildConfig(this.env, guildId);
-    const result: NotificationRoleStatus = { enabled: config?.notificationRole?.enabled === true, managedRoleId: config?.notificationRole?.managedRoleId, roleIds: config?.roleIds || [], canEnable: false, canRestyle: false, roles: [] };
+    const result: NotificationRoleStatus = { enabled: config?.notificationRole?.enabled === true, mode: notificationRoleMode(config), managedRoleId: config?.notificationRole?.managedRoleId, roleIds: config?.roleIds || [], canEnable: false, canRestyle: false, roles: [] };
     try {
-      const { roles, highest } = await this.roles(guildId);
+      const { roles, highest, canManage } = await this.roles(guildId, false);
+      // Reading names and choosing an existing mention source do not require
+      // assignment permission. Keep names visible when a role is above the bot.
+      result.roles = roles.filter(role => result.roleIds.includes(role.id)).map(({ id, name, color }) => ({ id, name, color }));
+      if (!canManage) throw new Error("Grant the bot Manage Roles in Discord before enabling member notification toggles.");
       if (!highest || highest.id === guildId) throw new Error("Move the bot's role above the notification roles in Discord.");
       this.validateTargets(guildId, result.roleIds, roles, highest, false);
-      result.roles = roles.filter(role => result.roleIds.includes(role.id)).map(({ id, name, color }) => ({ id, name, color }));
       result.canRestyle = result.roles.length > 0;
       this.validateTargets(guildId, result.roleIds, roles, highest);
+      if (result.mode === "managed" && result.roleIds.some(id => id !== result.managedRoleId)) throw new Error("Existing mention roles are selected. Choose existing roles or clear the mention roles before enabling managed EF Limited setup.");
+      if (result.mode === "existing" && !result.roleIds.length) throw new Error("Select at least one existing mention role before enabling member notification toggles.");
       result.canEnable = true;
     } catch (error) { result.reason = error instanceof Error ? error.message : "Notification roles are unavailable."; }
     return result;
@@ -112,7 +118,7 @@ export class NotificationRoles {
     const current = await this.roles(guildId);
     this.validateTargets(guildId, [role.id], current.roles, current.highest);
     // Persist the ID before any further work, including in-place message edits.
-    const next = { ...config, roleIds: [role.id], notificationRole: { enabled: true, managedRoleId: role.id } };
+    const next = { ...config, roleIds: [role.id], notificationRole: { enabled: true, managedRoleId: role.id, mode: "managed" as const } };
     await setGuildConfig(this.env, guildId, next);
     await this.state.storage.delete("creation");
     return next;
@@ -122,14 +128,25 @@ export class NotificationRoles {
     this.state.waitUntil(refreshGuildListingNotificationButtons(this.env, guildId).catch(() => console.warn("Notification button refresh will retry on the next listing update.")));
   }
 
-  private async configure(guildId: string, enabled: boolean) {
+  private async configure(guildId: string, options: { enabled?: boolean; mode?: NotificationRoleMode }) {
     let config = await getGuildConfig(this.env, guildId) || { channelId: "", roleIds: [] };
+    const mode = options.mode ?? notificationRoleMode(config);
+    const sourceChanged = mode !== notificationRoleMode(config);
+    if (sourceChanged && options.enabled === true) throw new Error("Save the role source before enabling member notification toggles.");
+    const enabled = options.enabled ?? (!sourceChanged && config.notificationRole?.enabled === true);
     if (enabled) {
-      config = await this.ensure(guildId, config);
-      config = { ...config, notificationRole: { ...config.notificationRole, enabled: true } };
+      if (mode === "managed") {
+        if (config.roleIds.some(id => id !== config.notificationRole?.managedRoleId)) throw new Error("Existing mention roles are selected. Choose existing roles or clear the mention roles before enabling managed EF Limited setup.");
+        config = await this.ensure(guildId, config);
+      } else {
+        if (!config.roleIds.length) throw new Error("Select at least one existing mention role before enabling member notification toggles.");
+        const { roles, highest } = await this.roles(guildId);
+        this.validateTargets(guildId, config.roleIds, roles, highest);
+      }
+      config = { ...config, notificationRole: { ...config.notificationRole, enabled: true, mode } };
     } else {
       const managedId = config.notificationRole?.managedRoleId;
-      config = { ...config, roleIds: config.roleIds.filter(id => id !== managedId), notificationRole: { ...config.notificationRole, enabled: false } };
+      config = { ...config, roleIds: mode === "managed" && options.enabled === false ? config.roleIds.filter(id => id !== managedId) : config.roleIds, notificationRole: { ...config.notificationRole, enabled: false, mode } };
     }
     await setGuildConfig(this.env, guildId, config);
     this.refresh(guildId);
@@ -215,7 +232,7 @@ export class NotificationRoles {
     if (request.method !== "POST") return new Response(null, { status: 405 });
     const path = new URL(request.url).pathname;
     if (path === "/rollout") return Response.json(await this.rollout());
-    const body = await request.json() as { guildId: string; enabled?: boolean; userId?: string; interactionId?: string; channelId?: string; roleIds?: string[]; confirmation?: Array<{ id: string; name: string; color: number }> };
+    const body = await request.json() as { guildId: string; enabled?: boolean; mode?: NotificationRoleMode; userId?: string; interactionId?: string; channelId?: string; roleIds?: string[]; confirmation?: Array<{ id: string; name: string; color: number }> };
     const { guildId } = body;
     if (!/^\d{17,22}$/.test(guildId)) throw new Error("Invalid server.");
     if (path === "/status") return Response.json(await this.status(guildId));
@@ -234,23 +251,24 @@ export class NotificationRoles {
       const config = await getGuildConfig(this.env, guildId) || { channelId: "", roleIds: [] };
       const roleIds = body.roleIds || [];
       const changed = [...config.roleIds].sort().join() !== [...roleIds].sort().join();
-      await setGuildConfig(this.env, guildId, { ...config, channelId: body.channelId || "", roleIds, embedConfig: undefined, notificationRole: { ...config.notificationRole, enabled: changed ? false : config.notificationRole?.enabled === true } });
+      const mode = changed && roleIds.some(id => id !== config.notificationRole?.managedRoleId) ? "existing" : notificationRoleMode(config);
+      await setGuildConfig(this.env, guildId, { ...config, channelId: body.channelId || "", roleIds, embedConfig: undefined, notificationRole: { ...config.notificationRole, mode, enabled: changed ? false : config.notificationRole?.enabled === true } });
       if (changed) this.refresh(guildId);
       return Response.json({ ok: true });
     }
     if (path === "/configure") {
-      if (typeof body.enabled !== "boolean") throw new Error("Choose whether notification toggles are enabled.");
-      return Response.json(await this.configure(guildId, body.enabled));
+      if ((body.enabled !== undefined && typeof body.enabled !== "boolean") || (body.mode !== undefined && body.mode !== "managed" && body.mode !== "existing") || (body.enabled === undefined && body.mode === undefined)) throw new Error("Choose a notification role source or whether member notification toggles are enabled.");
+      return Response.json(await this.configure(guildId, { enabled: body.enabled, mode: body.mode }));
     }
     if (path === "/migrate") {
       const config = await getGuildConfig(this.env, guildId);
       if (!config?.notificationRole) {
         const eligible = !config?.roleIds.length;
-        await setGuildConfig(this.env, guildId, { ...config, channelId: config?.channelId || "", roleIds: config?.roleIds || [], notificationRole: { enabled: eligible } });
+        await setGuildConfig(this.env, guildId, { ...config, channelId: config?.channelId || "", roleIds: config?.roleIds || [], notificationRole: { enabled: eligible, mode: eligible ? "managed" : "existing" } });
         if (!eligible) this.refresh(guildId);
       }
       const current = await getGuildConfig(this.env, guildId);
-      if (current?.notificationRole?.enabled && !current.roleIds.length) {
+      if (current?.notificationRole?.enabled && notificationRoleMode(current) === "managed" && !current.roleIds.length) {
         try { await this.ensure(guildId, current); this.refresh(guildId); }
         catch (error) { console.warn("Notification role setup needs attention for server", guildId); return Response.json({ ready: false }); }
       }

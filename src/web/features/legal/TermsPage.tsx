@@ -21,6 +21,7 @@ export function TermsPage() {
         kind="terms"
         config={config}
         notificationNotice={config.notificationNotice ?? LEGAL_ADDITIONAL_COPY.terms.notificationNotice}
+        notificationSourceNotice={config.notificationSourceNotice ?? LEGAL_ADDITIONAL_COPY.terms.notificationSourceNotice}
       />
     </PublicLayout>
   );

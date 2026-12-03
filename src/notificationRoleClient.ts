@@ -4,15 +4,21 @@ export const NOTIFICATION_TOGGLE_ID = "ef_notification_toggle";
 export const NOTIFICATION_ROLE_NAME = "EF Limited";
 export const NOTIFICATION_ROLE_COLOR = 0xc0c0c0;
 export function notificationToggleRow() { return { type: 1, components: [{ type: 2, style: 2, custom_id: NOTIFICATION_TOGGLE_ID, label: "Toggle Notification Ping (for me)" }] }; }
-export interface NotificationRoleSetting { enabled: boolean; managedRoleId?: string }
+export type NotificationRoleMode = "managed" | "existing";
+export interface NotificationRoleSetting { enabled: boolean; managedRoleId?: string; mode?: NotificationRoleMode }
 export interface NotificationRoleStatus {
   enabled: boolean;
+  mode: NotificationRoleMode;
   managedRoleId?: string;
   roleIds: string[];
   canEnable: boolean;
   reason?: string;
   canRestyle: boolean;
   roles: Array<{ id: string; name: string; color: number }>;
+}
+export function notificationRoleMode(config: GuildConfig | null): NotificationRoleMode {
+  if (config?.notificationRole?.mode) return config.notificationRole.mode;
+  return config?.roleIds.some(id => id !== config.notificationRole?.managedRoleId) ? "existing" : "managed";
 }
 export function notificationToggleEnabled(config: GuildConfig | null): boolean {
   return config?.notificationRole?.enabled === true && config.roleIds.length > 0;

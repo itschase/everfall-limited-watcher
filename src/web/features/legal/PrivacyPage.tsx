@@ -21,6 +21,7 @@ export function PrivacyPage() {
         kind="privacy"
         config={config}
         notificationNotice={config.notificationNotice ?? LEGAL_ADDITIONAL_COPY.privacy.notificationNotice}
+        notificationSourceNotice={config.notificationSourceNotice ?? LEGAL_ADDITIONAL_COPY.privacy.notificationSourceNotice}
       />
     </PublicLayout>
   );

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 - Separate notification role source from member toggles
+
+- Add an explicit existing-role versus managed EF Limited source choice in operator and Admin server controls. Infer older configurations as managed when roleless or using only their recorded managed role, and as existing when custom mention roles are selected.
+- Keep ordinary mention selection independent of assignment capability: existing roles may be read and used for announcements even above the bot, while member toggles and confirmed styling continue to require their respective Discord permissions and role eligibility. No hierarchy or permission bypass is introduced.
+- Saving the existing source with member toggles disabled performs no role mutation. Managed setup does not create a new role while custom mention roles remain selected; the operator must first clear or change that selection. The original one-time rollout is not repeated.
+- Add dated, editable Privacy and Terms disclosures for the source setting and the distinction between ordinary mentions and assignment. Older published policies receive the supplemental fallback without replacing authored clauses. The source choice uses existing server configuration and adds no sign-in scopes, cookies or data categories.
+
 ## 2026-12-03 - Notification role ordering and install permissions
 
 - Compare roles with equal numeric positions using Discord's role-ID ordering, including selecting the bot's highest role. Recover a previously created eligible role without creating a duplicate.
@@ -373,6 +380,16 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.2 | 2026-12-03 | Choose your notification role source
+
+Server settings now separate which roles receive listing pings from whether members can toggle those roles themselves.
+
+### Improvements
+
+- Choose existing mention roles or the managed silver EF Limited role in operator and Admin settings.
+- Keep existing roles for ordinary announcements even when the bot cannot assign them. Member toggles still require eligible roles below the bot and the correct permissions.
+- Selecting existing roles does not create or change roles. Clear custom mention selections before setting up a managed role.
 
 ## 2026.12.03.1 | 2026-12-03 | Notification role setup follows Discord ordering
 

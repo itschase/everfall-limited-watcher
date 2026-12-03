@@ -414,6 +414,8 @@ export interface AboutPageContentConfig extends PublicPageExtensions {
 }
 
 export interface LegalPageContentConfig {
+  notificationSourceHeading?: string;
+  notificationSourceNotice?: string;
   notificationHeading?: string;
   notificationNotice?: string;
   signInHeading?: string;

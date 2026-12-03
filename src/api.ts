@@ -889,14 +889,16 @@ export async function handleApiRequest(
     }
     try {
       if (method === "GET") return json(await notificationRoleRequest(env, guildId, "status"));
-      const body = await request.json() as { enabled?: boolean; action?: string; confirmation?: unknown };
+      const body = await request.json() as { enabled?: boolean; mode?: "managed" | "existing"; action?: string; confirmation?: unknown };
       if (body.action === "restyle") {
         const result = await notificationRoleRequest(env, guildId, "restyle", { confirmation: body.confirmation });
         await getGuildControlOptions(env, guildId, true).catch(() => {});
         return json(result);
       }
-      if (typeof body.enabled !== "boolean") return json({ error: "Choose whether member notification toggles are enabled." }, 400);
-      const result = await notificationRoleRequest(env, guildId, "configure", { enabled: body.enabled });
+      if (body.mode !== undefined && body.mode !== "managed" && body.mode !== "existing") return json({ error: "Choose existing mention roles or bot-managed EF Limited." }, 400);
+      if (body.enabled !== undefined && typeof body.enabled !== "boolean") return json({ error: "Choose whether member notification toggles are enabled." }, 400);
+      if (body.mode === undefined && body.enabled === undefined) return json({ error: "Choose a role source or notification toggle setting." }, 400);
+      const result = await notificationRoleRequest(env, guildId, "configure", { ...(body.enabled !== undefined ? { enabled: body.enabled } : {}), ...(body.mode !== undefined ? { mode: body.mode } : {}) });
       await getGuildControlOptions(env, guildId, true).catch(() => {});
       return json(result);
     } catch (error) { return json({ error: error instanceof Error ? error.message : "Notification roles are unavailable." }, 400); }

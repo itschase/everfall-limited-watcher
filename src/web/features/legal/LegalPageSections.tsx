@@ -14,6 +14,7 @@ export function LegalPageSections({
   signInNotice,
   deliveryNotice,
   notificationNotice,
+  notificationSourceNotice,
 }: {
   kind: "privacy" | "terms";
   config: LegalPageContentConfig;
@@ -21,6 +22,7 @@ export function LegalPageSections({
   signInNotice?: string;
   deliveryNotice?: string;
   notificationNotice?: string;
+  notificationSourceNotice?: string;
 }) {
   const spacing = getSpacingClasses(config.spacingPreset);
   const leftAligned = config.sectionAlignment !== "center";
@@ -58,6 +60,7 @@ export function LegalPageSections({
 
         <div className="space-y-6 text-sm leading-relaxed text-zinc-300">
           <section className="space-y-2"><h2 className="text-base font-semibold text-white sm:text-lg">{config.notificationHeading ?? LEGAL_ADDITIONAL_COPY[kind].notificationHeading}</h2><p>{notificationNotice ?? config.notificationNotice ?? LEGAL_ADDITIONAL_COPY[kind].notificationNotice}</p></section>
+          <section className="space-y-2"><h2 className="text-base font-semibold text-white sm:text-lg">{config.notificationSourceHeading ?? LEGAL_ADDITIONAL_COPY[kind].notificationSourceHeading}</h2><p>{notificationSourceNotice ?? config.notificationSourceNotice ?? LEGAL_ADDITIONAL_COPY[kind].notificationSourceNotice}</p></section>
           {config.showSections !== false &&
             visibleSections.map((sec) => (
               <section key={sec.id} className="space-y-2">

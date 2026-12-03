@@ -1,5 +1,20 @@
 [
   {
+    "version": "2026.12.03.2",
+    "title": "Choose your notification role source",
+    "summary": "Server settings now separate which roles receive listing pings from whether members can toggle those roles themselves.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Choose existing mention roles or the managed silver EF Limited role in operator and Admin settings.",
+      "Keep existing roles for ordinary announcements even when the bot cannot assign them. Member toggles still require eligible roles below the bot and the correct permissions.",
+      "Selecting existing roles does not create or change roles. Clear custom mention selections before setting up a managed role."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.03.1",
     "title": "Notification role setup follows Discord ordering",
     "summary": "Notification role setup now recognizes the full role order shown in Discord.",

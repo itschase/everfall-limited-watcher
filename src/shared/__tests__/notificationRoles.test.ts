@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { createLocalD1 } from "../../localD1";
 import { getGuildConfig, setGuildConfig, markListingSentToGuild } from "../../kv";
 import { NotificationRoles } from "../../notificationRoles";
-import { notificationRoleRequest, NOTIFICATION_ROLE_COLOR, NOTIFICATION_TOGGLE_ID } from "../../notificationRoleClient";
+import { notificationRoleRequest, NOTIFICATION_ROLE_COLOR, NOTIFICATION_TOGGLE_ID, type NotificationRoleStatus, listingNotificationToggle } from "../../notificationRoleClient";
 import { buildCarDropPayload } from "../presentation";
 import { handleInteraction } from "../../commands";
 import { createSessionToken, BOT_PERMISSIONS } from "../../admin";
@@ -140,6 +140,67 @@ test("manual enable reuses all existing mention roles; confirmed styling preserv
   assert.equal(f.memberRoles.size, 0);
   await notificationRoleRequest(f.env, guild, "configure", { enabled: false });
   assert.deepEqual((await getGuildConfig(f.env, guild))?.roleIds, [roleId, secondRole]);
+  await f.flush();
+});
+
+test("existing role source can be saved and read above the bot without enabling assignment or changing Discord roles", async t => {
+  const f = fixture(t);
+  const selected = f.roles.find(role => role.id === roleId)!;
+  selected.position = 11;
+  f.roles.find(role => role.id === bot)!.permissions = "0";
+  await setGuildConfig(f.env, guild, { channelId: other, roleIds: [roleId] });
+  const status = await notificationRoleRequest<NotificationRoleStatus>(f.env, guild, "configure", { mode: "existing", enabled: false });
+  assert.equal(status.mode, "existing");
+  assert.equal(status.enabled, false);
+  assert.equal(status.canEnable, false);
+  assert.equal(status.canRestyle, false);
+  assert.equal(status.roles[0].name, "Existing pings", "Role names remain readable without assignment permission");
+  assert.deepEqual((await getGuildConfig(f.env, guild))?.roleIds, [roleId], "Normal announcement mentions are preserved");
+  assert.equal(await listingNotificationToggle(f.env, guild, await getGuildConfig(f.env, guild)), false);
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true, mode: "existing" }), /Manage Roles/);
+  assert.equal(f.mutations.length, 0);
+  assert.equal(f.creates, 0);
+  await f.flush();
+});
+
+test("managed source with custom mentions remains disabled without creating roles and selecting new custom roles restores existing mode", async t => {
+  const f = fixture(t);
+  await setGuildConfig(f.env, guild, { channelId: other, roleIds: [roleId] });
+  await notificationRoleRequest(f.env, guild, "configure", { mode: "existing", enabled: true });
+  const status = await notificationRoleRequest<NotificationRoleStatus>(f.env, guild, "configure", { mode: "managed" });
+  assert.equal(status.mode, "managed");
+  assert.equal(status.enabled, false, "Changing a role source cannot silently carry enabled self-service into the new source");
+  assert.equal(status.canEnable, false);
+  assert.deepEqual((await getGuildConfig(f.env, guild))?.roleIds, [roleId]);
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true }), /Existing mention roles/);
+  assert.equal(f.creates, 0);
+  await notificationRoleRequest(f.env, guild, "save", { channelId: other, roleIds: [secondRole] });
+  const saved = await getGuildConfig(f.env, guild);
+  assert.equal(saved?.notificationRole?.mode, "existing");
+  assert.equal(saved?.notificationRole?.enabled, false);
+  assert.deepEqual(saved?.roleIds, [secondRole]);
+  assert.equal(f.mutations.length, 0);
+  await f.flush();
+});
+
+test("existing mode never creates a role and retains a managed role selected as the existing mention source", async t => {
+  const f = fixture(t);
+  await setGuildConfig(f.env, guild, { channelId: other, roleIds: [] });
+  const empty = await notificationRoleRequest<NotificationRoleStatus>(f.env, guild, "configure", { mode: "existing", enabled: false });
+  assert.equal(empty.canEnable, false);
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { enabled: true }), /Select at least one/);
+  assert.equal(f.creates, 0);
+  await assert.rejects(notificationRoleRequest(f.env, guild, "configure", { mode: "managed", enabled: true }), /Save the role source/);
+  assert.equal(f.creates, 0, "A combined request cannot create a role while switching the source");
+  await notificationRoleRequest(f.env, guild, "configure", { mode: "managed" });
+  await notificationRoleRequest(f.env, guild, "configure", { enabled: true });
+  const managedId = (await getGuildConfig(f.env, guild))!.notificationRole!.managedRoleId!;
+  await notificationRoleRequest(f.env, guild, "configure", { mode: "existing", enabled: false });
+  const saved = await getGuildConfig(f.env, guild);
+  assert.equal(saved?.notificationRole?.mode, "existing");
+  assert.equal(saved?.notificationRole?.enabled, false);
+  assert.deepEqual(saved?.roleIds, [managedId], "Disabling member toggles must preserve an existing-mode announcement target");
+  assert.equal(f.creates, 1);
   await f.flush();
 });
 
