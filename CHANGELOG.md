@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Match widget styling after the final sellout
+
+- Switch the configured dynamic accent and use recent verified artwork when the last active vehicle sells out. Preserve unrelated custom accents and listing details.
+
 ## 2026-12-03 - Recover in-stock Discord announcements during archive outages
 
 - Recover exact matching bot-owned listing posts from configured channels while they are still in stock. Retain their message references for future verified stock changes.
@@ -410,6 +414,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.10 | 2026-12-03 | Discord widgets reflect the last sellout
+
+The widget no longer keeps its in-stock styling when the last available vehicle sells out.
+
+### Fixes
+
+- Switch to the configured sold-out accent and feature a recent sold-out listing when nothing is in stock.
 
 ## 2026.12.03.9 | 2026-12-03 | In-stock Discord listings keep their verification time current
 

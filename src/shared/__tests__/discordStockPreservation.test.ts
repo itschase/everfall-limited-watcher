@@ -188,3 +188,22 @@ test("recover an untracked in-stock post and refresh it, then switch the same po
   assert.equal(patch.components[1].components[2].components[0].url, portal + "/history/" + active.id);
   assert.deepEqual(patch.allowed_mentions.parse, []);
 });
+
+test("when the last vehicle sells out, the existing widget switches to its configured empty-stock color", () => {
+  const previous = structuredClone(publishedWidget);
+  const embed = previous.embeds[0] as any;
+  embed.color = 0x10bc5b;
+  embed.image = { url: "https://images.example/older.jpg" };
+  embed.fields.push({ name: "RL 600S", value: "In Stock • [View](https://store.everfallcommunity.com/package/7850895)\nQuantity: Limited", inline: true });
+  const last = { ...activeListing, detectedAt: record.detectedAt + 1, soldOutAt: record.verifiedAt + 5000 };
+  const tpl = { ...DEFAULT_WIDGET_TEMPLATE, useDynamicStockColor: true, inStockColor: "#10BC5B", soldOutColor: "#52525B" };
+  const patched = patchPublishedWidgetStock(previous, [record, last], portal, 0, last.soldOutAt, tpl)!.embeds[0];
+  assert.equal(patched.color, 0x52525b);
+  assert.equal(patched.fields[0].name, "Active Listings (0)");
+  assert.match(patched.fields[0].value, /No active limited vehicles/);
+  assert.match(patched.fields.at(-1).value, /Sold Out.+history\/7850895/);
+  assert.match(patched.fields.at(-1).value, /Quantity: Limited/);
+  assert.match(patched.image.url, /rl\.jpg/);
+  embed.color = 0x123456;
+  assert.equal(patchPublishedWidgetStock(previous, [record, last], portal, 0, last.soldOutAt, tpl)!.embeds[0].color, 0x123456);
+});

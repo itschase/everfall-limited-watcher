@@ -143,6 +143,7 @@ export async function refreshLegacyWidgetStock(env: any, target: LegacyWidget, l
     checkedAt, activeCount: count,
     customSoldOutDot: payload.embeds[0].fields.some((field: { value: string }) => /^<a?:[a-z0-9_]+:\d+> (?:sold out|out of stock)/i.test(field.value)),
     inStockArtwork: count > 0 && Boolean(payload.embeds[0].image?.url),
+    color: payload.embeds[0].color,
   });
   return result;
 }

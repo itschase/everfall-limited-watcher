@@ -487,7 +487,7 @@ export class ReleaseQueue {
         } else if (await this.storage.get(WIDGET_INVALID + widget.id) ||
           await this.storage.get(WIDGET_INVALID + "guild:" + widget.guildId) ||
           !await this.storage.get(DESTINATION + widget.guildId)) continue;
-        await once("widget:stock-v3:" + widget.messageId, () => target.full
+        await once("widget:stock-v4:" + widget.messageId, () => target.full
           ? refreshContinuityWidget(this.env, target.widget, widgetRecords, stamp, presentation.intervalMs)
           : refreshLegacyWidgetStock(this.env, target.widget, stock.listings, stock.availableCount, at,
             published?.widgetDefault,

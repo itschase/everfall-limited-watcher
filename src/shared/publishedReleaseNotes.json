@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.10",
+    "title": "Discord widgets reflect the last sellout",
+    "summary": "The widget no longer keeps its in-stock styling when the last available vehicle sells out.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Switch to the configured sold-out accent and feature a recent sold-out listing when nothing is in stock."
+    ]
+  },
+  {
     "version": "2026.12.03.9",
     "title": "In-stock Discord listings keep their verification time current",
     "summary": "Existing listing announcements update after a successful stock check even when the archive is temporarily unavailable.",

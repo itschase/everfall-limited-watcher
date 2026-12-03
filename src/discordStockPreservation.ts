@@ -216,7 +216,8 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
   soldOutFallback?: AnnouncementTemplate): Node | null {
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !Array.isArray(message.embeds[0]?.fields)) return null;
   const embed = cleanEmbed(message.embeds[0]);
-  const active = listings.filter(listing => !listing.soldOutAt).sort((a, b) => b.detectedAt - a.detectedAt);
+  const recent = [...listings].sort((a, b) => b.detectedAt - a.detectedAt);
+  const active = recent.filter(listing => !listing.soldOutAt);
   const known = (line: string) => listings.find(listing => markdownLinks(line).some(link => listingLink(link, listing.id, portalOrigin)));
   const summary = (field: Node) => field.inline !== true && /\(\d+\)$/.test(field.name || "") &&
     (String(field.name).replace(/\s*\(\d+\)$/, "") === (template?.activeSummaryHeading || "Active Listings") ||
@@ -271,13 +272,23 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
   }).join("\n");
   if (embed.description) embed.description = updateClocks(embed.description);
   if (embed.timestamp) embed.timestamp = new Date(updatedAt).toISOString();
-  if (embed.image && activeCount > 0) {
-    const image = active.map(listing => pickValidListingImage(listing.images, template?.featuredImageSlot ?? 3, {
+  if (template?.useDynamicStockColor) {
+    const inStockColor = hexToDiscordInt(template.inStockColor, 0x10b981);
+    const soldOutColor = hexToDiscordInt(template.soldOutColor, 0x52525b);
+    // A legacy target can have its own template. Don't replace an unknown
+    // accent: only switch colors we can identify as the configured pair.
+    if (embed.color === inStockColor || embed.color === soldOutColor) {
+      embed.color = activeCount > 0 ? inStockColor : soldOutColor;
+    }
+  }
+  if (embed.image) {
+    const candidates = activeCount > 0 ? active : recent.filter(listing => listing.soldOutAt);
+    const image = candidates.map(listing => pickValidListingImage(listing.images, template?.featuredImageSlot ?? 3, {
       listingId: listing.id, cacheBustVersion: checkedAt,
       safeOrigin: portalOrigin.startsWith("https://") ? portalOrigin : undefined,
     })).find(Boolean);
     if (image) embed.image = { url: image };
-    else delete embed.image;
+    else if (activeCount > 0) delete embed.image;
   }
   return { embeds: [embed], ...(Array.isArray(message.components) ? { components: message.components.map(cleanComponent) } : {}),
     allowed_mentions: NO_MENTIONS };
