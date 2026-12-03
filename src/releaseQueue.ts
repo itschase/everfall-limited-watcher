@@ -1,12 +1,12 @@
 import { getD1Database } from "./d1";
-import { getGuildConfig } from "./kv";
+import { getGuildConfig, getTrackedListingMessage, markListingSentToGuild } from "./kv";
 import { refreshPresenceAfterCheck } from "./presenceEvents";
 import { getReleaseDestination, type ReleaseDestination, type ReleaseQueueStatus, type ReleaseReceipt, type QueuedPublicListing, type QueuedPublicStock, type StoreScan } from "./releaseQueueClient";
 import { loadReleaseQueueBaseline, persistQueuedStoreScan, sendQueuedRelease, updateAfterQueuedStoreScan } from "./scraper";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import type { AnnouncementTemplate } from "./shared/presentation";
 import type { PresenceRelease } from "./shared/richPresence";
-import { findPublishedSellouts, loadDiscordContinuity, readLegacyWidgetTargets, refreshContinuityEmbed, refreshContinuityWidget, refreshLegacyWidgetStock, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
+import { findPublishedListingEmbeds, loadDiscordContinuity, readLegacyWidgetTargets, refreshContinuityEmbed, refreshContinuityWidget, refreshLegacyWidgetStock, type DiscordContinuity, type EmbedTarget } from "./releaseDiscordContinuity";
 import { getStoreMonitoringHealth } from "./shared/storeMonitoring";
 import { readPublishedSite } from "./publicSitePublication";
 
@@ -50,7 +50,8 @@ const CONTINUITY = "discord-continuity:v1";
 const CONTINUITY_EPOCH = "discord-continuity:epoch";
 const REFRESHED = "discord-continuity:refreshed";
 const RECEIPT = "discord-continuity:receipt:";
-const DISCOVERY = "discord-continuity:discovery:";
+const DISCOVERY = "discord-continuity:discovery-v2:";
+const RECOVERED = "discord-continuity:recovered:";
 const WIDGET_INVALID = "discord-continuity:widget-invalid:";
 const REFRESH_LIMIT = 12;
 
@@ -391,24 +392,32 @@ export class ReleaseQueue {
       if (!embeds.has(key) || embeds.get(key)!.timestamp < ref.timestamp) embeds.set(key, ref);
     }
 
-    const soldRecently = stock.listings.filter(item => item.soldOutAt && at - item.soldOutAt <= 24 * 60 * 60_000);
-    if (soldRecently.length) {
+    // A cold archive outage can predate the tracking mirror. Recover
+    // in-stock posts now as well as recent sellouts, so both edits use the
+    // same message reference and a sellout does not depend on rediscovery.
+    const discoverable = stock.listings.filter(item => item.soldOutAt
+      ? at - item.soldOutAt <= 24 * 60 * 60_000
+      : item.verifiedAt === at);
+    if (discoverable.length) {
       const configured = await this.storage.list<ReleaseDestination | null>({ prefix: DESTINATION, limit: 30 });
       let probes = 0;
       for (const [key, destination] of configured) {
         if (!destination?.channelId || probes >= 8) continue;
         const guildId = key.slice(DESTINATION.length);
         if (await this.storage.get(SUSPENDED + guildId)) continue;
-        const missing = soldRecently.filter(item => !embeds.has(guildId + ":" + item.id));
+        const missing = discoverable.filter(item => !embeds.has(guildId + ":" + item.id));
         if (!missing.length || !await stillCurrent()) continue;
         const discoveredAt = await this.storage.get<number>(DISCOVERY + guildId);
         if (discoveredAt === at) continue;
-        await this.storage.put(DISCOVERY + guildId, at);
         probes++;
-        for (const ref of await findPublishedSellouts(this.env, guildId, destination.channelId, missing).catch(() => [])) {
+        const found = await findPublishedListingEmbeds(this.env, guildId, destination.channelId, missing).catch(() => null);
+        if (!found || !await stillCurrent() || await this.storage.get(SUSPENDED + guildId) ||
+          (await this.storage.get<ReleaseDestination | null>(DESTINATION + guildId))?.channelId !== destination.channelId) continue;
+        await this.storage.put(DISCOVERY + guildId, at);
+        for (const ref of found) {
           const key = guildId + ":" + ref.listingId;
           embeds.set(key, ref);
-          await this.storage.put(RECEIPT + key, ref);
+          await this.storage.put({ [RECEIPT + key]: ref, [RECOVERED + key]: ref });
         }
       }
     }
@@ -509,8 +518,11 @@ export class ReleaseQueue {
           url: "https://store.everfallcommunity.com/package/" + ref.listingId,
           images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
           detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
-        }, stamp, soldOut ? soldOutTemplate : presentation.template ?? published?.announcements.inStock);
+        }, stamp, soldOut ? soldOutTemplate : published?.announcements.inStock ?? presentation.template);
         if (soldOutKey && result !== "retry") await this.storage.put(soldOutKey, true);
+        if (!soldOut && result === "edited") {
+          console.info("Discord in-stock verification applied", { listingId: ref.listingId, verifiedAt: at });
+        }
         if (soldOut && soldOutTemplate && result === "edited") {
           console.info("Discord sold-out style applied", {
             listingId: ref.listingId, confirmedAt: record?.soldOutAt,
@@ -578,6 +590,22 @@ export class ReleaseQueue {
         const soldOutIds = await this.storage.get<string[]>(UPDATES);
         if (soldOutIds) {
           {
+            // Register exact pairs found during the outage before the normal
+            // sellout catch-up. Never replace a message already tracked by D1
+            // or adopt one from a channel that is no longer configured.
+            const recovered = await this.storage.list<EmbedTarget>({ prefix: RECOVERED, limit: 100 });
+            for (const [key, ref] of recovered) {
+              const destination = await this.storage.get<ReleaseDestination | null>(DESTINATION + ref.guildId);
+              if (destination?.channelId === ref.channelId && !await this.storage.get(SUSPENDED + ref.guildId)) {
+                const config = getReleaseDestination(await getGuildConfig(this.env, ref.guildId));
+                if (config?.channelId === ref.channelId && !(await getTrackedListingMessage(this.env, ref.guildId, ref.listingId))?.messageId) {
+                  await markListingSentToGuild(this.env, ref.guildId, ref.listingId, {
+                    channelId: ref.channelId, messageId: ref.messageId, sentAtOverride: ref.timestamp,
+                  });
+                }
+              }
+              await this.storage.delete(key);
+            }
             await updateAfterQueuedStoreScan(this.env, soldOutIds);
             if (this.env.DISCORD_BOT_TOKEN) {
               const epoch = await this.storage.get<string>(CONTINUITY_EPOCH);

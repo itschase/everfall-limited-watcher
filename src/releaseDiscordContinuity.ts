@@ -92,21 +92,28 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
 }
 
-export async function findPublishedSellouts(env: any, guildId: string, channelId: string,
-  soldOut: QueuedPublicListing[]): Promise<EmbedTarget[]> {
+export async function findPublishedListingEmbeds(env: any, guildId: string, channelId: string,
+  listings: QueuedPublicListing[]): Promise<EmbedTarget[]> {
   const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
-  if (!botId || !env.DISCORD_BOT_TOKEN || !/^\d{17,22}$/.test(channelId) || !soldOut.length) return [];
+  if (!botId || !env.DISCORD_BOT_TOKEN || !/^\d{17,22}$/.test(channelId) || !listings.length) return [];
   const response = await fetchDiscordWithRetry("https://discord.com/api/v10/channels/" + channelId + "/messages?limit=30",
     { headers: { Authorization: "Bot " + env.DISCORD_BOT_TOKEN } });
-  if (!response.ok) { await response.body?.cancel(); return []; }
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 429 || response.status >= 500) throw new Error("Discord listing recovery will retry.");
+    return [];
+  }
   const messages = await response.json() as any[];
   if (!Array.isArray(messages)) return [];
   const owned = messages.filter(message => message.author?.id === botId && /^\d{17,22}$/.test(message.id));
-  return soldOut.flatMap(listing => {
+  return listings.flatMap(listing => {
     const matches = owned.filter(message => matchesPublishedListing(message, listing.id, listing.name, resolvePublicOrigin(env), listing.images));
     if (matches.length !== 1) return [];
     const timestamp = Date.parse(matches[0].timestamp);
-    if (!Number.isFinite(timestamp) || timestamp >= listing.soldOutAt!) return [];
+    // The listing must already have been published at the point in time
+    // being repaired. Never adopt a newer or ambiguously matched post.
+    const verifiedAt = listing.soldOutAt ?? listing.verifiedAt;
+    if (!Number.isFinite(timestamp) || timestamp >= verifiedAt) return [];
     return [{ guildId, channelId, listingId: listing.id, messageId: matches[0].id, timestamp }];
   });
 }

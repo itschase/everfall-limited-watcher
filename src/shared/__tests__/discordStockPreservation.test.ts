@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { matchesPublishedListing, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "../../discordStockPreservation";
 import { buildWidgetPayload, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE } from "../../shared/presentation";
-import { findPublishedSellouts, refreshContinuityEmbed, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
+import { findPublishedListingEmbeds, refreshContinuityEmbed, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
 
 const portal = "https://watcher.example.test";
 const pkg = "https://store.everfallcommunity.com/package/7850894";
@@ -63,9 +63,9 @@ test("recovery requires both the listing title and a confirmed link, never a wid
     assert.match(String(url), /\/messages\?limit=30$/);
     return Response.json(response);
   });
-  assert.equal((await findPublishedSellouts(env, guildId, channelId, [record]))[0]?.messageId, messageId);
+  assert.equal((await findPublishedListingEmbeds(env, guildId, channelId, [record]))[0]?.messageId, messageId);
   response = [publishedEmbed, duplicate];
-  assert.deepEqual(await findPublishedSellouts(env, guildId, channelId, [record]), []);
+  assert.deepEqual(await findPublishedListingEmbeds(env, guildId, channelId, [record]), []);
 });
 
 test("a legacy widget updates the actual sold-out tile and active count without losing any custom fields", async t => {
@@ -154,4 +154,37 @@ test("normal widget rendering prioritizes active artwork even if the only visibl
     nowMs: record.verifiedAt,
   });
   assert.match(embeds[0].image.url, /rl\.jpg/);
+});
+
+test("recover an untracked in-stock post and refresh it, then switch the same post to sold out", async t => {
+  let actual = structuredClone(publishedEmbed);
+  actual.components[1].components![0].content += "\n**Last Verified:** <t:1700000000:f>";
+  const active = { ...record, soldOutAt: undefined };
+  const env = { DISCORD_APPLICATION_ID: botId, DISCORD_BOT_TOKEN: "fixture", PUBLIC_ORIGIN: portal };
+  let patch: any;
+  t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      patch = JSON.parse(String(init.body));
+      actual = { ...actual, ...patch };
+      return Response.json({ id: messageId });
+    }
+    if (String(url).endsWith("?limit=30")) return Response.json([publishedWidget, actual]);
+    return Response.json(actual);
+  });
+  const [target] = await findPublishedListingEmbeds(env, guildId, channelId, [active]);
+  assert.equal(target.messageId, messageId);
+  assert.equal(await refreshContinuityEmbed(env, target,
+    { ...active, url: pkg, isAvailable: true, lastVerifiedAt: active.verifiedAt },
+    { checkedAt: active.verifiedAt, authoritative: true }), "edited");
+  assert.match(patch.components[1].components[0].content, /Last Verified:\*\* <t:1700000120:f>/);
+  assert.match(patch.components[1].components[0].content, /In Stock/);
+  assert.match(patch.components[1].components[0].content, /Custom forged wheels/);
+  const soldOutAt = active.verifiedAt + 120_000;
+  assert.equal(await refreshContinuityEmbed(env, target,
+    { ...active, url: pkg, isAvailable: false, soldOutAt },
+    { checkedAt: soldOutAt, authoritative: true }, DEFAULT_SOLD_OUT_TEMPLATE), "edited");
+  assert.match(patch.components[1].components[0].content, /Sold Out/);
+  assert.match(patch.components[1].components[0].content, /Last Verified:\*\* <t:1700000240:f>/);
+  assert.equal(patch.components[1].components[2].components[0].url, portal + "/history/" + active.id);
+  assert.deepEqual(patch.allowed_mentions.parse, []);
 });

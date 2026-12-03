@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.9",
+    "title": "In-stock Discord listings keep their verification time current",
+    "summary": "Existing listing announcements update after a successful stock check even when the archive is temporarily unavailable.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep Last Verified current on in-stock announcements and update the same post when a sellout is confirmed."
+    ]
+  },
+  {
     "version": "2026.12.03.8",
     "title": "Discord widgets keep up with stock checks",
     "summary": "Existing widgets update alongside listing announcements and feature an in-stock vehicle when one has artwork.",

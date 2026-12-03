@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Recover in-stock Discord announcements during archive outages
+
+- Recover exact matching bot-owned listing posts from configured channels while they are still in stock. Retain their message references for future verified stock changes.
+
 ## 2026-12-03 - Keep Discord widgets current during archive outages
 
 - Refresh backed-up and identifiable legacy widgets without starving them behind listing edits. Repair existing stock rows and verification clocks while retaining manual details. Prefer verified in-stock artwork across widget rendering paths.
@@ -406,6 +410,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.9 | 2026-12-03 | In-stock Discord listings keep their verification time current
+
+Existing listing announcements update after a successful stock check even when the archive is temporarily unavailable.
+
+### Fixes
+
+- Keep Last Verified current on in-stock announcements and update the same post when a sellout is confirmed.
 
 ## 2026.12.03.8 | 2026-12-03 | Discord widgets keep up with stock checks
 
