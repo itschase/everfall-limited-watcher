@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.03.8",
+    "title": "Discord widgets keep up with stock checks",
+    "summary": "Existing widgets update alongside listing announcements and feature an in-stock vehicle when one has artwork.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep widget check times and configured stock indicators up to date without losing existing listing details."
+    ]
+  },
+  {
     "version": "2026.12.03.7",
     "title": "Discord stock updates keep your configured styling",
     "summary": "Stock-only repairs use your configured status dot and accent without replacing your manually edited details.",

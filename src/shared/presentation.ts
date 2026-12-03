@@ -1709,7 +1709,18 @@ function selectOrderedWidgetRecords(
   return { sortedByRecent, selectedRecords, activeRecords };
 }
 
-export const WIDGET_RENDER_VERSION = 3;
+function selectWidgetImage(selected: WidgetBuildInputListing[], active: WidgetBuildInputListing[],
+  tpl: WidgetTemplateConfig, params: { catalogVersion?: number; safeOrigin?: string }) {
+  if (!tpl.showFeaturedImage) return undefined;
+  const candidates = active.length ? active : selected;
+  return candidates.map(record => pickValidListingImage(record.payload?.images, tpl.featuredImageSlot ?? 3, {
+    listingId: record.id,
+    cacheBustVersion: params.catalogVersion || 1,
+    safeOrigin: params.safeOrigin,
+  })).find(Boolean);
+}
+
+export const WIDGET_RENDER_VERSION = 4;
 
 export function resolveWidgetListingViewUrl(
   rec: { id: string; isAvailable: boolean; url?: string },
@@ -2014,14 +2025,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
     fields.push(...inlineCustomFields);
   }
 
-  let featuredImageUrl: string | undefined;
-  if (tpl.showFeaturedImage && heroRec) {
-    featuredImageUrl = pickValidListingImage(heroRec.payload?.images, tpl.featuredImageSlot ?? 3, {
-      listingId: heroRec.id,
-      cacheBustVersion: params.catalogVersion || 1,
-      safeOrigin: params.safeOrigin,
-    });
-  }
+  const featuredImageUrl = selectWidgetImage(selectedRecords, activeRecords, tpl, params);
 
   const embedColor = tpl.useDynamicStockColor
     ? activeRecords.length > 0
@@ -2172,15 +2176,7 @@ export function computeWidgetContentHash(params: {
     return { id: rec.id, name: pres.effective.name, url: pres.source.url };
   });
 
-  const heroCandidate = selectedRecords.find((r) => r.isAvailable) || selectedRecords[0];
-  const featuredImageUrl =
-    tpl.showFeaturedImage && heroCandidate
-      ? pickValidListingImage(heroCandidate.payload?.images, tpl.featuredImageSlot ?? 3, {
-          listingId: heroCandidate.id,
-          cacheBustVersion: params.catalogVersion || 1,
-          safeOrigin: params.safeOrigin,
-        }) || ""
-      : "";
+  const featuredImageUrl = selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "";
 
   return computeStableHash({
     renderVersion: WIDGET_RENDER_VERSION,

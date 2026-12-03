@@ -190,7 +190,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   queue = new ReleaseQueue(state, appEnv);
   assert.equal((await post(onceMore)).status, 202);
   await flush();
-  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message, widgetId]);
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [widgetId, message, widgetId, message]);
   assert.equal(sends.length, 2);
 
   // A later verified scan catches a sellout before D1 recovers.
@@ -199,9 +199,9 @@ test("verified releases arrive and notify Discord without D1, then replay histor
     listings: [], confirmedSoldOutIds: [listingId],
   })).status, 202);
   await flush();
-  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [message, widgetId, message, widgetId, message, widgetId]);
+  assert.deepEqual(fallbackEdits.map(edit => edit.messageId), [widgetId, message, widgetId, message, widgetId, message]);
   assert.match(JSON.stringify(fallbackEdits.at(-2)?.payload), /sold out/i);
-  assert.match(JSON.stringify(fallbackEdits.at(-2)?.payload), /Quantity:\*\* Limited.+Cosmetic:\*\* Manual wheels/);
+  assert.match(JSON.stringify(fallbackEdits.at(-1)?.payload), /Quantity:\*\* Limited.+Cosmetic:\*\* Manual wheels/);
   assert.match(JSON.stringify(fallbackEdits.at(-1)?.payload), /sold out/i);
   // Recover the same confirmed sale on a cold deployment and preserve its gallery.
   for (const cold of [false, true]) {

@@ -1,14 +1,16 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchesPublishedListing, patchPublishedListingSoldOut, patchPublishedWidgetSoldOut } from "../../discordStockPreservation";
-import { DEFAULT_SOLD_OUT_TEMPLATE } from "../../shared/presentation";
+import { matchesPublishedListing, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "../../discordStockPreservation";
+import { buildWidgetPayload, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE } from "../../shared/presentation";
 import { findPublishedSellouts, refreshContinuityEmbed, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
 
 const portal = "https://watcher.example.test";
 const pkg = "https://store.everfallcommunity.com/package/7850894";
 const record = { id: "7850894", name: "FMJ GTS", description: "", images: [], detectedAt: 1_700_000_000_000,
   verifiedAt: 1_700_000_120_000, soldOutAt: 1_700_000_120_000 };
+const activeListing = { ...record, id: "7850895", name: "RL 600S", soldOutAt: undefined,
+  images: ["https://images.example/rl.jpg"] };
 const guildId = "111111111111111111";
 const channelId = "222222222222222222";
 const messageId = "333333333333333333";
@@ -67,7 +69,7 @@ test("recovery requires both the listing title and a confirmed link, never a wid
 });
 
 test("a legacy widget updates the actual sold-out tile and active count without losing any custom fields", async t => {
-  const patch = patchPublishedWidgetSoldOut(publishedWidget, record.id, portal, 1, record.verifiedAt)!;
+  const patch = patchPublishedWidgetStock(publishedWidget, [record, activeListing], portal, 1, record.verifiedAt)!;
   const embed = patch.embeds[0];
   assert.equal(embed.title, publishedWidget.embeds[0].title);
   assert.equal(embed.description, publishedWidget.embeds[0].description);
@@ -85,7 +87,7 @@ test("a legacy widget updates the actual sold-out tile and active count without 
   });
   const env = { DISCORD_APPLICATION_ID: botId, DISCORD_BOT_TOKEN: "fixture", PUBLIC_ORIGIN: portal };
   assert.equal(await refreshLegacyWidgetStock(env, { id: "known-target", guildId, channelId, messageId },
-    [record], 1, record.verifiedAt), "edited");
+    [record, activeListing], 1, record.verifiedAt), "edited");
   assert.deepEqual(patched, patch);
 });
 
@@ -118,4 +120,38 @@ test("repairing a published sellout restores configured emoji, accent and the co
   assert.ok(content.includes("**Quantity:** Limited"));
   assert.ok(content.includes("Custom forged wheels"));
   assert.deepEqual(patch.allowed_mentions.parse, []);
+});
+
+test("the pictured stale widget repairs a previously sold-out row, both clocks, and sold-out hero in place", () => {
+  const previous = structuredClone(publishedWidget);
+  const embed = previous.embeds[0] as any;
+  embed.description = "My custom introduction.\n**Last Store Check:** <t:1700000000:f> (<t:1700000000:R>)\n**Widget Last Updated:** <t:1700000000:R>";
+  embed.image = { url: "https://images.example/fmj.jpg" };
+  embed.timestamp = new Date(record.detectedAt).toISOString();
+  embed.fields[1].value = "\u{1F534} **Sold Out** • [View](" + portal + "/history/7850894)\nQuantity: Limited\nCustom forged wheels";
+  embed.fields.push({ name: "Seraph GTS", value: "<a:red:1573780363027808286> Sold Out • [View](" + portal + "/history/12345)", inline: true });
+  const result = patchPublishedWidgetStock(previous, [record, activeListing], portal, 1, record.verifiedAt, undefined, record.verifiedAt + 60_000)!;
+  const patched = result.embeds[0];
+  assert.match(patched.fields[1].value, /^<a:red:1573780363027808286> Sold Out/);
+  assert.match(patched.fields[1].value, /Quantity: Limited\nCustom forged wheels/);
+  assert.match(patched.description, /Last Store Check:\*\* <t:1700000120:f>/);
+  assert.match(patched.description, /Widget Last Updated:\*\* <t:1700000180:R>/);
+  assert.match(patched.image.url, /(?:rl\.jpg|media\/listings\/7850895\/)/);
+  assert.deepEqual(patched.fields[3], embed.fields[3]);
+  assert.deepEqual(result.allowed_mentions.parse, []);
+});
+
+test("normal widget rendering prioritizes active artwork even if the only visible tile is sold out", () => {
+  const { embeds } = buildWidgetPayload({
+    records: [record, activeListing].map(item => ({
+      id: item.id, isAvailable: !item.soldOutAt,
+      firstSeenAt: item.soldOutAt ? item.detectedAt + 1000 : item.detectedAt,
+      payload: { name: item.name, images: item.soldOutAt ? ["https://images.example/fmj.jpg"] : item.images },
+    })),
+    template: { ...DEFAULT_WIDGET_TEMPLATE, vehicleOrdering: "newest_first", vehicleCount: 1, showFeaturedImage: true },
+    scheduledIntervalMs: 300_000,
+    portalOrigin: portal,
+    nowMs: record.verifiedAt,
+  });
+  assert.match(embeds[0].image.url, /rl\.jpg/);
 });

@@ -1,4 +1,4 @@
-import { formatEmojiForDiscordText, hexToDiscordInt, type AnnouncementTemplate } from "./shared/presentation";
+import { formatEmojiForDiscordText, hexToDiscordInt, pickValidListingImage, type AnnouncementTemplate, type WidgetTemplateConfig } from "./shared/presentation";
 
 
 const NO_MENTIONS = { parse: [], roles: [], users: [], replied_user: false };
@@ -207,28 +207,78 @@ export function patchPublishedListingCheck(message: Node, id: string, portalOrig
   return current;
 }
 
-export function patchPublishedWidgetSoldOut(message: Node, id: string, portalOrigin: string, activeCount: number, checkedAt: number): Node | null {
+export type WidgetStock = {
+  id: string; name: string; images: string[]; detectedAt: number; soldOutAt?: number;
+};
+
+export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[], portalOrigin: string,
+  activeCount: number, checkedAt: number, template?: WidgetTemplateConfig, updatedAt = Date.now(),
+  soldOutFallback?: AnnouncementTemplate): Node | null {
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !Array.isArray(message.embeds[0]?.fields)) return null;
   const embed = cleanEmbed(message.embeds[0]);
-  const history = portalOrigin + "/history/" + id;
-  let changed = false;
-  embed.fields = embed.fields.map((field: Node) => {
-    const value = typeof field.value === "string" ? field.value : "";
-    const lines = value.split("\n");
-    const isDirect = (line: string) => markdownLinks(line).some(link => listingLink(link, id, portalOrigin, true));
-    if (!lines.some(isDirect)) return field;
-    if (/\(\d+\)$/.test(field.name || "") && field.inline !== true) {
-      changed = true;
-      return { ...field, name: String(field.name).replace(/\(\d+\)$/, "(" + activeCount + ")"),
-        value: lines.filter(line => !isDirect(line)).join("\n") ||
-          (activeCount ? "See the Watcher for current stock." : "No active limited vehicles right now.") };
+  const active = listings.filter(listing => !listing.soldOutAt).sort((a, b) => b.detectedAt - a.detectedAt);
+  const known = (line: string) => listings.find(listing => markdownLinks(line).some(link => listingLink(link, listing.id, portalOrigin)));
+  const summary = (field: Node) => field.inline !== true && /\(\d+\)$/.test(field.name || "") &&
+    (String(field.name).replace(/\s*\(\d+\)$/, "") === (template?.activeSummaryHeading || "Active Listings") ||
+      String(field.value || "").split("\n").some(line => /^.*?\*\*[^*]+\*\*.*\]\(/.test(line) && known(line)));
+  const custom = /<a?:[a-z0-9_]+:\d+>/i;
+  const configured = (out: boolean) => formatEmojiForDiscordText(out ? template?.soldOutEmoji : template?.inStockEmoji);
+  const action = (id: string) => "https://store.everfallcommunity.com/package/" + id;
+  const stockEmoji = (out: boolean) => {
+    const icon = configured(out);
+    if (custom.test(icon)) return icon;
+    // Older targets may have an unavailable per-widget template. An intact row
+    // in that same published widget is a better guide than a generic circle.
+    for (const field of embed.fields as Node[]) {
+      const line = String(field.value || "").split("\n")[0];
+      const match = line.match(custom);
+      if (match && markdownLinks(line).length && (out ? /sold out|out of stock/i : /in stock/i).test(line)) return match[0];
     }
-    if (!isDirect(lines[0])) return field;
-    changed = true;
-    return { ...field, value: ["🔴 **Sold Out** • [View](" + history + ")", ...lines.slice(1)].join("\n") };
+    const fallback = out ? formatEmojiForDiscordText(soldOutFallback?.statusEmoji) : "";
+    return fallback || icon || (out ? "\u{1F534}" : "\u{1F7E2}");
+  };
+  const outEmoji = stockEmoji(true), inEmoji = stockEmoji(false);
+  const view = (line: string) => line.match(/\[([^\]\n]{1,40})\]\(https:\/\//i)?.[1] || template?.viewButtonLabel || "View";
+  const recognized = embed.fields.some((field: Node) => summary(field) || known(String(field.value || "").split("\n")[0]));
+  if (!recognized) return null;
+  embed.fields = embed.fields.map((field: Node) => {
+    const lines = String(field.value || "").split("\n");
+    if (summary(field)) {
+      // Retain an existing title/label for an unchanged active row.
+      const rows = active.slice(0, 3).map(listing => lines.find(line => known(line)?.id === listing.id) ||
+        inEmoji + " **" + listing.name.replace(/[\r\n*<>@]/g, "").slice(0, 140) + "** • [" + view(lines[0]) + "](" + action(listing.id) + ")");
+      return { ...field, name: String(field.name).replace(/\(\d+\)$/, "(" + activeCount + ")"),
+        value: rows.join("\n").slice(0, 1024) || (activeCount ? "See the Watcher for current stock." : "No active limited vehicles right now.") };
+    }
+    const listing = known(lines[0]);
+    if (!listing) return field;
+    const out = Boolean(listing.soldOutAt);
+    const label = out ? template?.soldOutLabel || "Sold Out" : template?.inStockLabel || "In Stock";
+    const url = out ? portalOrigin + "/history/" + listing.id : action(listing.id);
+    const value = [ (out ? outEmoji : inEmoji) + " " + label + " • [" + view(lines[0]) + "](" + url + ")", ...lines.slice(1)].join("\n");
+    return value.length > 1024 ? field : { ...field, value };
   });
-  if (!changed) return null;
-  if (embed.timestamp) embed.timestamp = new Date(checkedAt).toISOString();
-  return { embeds: [embed], ...(Array.isArray(message.components) ? { components: rewriteButtons(message.components, id, portalOrigin) } : {}), allowed_mentions: NO_MENTIONS };
+  const stamp = (at: number, style: string) => "<t:" + Math.floor(at / 1000) + ":" + style + ">";
+  const updateClocks = (content: string) => content.split("\n").map(line => {
+    const m = line.match(/^\*\*([^*\n]{1,80}):\*\*.*<t:/);
+    if (!m) return line;
+    const label = m[1].trim().toLowerCase();
+    const is = (...names: (string | undefined)[]) => names.some(name => name?.trim().toLowerCase() === label);
+    if (is("Last Store Check", template?.lastStoreCheckLabel)) return "**" + m[1] + ":** " + stamp(checkedAt, "f") + " (" + stamp(checkedAt, "R") + ")";
+    if (is("Last Checked Stock", "Last Verified", template?.lastVerifiedStockLabel)) return "**" + m[1] + ":** " + stamp(checkedAt, "R");
+    if (is("Widget Last Updated", template?.lastUpdatedLabel)) return "**" + m[1] + ":** " + stamp(updatedAt, "R");
+    return line;
+  }).join("\n");
+  if (embed.description) embed.description = updateClocks(embed.description);
+  if (embed.timestamp) embed.timestamp = new Date(updatedAt).toISOString();
+  if (embed.image && activeCount > 0) {
+    const image = active.map(listing => pickValidListingImage(listing.images, template?.featuredImageSlot ?? 3, {
+      listingId: listing.id, cacheBustVersion: checkedAt,
+      safeOrigin: portalOrigin.startsWith("https://") ? portalOrigin : undefined,
+    })).find(Boolean);
+    if (image) embed.image = { url: image };
+    else delete embed.image;
+  }
+  return { embeds: [embed], ...(Array.isArray(message.components) ? { components: message.components.map(cleanComponent) } : {}),
+    allowed_mentions: NO_MENTIONS };
 }
-

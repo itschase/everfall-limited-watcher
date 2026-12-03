@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-03 - Keep Discord widgets current during archive outages
+
+- Refresh backed-up and identifiable legacy widgets without starving them behind listing edits. Repair existing stock rows and verification clocks while retaining manual details. Prefer verified in-stock artwork across widget rendering paths.
+
 ## 2026-12-03 - Apply configured Discord stock styling without D1
 
 - Use the saved or published Discord template for the stock dot and accent, and update a visible verification clock using the confirmed stock observation. Repair previous text-only sellout edits in place.
@@ -402,6 +406,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.8 | 2026-12-03 | Discord widgets keep up with stock checks
+
+Existing widgets update alongside listing announcements and feature an in-stock vehicle when one has artwork.
+
+### Fixes
+
+- Keep widget check times and configured stock indicators up to date without losing existing listing details.
 
 ## 2026.12.03.7 | 2026-12-03 | Discord stock updates keep your configured styling
 

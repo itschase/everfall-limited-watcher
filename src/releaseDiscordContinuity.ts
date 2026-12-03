@@ -2,7 +2,7 @@
 import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildConfig, getGuildSentMessages, getListingOverridesMap, getPresentationConfig, type ListingRecord } from "./kv";
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
 import { fetchDiscordChannelMessage, fetchDiscordWithRetry } from "./discord";
-import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetSoldOut } from "./discordStockPreservation";
+import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "./discordStockPreservation";
 import { buildWidgetPayload, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 import type { QueuedPublicListing, ReleaseReceipt } from "./releaseQueueClient";
 import type { VehicleMetadataOverride } from "./shared/features";
@@ -111,28 +111,33 @@ export async function findPublishedSellouts(env: any, guildId: string, channelId
   });
 }
 
-type LegacyWidget = Pick<WidgetTarget, "id" | "guildId" | "channelId" | "messageId">;
+type LegacyWidget = Omit<WidgetTarget, "template"> & { template?: WidgetTemplateConfig };
 export async function readLegacyWidgetTargets(env: any): Promise<LegacyWidget[]> {
   const registry = await env.DISCORD_BOT?.get("widgets:registry", "json");
   if (!registry || typeof registry !== "object") return [];
   return Object.entries(registry).flatMap(([id, value]: [string, any]) =>
     value && [value.guildId, value.channelId, value.messageId].every(v => typeof v === "string" && /^\d{17,22}$/.test(v))
-      ? [{ id, guildId: value.guildId, channelId: value.channelId, messageId: value.messageId }] : []);
+      ? [{ id, guildId: value.guildId, channelId: value.channelId, messageId: value.messageId,
+        template: value.customTemplate }] : []);
 }
 
-export async function refreshLegacyWidgetStock(env: any, target: LegacyWidget, soldOut: QueuedPublicListing[],
-  count: number, checkedAt: number): Promise<EditResult> {
+export async function refreshLegacyWidgetStock(env: any, target: LegacyWidget, listings: QueuedPublicListing[],
+  count: number, checkedAt: number, fallback?: WidgetTemplateConfig, soldOutFallback?: AnnouncementTemplate): Promise<EditResult> {
   const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
   if (!botId || !env.DISCORD_BOT_TOKEN) return "skip";
   const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
   if (!actual.ok) return completed(actual);
   if (actual.message?.author?.id !== botId) return "skip";
-  let payload: any = null;
-  for (const listing of soldOut) {
-    payload = patchPublishedWidgetSoldOut(payload || actual.message, listing.id, resolvePublicOrigin(env), count, checkedAt) || payload;
-  }
+  const payload = patchPublishedWidgetStock(actual.message, listings, resolvePublicOrigin(env), count, checkedAt,
+    target.template || fallback, Date.now(), soldOutFallback);
   if (!payload) return "skip";
-  return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
+  const result = completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
+  if (result === "edited") console.info("Discord legacy widget stock applied", {
+    checkedAt, activeCount: count,
+    customSoldOutDot: payload.embeds[0].fields.some((field: { value: string }) => /^<a?:[a-z0-9_]+:\d+> (?:sold out|out of stock)/i.test(field.value)),
+    inStockArtwork: count > 0 && Boolean(payload.embeds[0].image?.url),
+  });
+  return result;
 }
 
 export async function refreshContinuityWidget(env: any, target: WidgetTarget, records: DiscordContinuity["records"],

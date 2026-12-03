@@ -433,6 +433,7 @@ export class ReleaseQueue {
     }
     const savedProgress = await this.storage.get<{ at: number; completed: string[] }>(REFRESHED);
     const completed = new Set(savedProgress?.at === at ? savedProgress.completed : []);
+    const tried = new Set<string>();
     let attempts = 0;
     let embedsEdited = 0;
     let widgetsEdited = 0;
@@ -440,7 +441,8 @@ export class ReleaseQueue {
       if (attempts) console.info("Discord continuity refresh", { verifiedAt: at, attempts, embedsEdited, widgetsEdited });
     };
     const once = async (key: string, edit: () => Promise<"edited" | "skip" | "retry">) => {
-      if (completed.has(key) || attempts >= REFRESH_LIMIT || !await stillCurrent()) return;
+      if (completed.has(key) || tried.has(key) || attempts >= REFRESH_LIMIT || !await stillCurrent()) return;
+      tried.add(key);
       attempts++;
       const result = await edit().catch(() => "retry" as const);
       if (result === "retry") return;
@@ -453,8 +455,39 @@ export class ReleaseQueue {
     };
     // The published website keeps a verified copy of Discord templates in R2,
     // including pre-upgrade deployments without a saved sold-out template.
-    const published = embeds.size ? await readPublishedSite(this.env).catch(() => null) : null;
+    const published = await readPublishedSite(this.env).catch(() => null);
     const soldOutTemplate = presentation.soldOutTemplate ?? published?.announcements.soldOut ?? saved?.soldOutTemplate;
+    const refs = new Map((saved?.widgets ?? []).map(widget => [widget.messageId, widget]));
+    const widgetRecords = [...records.values()];
+    const hasFullStock = nonempty && widgetRecords.filter(record => record.isAvailable).length >= stock.availableCount;
+    const legacy = await readLegacyWidgetTargets(this.env).catch(() => []);
+    const widgetWork = [
+      ...(hasFullStock ? [...refs.values()].map(widget => ({ widget, full: true as const })) : []),
+      ...(stock.listings.filter(item => !item.soldOutAt).length >= stock.availableCount
+        ? legacy.filter(widget => !refs.has(widget.messageId)).map(widget => ({ widget, full: false as const })) : []),
+    ];
+    const runWidgets = async (budget: number) => {
+      const before = attempts;
+      for (const target of widgetWork) {
+        if (attempts >= REFRESH_LIMIT || attempts - before >= budget) break;
+        const { widget } = target;
+        if (await this.storage.get(SUSPENDED + widget.guildId)) continue;
+        if (target.full) {
+          const current = await this.storage.get<DiscordContinuity>(CONTINUITY);
+          if (!current?.widgets.some(item => item.id === widget.id && item.messageId === widget.messageId)) continue;
+        } else if (await this.storage.get(WIDGET_INVALID + widget.id) ||
+          await this.storage.get(WIDGET_INVALID + "guild:" + widget.guildId) ||
+          !await this.storage.get(DESTINATION + widget.guildId)) continue;
+        await once("widget:stock-v3:" + widget.messageId, () => target.full
+          ? refreshContinuityWidget(this.env, target.widget, widgetRecords, stamp, presentation.intervalMs)
+          : refreshLegacyWidgetStock(this.env, target.widget, stock.listings, stock.availableCount, at,
+            published?.widgetDefault,
+            soldOutTemplate));
+      }
+    };
+    // Reserve part of each outage pass for widgets so listing edits cannot
+    // consume the entire budget. Finish remaining widgets with spare capacity.
+    await runWidgets(Math.floor(REFRESH_LIMIT / 2));
     // Existing messages only: no new alerts or role pings on the backup path.
     for (const ref of embeds.values()) {
       const item = observed.get(ref.listingId);
@@ -488,34 +521,7 @@ export class ReleaseQueue {
       });
     }
 
-    if (nonempty && !saved && soldRecently.length) {
-      // Until the first healthy D1 check, the pre-migration KV registry can
-      // identify older widgets. Only patch a verified bot-owned message whose
-      // existing field directly references the confirmed sold-out package.
-      for (const widget of await readLegacyWidgetTargets(this.env).catch(() => [])) {
-        if (attempts >= REFRESH_LIMIT) break;
-        if (await this.storage.get(SUSPENDED + widget.guildId) ||
-          await this.storage.get(WIDGET_INVALID + widget.id) ||
-          await this.storage.get(WIDGET_INVALID + "guild:" + widget.guildId) ||
-          !await this.storage.get(DESTINATION + widget.guildId)) continue;
-        await once("widget:" + widget.messageId, () =>
-          refreshLegacyWidgetStock(this.env, widget, soldRecently, stock.availableCount, at));
-      }
-    }
-    if (!nonempty || !saved || [...records.values()].filter(record => record.isAvailable).length < stock.availableCount) {
-      report();
-      return;
-    }
-    // Check that widget targets were not removed or invalidated mid-refresh.
-    const widgets = (await this.storage.get<DiscordContinuity>(CONTINUITY))?.widgets ?? [];
-    const widgetRecords = [...records.values()];
-    for (const widget of widgets) {
-      if (attempts >= REFRESH_LIMIT) break;
-      if (await this.storage.get(SUSPENDED + widget.guildId)) continue;
-      await once("widget:" + widget.messageId, () => refreshContinuityWidget(
-        this.env, widget, widgetRecords, stamp, presentation.intervalMs,
-      ));
-    }
+    await runWidgets(REFRESH_LIMIT - attempts);
     report();
   }
 
