@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.02.3",
+    "title": "Current check times on live widgets",
+    "summary": "Live widgets now keep their store check time current while stock stays the same.",
+    "date": "2026-12-02",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Last Checked uses the latest successful store check instead of an older saved vehicle timestamp.",
+      "Successful checks refresh existing widgets even when no listings change. Widget Last Updated still shows when the widget itself was refreshed."
+    ]
+  },
+  {
     "version": "2026.12.02.2",
     "title": "Fresh check times on in-stock announcements",
     "summary": "Discord announcements now keep you informed while a vehicle remains in stock.",

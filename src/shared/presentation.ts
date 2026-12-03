@@ -1701,7 +1701,7 @@ function selectOrderedWidgetRecords(
   return { sortedByRecent, selectedRecords, activeRecords };
 }
 
-export const WIDGET_RENDER_VERSION = 2;
+export const WIDGET_RENDER_VERSION = 3;
 
 export function resolveWidgetListingViewUrl(
   rec: { id: string; isAvailable: boolean; url?: string },
@@ -1810,10 +1810,10 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
     first_detected: heroRec?.firstSeenAt
       ? `<t:${Math.floor(heroRec.firstSeenAt / 1000)}:f> (<t:${Math.floor(heroRec.firstSeenAt / 1000)}:R>)`
       : "",
-    last_verified: heroRec?.lastVerifiedAt
-      ? `<t:${Math.floor(heroRec.lastVerifiedAt / 1000)}:f>`
-      : verifiedSec
-        ? `<t:${verifiedSec}:f>`
+    last_verified: verifiedSec
+      ? `<t:${verifiedSec}:f>`
+      : heroRec?.lastVerifiedAt
+        ? `<t:${Math.floor(heroRec.lastVerifiedAt / 1000)}:f>`
         : "",
     sold_out_at:
       heroRec && !heroRec.isAvailable && heroRec.soldOutAt
@@ -2091,13 +2091,13 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
 }
 
 /**
- * Computes a deterministic content hash strictly from meaningful vehicle catalog state
- * and static widget presentation settings. Excludes routine monitor check timestamps,
- * execution sources, authoritative/stale flags, and widgetUpdatedAt so store checks
- * that discover no changes never trigger Discord edits or KV writes.
+ * Include recorded check timing so unchanged stock can still refresh its check clock.
+ * Exclude render time and widgetUpdatedAt so repeating a refresh without a new check
+ * does not edit Discord again.
  */
 export function computeWidgetContentHash(params: {
   records: WidgetBuildInputListing[];
+  monitorStatus?: BuildWidgetPayloadParams["monitorStatus"];
   template?: WidgetTemplateConfig;
   catalogVersion?: number;
   portalOrigin?: string;
@@ -2176,6 +2176,12 @@ export function computeWidgetContentHash(params: {
 
   return computeStableHash({
     renderVersion: WIDGET_RENDER_VERSION,
+    monitorStatus: {
+      checkedAt: params.monitorStatus?.checkedAt ?? null,
+      lastSuccessAt: params.monitorStatus?.lastSuccessAt ?? null,
+      authoritative: params.monitorStatus?.authoritative ?? null,
+      lastSource: params.monitorStatus?.lastSource ?? null,
+    },
     template: tpl,
     portalOrigin: params.portalOrigin || "",
     safeOrigin: params.safeOrigin || "",

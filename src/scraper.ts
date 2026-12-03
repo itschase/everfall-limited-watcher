@@ -1955,6 +1955,7 @@ export async function deployStatusWidgetToChannel(
 
   const contentHash = computeWidgetContentHash({
     records: recordsForWidget,
+    monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
     portalOrigin,
@@ -2036,6 +2037,7 @@ export async function refreshWidgetById(
 
   const contentHash = computeWidgetContentHash({
     records: recordsForWidget,
+    monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
     portalOrigin,
@@ -2145,21 +2147,6 @@ export async function refreshAllWidgets(
     options?.preloadedBundle ? Promise.resolve(options.preloadedBundle) : getPresentationConfig(env),
   ]);
 
-  if (
-    !options?.force &&
-    options?.catalogChanged === false &&
-    targetWidgets.every(
-      (w) =>
-        w.lastSyncStatus === "ok" &&
-        Boolean(w.lastContentHash) &&
-        w.lastCatalogVersion === snapshot.version &&
-        w.configVersion === bundle.version &&
-        w.renderVersion === WIDGET_RENDER_VERSION
-    )
-  ) {
-    return { refreshed: 0, skipped: targetWidgets.length, failed: 0 };
-  }
-
   const [monitorStatus, overridesMap] = await Promise.all([
     options?.preloadedMonitorStatus !== undefined
       ? Promise.resolve(options.preloadedMonitorStatus)
@@ -2196,6 +2183,7 @@ export async function refreshAllWidgets(
 
     const contentHash = computeWidgetContentHash({
       records: recordsForWidget,
+      monitorStatus,
       template,
       catalogVersion: snapshot.version || 1,
       portalOrigin,

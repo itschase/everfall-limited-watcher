@@ -1342,6 +1342,16 @@ test("Independent widget timestamp controls support partial combinations, editab
   const verifiedMs = 1_759_999_000_000;
   const widgetUpdatedMs = 1_760_000_500_000;
 
+  const checkClock = buildWidgetPayload({
+    records: [{ id: "9000001", firstSeenAt: verifiedMs - 60_000, lastVerifiedAt: verifiedMs - 60_000, isAvailable: true, payload: { name: "Vehicle", images: [] } }],
+    monitorStatus: { checkedAt: checkMs, lastSuccessAt: verifiedMs, authoritative: false },
+    template: { ...DEFAULT_WIDGET_TEMPLATE, introMessage: "Last Checked: {last_verified}" },
+    nowMs: widgetUpdatedMs,
+    widgetUpdatedAt: widgetUpdatedMs,
+  });
+  assert.match(checkClock.embeds[0].description, new RegExp(`Last Checked: <t:${Math.floor(verifiedMs / 1000)}:f>`), "Custom Last Checked uses the latest successful store check, even with an older cached listing and a later blocked attempt");
+  assert.match(checkClock.embeds[0].description, new RegExp(`<t:${Math.floor(widgetUpdatedMs / 1000)}:R>`), "Widget refresh time remains independent");
+
   const customOnlyUpdated = buildWidgetPayload({
     records: [],
     monitorStatus: { checkedAt: checkMs, lastSuccessAt: verifiedMs, authoritative: true, lastSource: "scrapling" },
@@ -1387,7 +1397,9 @@ test("Independent widget timestamp controls support partial combinations, editab
   assert.doesNotMatch(embB.description, /<t:\d+:/);
 });
 
-test("Unchanged checks refresh announcement clocks while widget updates skip PATCH and KV writes", async () => {
+test("New checks refresh announcement and widget clocks without repeating edits for the same check", async (t) => {
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, "now", () => now);
   const kv = createMemoryKv();
   let kvPutCount = 0;
   const trackedKv = {
@@ -1469,7 +1481,8 @@ test("Unchanged checks refresh announcement clocks while widget updates skip PAT
     const registryBefore = await getAllWidgetDeployments(env);
     assert.equal(registryBefore.length, 2);
 
-    // 1. Identical stock refreshes announcement check clocks, while widgets stay unchanged.
+    // 1. Identical stock still refreshes announcement and widget check clocks.
+    now += 15 * 60_000;
     kvPutCount = 0;
     discordPatches.length = 0;
     await ingestVerifiedStoreScan(env, "https://portal.example.com", {
@@ -1485,12 +1498,21 @@ test("Unchanged checks refresh announcement clocks while widget updates skip PAT
         },
       ],
     });
-    assert.equal(discordPatches.length, 2, "Verified check refreshes both in-stock announcement messages");
-    assert.ok(discordPatches.every(p => !widgetMsgIds.has(p.url.split("/").pop())));
-    assert.equal(kvPutCount, 0, "Unchanged check must trigger 0 widget KV writes");
+    assert.equal(discordPatches.length, 4, "Verified check refreshes both announcements and both widgets");
+    const clockPatches = discordPatches.filter(p => widgetMsgIds.has(p.url.split("/").pop()));
+    assert.equal(clockPatches.length, 2);
+    for (const patch of clockPatches) {
+      assert.match(patch.body.embeds[0].description, new RegExp(`<t:${Math.floor(now / 1000)}:R>`));
+    }
+    assert.equal(kvPutCount, 1, "Updated widget clocks persist in one batch");
+    const repeated = await refreshAllWidgets(env, env.PUBLIC_ORIGIN, { catalogChanged: false });
+    assert.equal(repeated.skipped, 2, "The same check must not trigger repeated widget edits");
+    assert.equal(discordPatches.length, 4);
 
     // 2. Blocked/non-authoritative check -> 0 Discord PATCHes, 0 widget KV writes!
     discordPatches.length = 0;
+    kvPutCount = 0;
+    now += 15 * 60_000;
     await ingestVerifiedStoreScan(env, "https://portal.example.com", {
       source: "cron-fetch",
       authoritative: false,
@@ -1549,18 +1571,21 @@ test("Unchanged checks refresh announcement clocks while widget updates skip PAT
     assert.equal(discordPatches.length, 2);
     assert.equal(kvPutCount, 1);
 
-    // Verify computeWidgetContentHash strictly ignores timestamp drift
+    // A new check changes the hash; repeating the same recorded check stays stable.
     const h1 = computeWidgetContentHash({
       records: [],
       template: DEFAULT_WIDGET_TEMPLATE,
       catalogVersion: 1,
+      monitorStatus: { checkedAt: now, lastSuccessAt: now, authoritative: true },
     });
     const h2 = computeWidgetContentHash({
       records: [],
       template: DEFAULT_WIDGET_TEMPLATE,
       catalogVersion: 1,
+      monitorStatus: { checkedAt: now, lastSuccessAt: now, authoritative: true },
     });
     assert.equal(h1, h2);
+    assert.notEqual(h1, computeWidgetContentHash({ records: [], template: DEFAULT_WIDGET_TEMPLATE, catalogVersion: 1, monitorStatus: { checkedAt: now + 60_000, lastSuccessAt: now + 60_000, authoritative: true } }));
   } finally {
     globalThis.fetch = origFetch;
   }

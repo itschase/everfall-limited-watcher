@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-02 - Keep widget check timestamps current
+
+- Resolve the widget's last_verified variable from the latest successful store check before falling back to cached listing metadata, keeping it separate from Widget Last Updated.
+- Include recorded monitor timing in widget content hashes and remove the unchanged-catalog shortcut. New verified checks refresh existing widgets even when stock is unchanged; repeating the same check still skips redundant edits. Increment the widget render version for existing deployments.
+- Reviewed Privacy and Terms: existing operational timestamps and delivery records are used with unchanged data categories, retention, OAuth, cookies, services, and deletion behavior.
+
 ## 2026-12-02 - Refresh in-stock announcement check times
 
 - Refresh tracked in-stock Discord announcements in place after each authoritative store scan, including queued, scheduled, and manual checks. Suppress mentions and keep failed checks, untracked messages, and sold-out history unchanged.
@@ -351,6 +357,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.02.3 | 2026-12-02 | Current check times on live widgets
+
+Live widgets now keep their store check time current while stock stays the same.
+
+### Fixes
+
+- Last Checked uses the latest successful store check instead of an older saved vehicle timestamp.
+- Successful checks refresh existing widgets even when no listings change. Widget Last Updated still shows when the widget itself was refreshed.
 
 ## 2026.12.02.2 | 2026-12-02 | Fresh check times on in-stock announcements
 
