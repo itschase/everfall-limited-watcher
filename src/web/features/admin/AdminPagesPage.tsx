@@ -222,6 +222,7 @@ const HOME_SECTION_META: Record<
   { label: string; toggleField: keyof HomePageContentConfig }
 > = {
   hero: { label: "Show Homepage Hero", toggleField: "showHero" },
+  community: { label: "See it in Action · Discord community", toggleField: "showCommunity" },
   telemetry: { label: "Operational Telemetry Strip", toggleField: "showTelemetry" },
   listings: { label: "Verified Release Archive Grid", toggleField: "showListingsSection" },
   features: { label: "Feature Highlights Row", toggleField: "showFeaturesSection" },

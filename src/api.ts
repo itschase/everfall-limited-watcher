@@ -1,3 +1,5 @@
+import { buildGuildInstallUrl } from "./shared/discordInstall";
+import { handlePlatformServer, readPlatformServer } from "./platformServer";
 import { legalContentErrors } from "./shared/legalContent";
 import { notificationRoleRequest } from "./notificationRoleClient";
 import { approvedSiteFallback } from "./shared/approvedSite";
@@ -55,7 +57,6 @@ import {
   updateListingImages,
 } from "./kv";
 import {
-  BOT_PERMISSIONS,
   clearBotGuildsCache,
   getBotGuilds,
   getCreatorProfile,
@@ -453,7 +454,7 @@ export async function handleApiRequest(
       const appId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID || "1571958001928245378";
       return json({
         authenticated: Boolean(user), user, appId,
-        inviteUrl: `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`,
+        inviteUrl: buildGuildInstallUrl(appId),
         monitorStatus: null, monitorHealth: ARCHIVE_MODE_HEALTH, archiveFallback: true,
         publicOrigin: resolvePublicOrigin(env, origin),
       });
@@ -480,7 +481,7 @@ export async function handleApiRequest(
       await setCreatorProfileInStore(env, creatorProfile);
     }
     const appId = botHealth.appId || env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID || "1571958001928245378";
-    const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`;
+    const inviteUrl = buildGuildInstallUrl(appId);
 
     return json({
       authenticated: Boolean(user),
@@ -667,7 +668,7 @@ export async function handleApiRequest(
       content = approvedSiteFallback();
       source = "packaged";
     }
-    const res = publicCachedJson({ ok: true, ...publicSiteView(content), source, publicOrigin: resolvePublicOrigin(env, origin) }, source === "packaged" ? 5 : 15);
+    const res = publicCachedJson({ ok: true, ...publicSiteView(content), source, joinUrl: await readPlatformServer(env).then(config => config.joinUrl).catch(() => null), publicOrigin: resolvePublicOrigin(env, origin) }, source === "packaged" ? 5 : 15);
     if (edgeCache) {
       try {
         await edgeCache.put(cacheKey, res.clone());
@@ -1053,7 +1054,7 @@ export async function handleApiRequest(
           channels: controls.channels,
           roles: controls.roles,
           controlsError: controls.error || null,
-          inviteUrl: `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}&guild_id=${encodeURIComponent(g.id)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`,
+          inviteUrl: buildGuildInstallUrl(appId, g.id),
         };
       })
     );
@@ -1605,6 +1606,9 @@ export async function handleApiRequest(
   if (url.pathname.startsWith("/api/admin/")) {
     if (!user) return json({ error: "Authentication required." }, 401);
     if (!user.isAdmin) return json({ error: "Master administrator access required." }, 403);
+    if (url.pathname === "/api/admin/platform-server" || url.pathname.startsWith("/api/admin/platform-server/")) {
+      return handlePlatformServer(request, env, url);
+    }
     if (url.pathname === "/api/admin/pages-editor") {
       try {
         let state = (await ensureSiteState(env, () => getPresentationConfig(env))).state;
@@ -3710,7 +3714,7 @@ export async function handleApiRequest(
         guilds: botGuilds.map((g) => ({
           id: g.id,
           name: g.name,
-          inviteUrl: `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(identity.appId)}&guild_id=${encodeURIComponent(g.id)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`,
+          inviteUrl: buildGuildInstallUrl(identity.appId, g.id),
         })),
         environment: {
           botTokenConfigured,

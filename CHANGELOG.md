@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-03 — Platform Discord server and guild installation permissions
+
+- Add a platform-only destination for the public Discord invite and promotional embed. Keep publishing separate from saving the draft and restrict message writes to the configured guild and channel.
+- Expose the community invite through an editable homepage section and use the same guild installation permissions for website and Discord install buttons.
+- Complete the public-server settings panel and API, validate channel ownership and embed limits before Discord writes, and expose only the invite in public presentation data. Cover administrator access, draft saves without messages, scoped message updates, invalid links, and cross-server rejection.
+
 ## 2026-12-03 - Match widget styling after the final sellout
 
 - Switch the configured dynamic accent and use recent verified artwork when the last active vehicle sells out. Preserve unrelated custom accents and listing details.
@@ -414,6 +420,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.03.11 | 2026-12-03 | See the watcher in action on Discord
+
+Join the public Everfall Limited Watcher server from the homepage to see release alerts before adding the bot to a server you manage.
+
+### Improvements
+
+- The homepage editor lets the site owner choose where the community invitation appears.
+- The public server’s welcome message includes an install button that requests the same permissions as the website.
 
 ## 2026.12.03.10 | 2026-12-03 | Discord widgets reflect the last sellout
 

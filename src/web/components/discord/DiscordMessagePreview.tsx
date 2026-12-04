@@ -90,7 +90,7 @@ function renderFormattedDiscordSegment(text: string): React.ReactNode {
   });
 }
 
-function DiscordRichText({ content }: { content: string }) {
+export function DiscordRichText({ content }: { content: string }) {
   const lines = content.split("\n");
   return (
     <div className="space-y-1 text-xs leading-relaxed text-[#DBDEE1]">

@@ -1,3 +1,4 @@
+import { buildGuildInstallUrl } from "./shared/discordInstall";
 // admin.ts – User & Admin Dashboard with Iframe-Safe Discord OAuth2 Authentication
 import { isSameOriginMutation } from "./shared/requestSecurity";
 
@@ -53,9 +54,7 @@ const REDIRECT_PATH = "/auth/callback";
 const SESSION_COOKIE = "everfall_session";
 const OAUTH_STATE_COOKIE = "everfall_oauth_state";
 const OAUTH_STATE_TTL_MS = 600 * 1000;
-// Includes Manage Roles (1 << 28) for optional notification subscriptions.
-// Invite permissions do not upgrade an existing installation automatically.
-export const BOT_PERMISSIONS = "8462935362366544";
+export { BOT_PERMISSIONS } from "./shared/discordInstall";
 
 class OAuthStateStorageError extends Error {}
 
@@ -1530,7 +1529,7 @@ export async function renderDashboard(request: Request, env: any): Promise<Respo
           userManagedGuilds.length === 0
             ? `<div style="text-align:center; padding:32px 16px;">
                 <p style="color:var(--muted); margin-bottom:16px;">No servers found with Manage Server or Administrator permissions.</p>
-                <a href="https://discord.com/oauth2/authorize?client_id=${escapeHtml(appId)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener noreferrer" class="btn">
+                <a href="${escapeHtml(buildGuildInstallUrl(appId))}" target="_blank" rel="noopener noreferrer" class="btn">
                   ➕ Add Bot to a New Server
                 </a>
               </div>`
@@ -1574,10 +1573,10 @@ export async function renderDashboard(request: Request, env: any): Promise<Respo
                       ? `<span style="font-size:0.85rem; color:#34D399; font-weight:700; padding:6px 14px; background:rgba(16, 185, 129, 0.12); border-radius:8px; border:1px solid rgba(16, 185, 129, 0.3);">
                           🟢 Active & Watching
                         </span>
-                        <a href="https://discord.com/oauth2/authorize?client_id=${escapeHtml(appId)}&guild_id=${escapeHtml(g.id)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:0.8rem; padding:6px 12px;">
+                        <a href="${escapeHtml(buildGuildInstallUrl(appId, g.id))}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="font-size:0.8rem; padding:6px 12px;">
                           🔑 Update Permissions
                         </a>`
-                      : `<a href="https://discord.com/oauth2/authorize?client_id=${escapeHtml(appId)}&guild_id=${escapeHtml(g.id)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener noreferrer" class="btn" style="font-size:0.85rem; padding:8px 14px;">
+                      : `<a href="${escapeHtml(buildGuildInstallUrl(appId, g.id))}" target="_blank" rel="noopener noreferrer" class="btn" style="font-size:0.85rem; padding:8px 14px;">
                           ➕ Invite Bot
                         </a>`
                   }

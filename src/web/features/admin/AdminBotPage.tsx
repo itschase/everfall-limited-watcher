@@ -6,6 +6,9 @@ import {
   SummaryMetric,
 } from "@/components/common/DashboardSummary";
 import { useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { PlatformServerControls } from "./PlatformServerControls";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -110,6 +113,8 @@ const REQUIRED_PERMISSIONS = [
 
 export function AdminBotPage() {
   const queryClient = useQueryClient();
+  const { tab } = useSearch({ from: "/admin/bot" });
+  const navigate = useNavigate({ from: "/admin/bot" });
   const [bulkOpen, setBulkOpen] = useState(false);
 
   const [syncCommands, setSyncCommands] = useState(true);
@@ -125,6 +130,7 @@ export function AdminBotPage() {
   const { data, error, isLoading, isFetching, refetch } =
     useQuery<AdminBotStateResponse>({
       queryKey: ADMIN_BOT_KEY,
+      enabled: tab !== "platform-server",
       queryFn: () => apiFetch<AdminBotStateResponse>("/api/admin/bot"),
     });
 
@@ -274,19 +280,12 @@ export function AdminBotPage() {
     (data?.guilds || []).map((g) => [g.id, g.inviteUrl]),
   );
 
-  if (error && !data)
-    return (
-      <AppShell requireAdmin title="Bot Control">
-        <QueryState error={error} onRetry={() => void refetch()} />
-      </AppShell>
-    );
-
   return (
     <AppShell
       requireAdmin
       title="Bot Control"
       description="Check the bot connection, command availability, and server readiness."
-      actions={
+      actions={tab !== "platform-server" && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -327,8 +326,17 @@ export function AdminBotPage() {
             </Button>
           </ActionMenu>
         </div>
-      }
+      )}
     >
+      <Tabs value={tab ?? "overview"} onValueChange={(value) => void navigate({
+        search: value === "platform-server" ? { tab: "platform-server" } : {},
+      })}>
+        <TabsList aria-label="Bot Control sections">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="platform-server">Platform Server</TabsTrigger>
+        </TabsList>
+        <TabsContent value="platform-server"><PlatformServerControls /></TabsContent>
+        <TabsContent value="overview">
       <ConfirmOperation
         open={bulkOpen}
         onOpenChange={setBulkOpen}
@@ -348,7 +356,9 @@ export function AdminBotPage() {
           )
         }
       />
-      {isLoading || !data ? (
+      {error && !data ? (
+        <QueryState error={error} onRetry={() => void refetch()} />
+      ) : isLoading || !data ? (
         <div className="space-y-5">
           <SummaryGrid>
             {[0, 1, 2, 3].map((idx) => (
@@ -1576,6 +1586,8 @@ export function AdminBotPage() {
           </Dialog>
         </div>
       )}
+        </TabsContent>
+      </Tabs>
     </AppShell>
   );
 }

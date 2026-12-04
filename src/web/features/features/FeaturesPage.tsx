@@ -1,3 +1,4 @@
+import { buildGuildInstallUrl } from "../../../shared/discordInstall";
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -66,7 +67,7 @@ export function FeaturesPage() {
 
   const inviteUrl =
     session?.inviteUrl ||
-    "https://discord.com/oauth2/authorize?client_id=1571958001928245378&permissions=8462935362366544&integration_type=0&scope=bot+applications.commands";
+    buildGuildInstallUrl();
 
   const publicOrigin =
     presentationData?.publicOrigin ||

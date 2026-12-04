@@ -266,6 +266,7 @@ export type PageSurfaceStyle = "elevated" | "subtle" | "bordered";
 export type HomeSectionKey =
   | "hero"
   | "telemetry"
+  | "community"
   | "listings"
   | "features"
   | "slash_commands";
@@ -273,6 +274,7 @@ export type HomeSectionKey =
 export const DEFAULT_HOME_SECTION_ORDER: HomeSectionKey[] = [
   "hero",
   "telemetry",
+  "community",
   "listings",
   "features",
   "slash_commands",
@@ -329,6 +331,7 @@ export interface HomePageContentConfig extends PublicPageExtensions {
   scheduledCheckMinutes?: number;
   showHero?: boolean;
   showTelemetry?: boolean;
+  showCommunity?: boolean;
   showListingsSection?: boolean;
   showFeaturesSection?: boolean;
   showSlashCommands?: boolean;
@@ -691,6 +694,17 @@ function normalizeSectionOrder<T extends string>(
   return out;
 }
 
+function normalizeHomeSectionOrder(incoming: unknown): HomeSectionKey[] {
+  const order = normalizeSectionOrder(incoming, DEFAULT_HOME_SECTION_ORDER);
+  if (Array.isArray(incoming) && !incoming.includes("community")) {
+    order.splice(order.indexOf("community"), 1);
+    const hero = order.indexOf("hero");
+    const afterHero = order[hero + 1] === "telemetry" ? hero + 2 : hero + 1;
+    order.splice(afterHero, 0, "community");
+  }
+  return order;
+}
+
 const VALID_SECTION_CONDITIONS = new Set<TemplateSectionCondition>([
   "always",
   "in_stock_only",
@@ -861,6 +875,7 @@ export const DEFAULT_SITE_PAGES_CONFIG: SitePagesConfig = {
     sectionText: { ...PUBLIC_SECTION_COPY.home },
     showHero: true,
     showTelemetry: true,
+    showCommunity: true,
     showListingsSection: true,
     showFeaturesSection: true,
     showSlashCommands: true,
@@ -2546,6 +2561,7 @@ export function normalizeSitePagesConfig(
         homeSrc.showTelemetry !== undefined
           ? Boolean(homeSrc.showTelemetry)
           : fallback.home.showTelemetry !== false,
+      showCommunity: homeSrc.showCommunity ?? fallback.home.showCommunity ?? true,
       showListingsSection:
         homeSrc.showListingsSection !== undefined
           ? Boolean(homeSrc.showListingsSection)
@@ -2588,10 +2604,7 @@ export function normalizeSitePagesConfig(
         fallback.home.sectionAlignment || "center"
       ),
       surfaceStyle: sanitizeSurfaceStyle(homeSrc.surfaceStyle, fallback.home.surfaceStyle || "elevated"),
-      sectionOrder: normalizeSectionOrder(
-        homeSrc.sectionOrder ?? fallback.home.sectionOrder,
-        DEFAULT_HOME_SECTION_ORDER
-      ),
+      sectionOrder: normalizeHomeSectionOrder(homeSrc.sectionOrder ?? fallback.home.sectionOrder),
       featureCards: normalizeFeatureCardsList(
         homeSrc.featureCards ?? fallback.home.featureCards ?? defHome.featureCards,
         fallback.home.featureCards || defHome.featureCards || [],

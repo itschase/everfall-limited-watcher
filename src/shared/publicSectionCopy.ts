@@ -1,5 +1,9 @@
 export const PUBLIC_SECTION_COPY = {
-  "home": {},
+  "home": {
+    "community-title": "See it in Action",
+    "community-description": "Join the Everfall Limited Watcher Discord to see live vehicle announcements and get alerts when new limited releases arrive.",
+    "community-button": "Join the Discord",
+  },
   "features": {
     "features-text-1": "Discord announcement preview",
     "features-text-2": "No vehicles recorded yet",
@@ -33,6 +37,9 @@ export const PUBLIC_SECTION_COPY = {
 } as const;
 
 export const PUBLIC_SECTION_LABELS: Record<string, string> = {
+  "community-title": "Community section heading",
+  "community-description": "Community section description",
+  "community-button": "Join Discord button label",
   "features-text-1": "Announcement preview heading",
   "features-text-2": "Empty announcement preview heading",
   "features-text-3": "Empty announcement preview message",

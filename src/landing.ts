@@ -1,5 +1,6 @@
+import { buildGuildInstallUrl } from "./shared/discordInstall";
 import { CarListing } from "./scraper";
-import { SessionUser, escapeHtml, BOT_PERMISSIONS } from "./admin";
+import { SessionUser, escapeHtml } from "./admin";
 import { EF_LOGO_BASE64 } from "./assets";
 import { MonitorStatus } from "./kv";
 
@@ -14,7 +15,7 @@ export function renderLandingPage(
   },
   monitorStatus: MonitorStatus | null = null
 ): Response {
-  const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}&permissions=${BOT_PERMISSIONS}&integration_type=0&scope=bot+applications.commands`;
+  const inviteUrl = buildGuildInstallUrl(appId);
 
   const html = `<!DOCTYPE html>
 <html lang="en">

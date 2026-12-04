@@ -265,6 +265,8 @@ export async function fetchPublicHeartbeat(signal?: AbortSignal): Promise<Partia
 }
 
 export interface PublicPresentationResponse {
+  joinUrl?: string | null;
+
   source?: "published" | "current" | "packaged";
   ok: boolean;
   version: number;

@@ -1,3 +1,5 @@
+import { buildGuildInstallUrl } from "../../../shared/discordInstall";
+
 import { orderedPageSections } from "../../../shared/pageSections";
 import { PublicExtraSections } from "@/components/common/PublicExtraSections";
 import { useMemo, useState } from "react";
@@ -100,7 +102,7 @@ export function FeaturesPageSections({
   widgetTemplate = DEFAULT_WIDGET_TEMPLATE,
   monitorStatus = null,
   publicOrigin = "https://everfall-limited-watcher.itschase.workers.dev",
-  inviteUrl = "https://discord.com/oauth2/authorize?client_id=1571958001928245378&permissions=8462935362366544&integration_type=0&scope=bot+applications.commands",
+  inviteUrl = buildGuildInstallUrl(),
   isPreviewLoading = false,
   previewMode = false,
 }: {

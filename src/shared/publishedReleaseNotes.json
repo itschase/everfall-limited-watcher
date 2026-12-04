@@ -1,5 +1,19 @@
 [
   {
+    "version": "2026.12.03.11",
+    "title": "See the watcher in action on Discord",
+    "summary": "Join the public Everfall Limited Watcher server from the homepage to see release alerts before adding the bot to a server you manage.",
+    "date": "2026-12-03",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "The homepage editor lets the site owner choose where the community invitation appears.",
+      "The public server’s welcome message includes an install button that requests the same permissions as the website."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.03.10",
     "title": "Discord widgets reflect the last sellout",
     "summary": "The widget no longer keeps its in-stock styling when the last available vehicle sells out.",

@@ -1,3 +1,4 @@
+import { buildGuildInstallUrl } from "../../../shared/discordInstall";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -104,7 +105,7 @@ export function HomePage() {
 
   const inviteUrl =
     session?.inviteUrl ||
-    "https://discord.com/oauth2/authorize?client_id=1571958001928245378&permissions=8462935362366544&integration_type=0&scope=bot+applications.commands";
+    buildGuildInstallUrl();
 
   const openInspect = (listing: ListingItem) => {
     setModalImgIdx(0);
@@ -135,6 +136,8 @@ export function HomePage() {
     <PublicLayout>
       <HomePageSections
         homePageCopy={homePageCopy}
+        communityJoinUrl={presentationData?.joinUrl}
+
         siteContent={presentationData?.pages?.site}
         heroConfig={heroConfig}
         listings={allListings}

@@ -10,6 +10,7 @@ import { LEGAL_ADDITIONAL_COPY } from "../../../shared/legalContent";
 export function LegalPageSections({
   kind,
   config,
+  platformServerNotice,
   previewMode = false,
   signInNotice,
   deliveryNotice,
@@ -18,6 +19,7 @@ export function LegalPageSections({
 }: {
   kind: "privacy" | "terms";
   config: LegalPageContentConfig;
+  platformServerNotice?: string;
   previewMode?: boolean;
   signInNotice?: string;
   deliveryNotice?: string;
@@ -85,6 +87,13 @@ export function LegalPageSections({
             <section className="space-y-2">
               <h2 className="text-base font-semibold text-white sm:text-lg">{config.deliveryHeading ?? "Alert delivery during interruptions"}</h2>
               <p>{deliveryNotice ?? config.deliveryNotice}</p>
+            </section>
+          )}
+
+          {platformServerNotice && (
+            <section className="space-y-2">
+              <h2 className="text-base font-semibold text-white sm:text-lg">Public Discord server</h2>
+              <p>{platformServerNotice}</p>
             </section>
           )}
 

@@ -20,6 +20,7 @@ export function PrivacyPage() {
       <LegalPageSections
         kind="privacy"
         config={config}
+        platformServerNotice="We store the selected Discord server and channel IDs, the public invite link, the promotional message content, and its Discord message ID. We use these details to show the invite on the website and update the announcement in Discord. Anyone who can view the homepage invite can share it."
         notificationNotice={config.notificationNotice ?? LEGAL_ADDITIONAL_COPY.privacy.notificationNotice}
         notificationSourceNotice={config.notificationSourceNotice ?? LEGAL_ADDITIONAL_COPY.privacy.notificationSourceNotice}
       />

@@ -1,3 +1,5 @@
+import { buildGuildInstallUrl } from "../../../shared/discordInstall";
+
 import { LiveStatusDot } from "@/components/common/LiveStatusDot";
 import { fillWebsiteValues } from "../../../shared/website";
 import { DEFAULT_SITE_CONTENT, type SiteContentConfig } from "../../../shared/siteContent";
@@ -70,6 +72,7 @@ export function HomePageSections({
   homePageCopy,
   siteContent = DEFAULT_SITE_CONTENT,
   heroConfig,
+  communityJoinUrl,
   listings = [],
   isLoading = false,
   isFetching = false,
@@ -86,7 +89,7 @@ export function HomePageSections({
   scheduledIntervalMs = SCHEDULED_CRON_INTERVAL_MS,
   lastCheckedAt = null,
   lastVerifiedSuccessAt = null,
-  inviteUrl = "https://discord.com/oauth2/authorize?client_id=1571958001928245378&permissions=8462935362366544&integration_type=0&scope=bot+applications.commands",
+  inviteUrl = buildGuildInstallUrl(),
   isAuthenticated = false,
   isAdmin = false,
   isLoggingIn = false,
@@ -99,6 +102,7 @@ export function HomePageSections({
   homePageCopy: HomePageContentConfig;
   siteContent?: SiteContentConfig;
   heroConfig?: HeroConfig;
+  communityJoinUrl?: string | null;
   listings?: ListingItem[];
   isLoading?: boolean;
   isFetching?: boolean;
@@ -265,6 +269,30 @@ export function HomePageSections({
             >
               <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
                 {renderTelemetryGrid(false)}
+              </div>
+            </section>
+          );
+        }
+
+        if (sectionKey === "community") {
+          if (homePageCopy.showCommunity === false || (!communityJoinUrl && !previewMode)) return null;
+          const copy = { ...DEFAULT_SITE_PAGES_CONFIG.home.sectionText, ...homePageCopy.sectionText };
+          return (
+            <section key="community" aria-labelledby="home-community-heading" className="border-b border-border">
+              <div className="mx-auto flex max-w-5xl flex-col items-start gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+                <div className="max-w-2xl">
+                  <h2 id="home-community-heading" className="text-2xl font-semibold tracking-tight">{copy["community-title"]}</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">{copy["community-description"]}</p>
+                </div>
+                {previewMode ? (
+                  <Button disabled>{copy["community-button"]}</Button>
+                ) : (
+                  <Button asChild>
+                    <a href={communityJoinUrl ?? undefined} target="_blank" rel="noopener noreferrer">
+                      {copy["community-button"]}<ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </a>
+                  </Button>
+                )}
               </div>
             </section>
           );
