@@ -38,13 +38,21 @@ export const DEFAULT_PLATFORM_EMBED: PlatformEmbed = {
 export function normalizeCommunityInvite(value: unknown): string {
   if (typeof value !== "string") return "";
   const raw = value.trim();
-  // Only Discord community invites; installation OAuth URLs never qualify.
-  return /^https:\/\/(?:discord\.gg\/|(?:www\.)?discord(?:app)?\.com\/invite\/)[a-z0-9_-]{2,64}\/?$/i.test(raw)
-    ? raw : "";
+  if (!/^https:\/\//i.test(raw) || /[\s\\]/.test(raw)) return "";
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && parsed.hostname && !parsed.username && !parsed.password ? raw : "";
+  } catch {
+    return "";
+  }
 }
 
 export function homeCommunityInviteOverride(home: { communityCtaUrl?: string; primaryCtaUrl?: string }): string {
   // Existing revisions used the old primary field for some community links.
   // An explicit blank in the new field selects the generated fallback instead.
-  return normalizeCommunityInvite(home.communityCtaUrl ?? home.primaryCtaUrl);
+  if (home.communityCtaUrl !== undefined) return normalizeCommunityInvite(home.communityCtaUrl);
+  // Only treat the legacy generic CTA as a community invite when recognizable
+  // as one. The explicit community field itself allows any HTTPS hostname.
+  const legacy = normalizeCommunityInvite(home.primaryCtaUrl);
+  return /^https:\/\/(?:discord\.gg\/|(?:www\.)?discord(?:app)?\.com\/invite\/|dsc\.gg\/)[a-z0-9_-]{2,64}\/?$/i.test(legacy) ? legacy : "";
 }

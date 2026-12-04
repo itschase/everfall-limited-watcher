@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 - Accept HTTPS short links for the homepage community button
+
+- Remove the hostname allowlist for explicit community destinations. The bot installation remains independent.
+
 ## 2026-12-04 - Give the homepage community invite its own editor field
 
 - Add a draftable community invite override independent of bot installation. Keep existing invite links and use the generated invite when the override is blank.
@@ -432,6 +436,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.04.4 | 2026-12-04 | Use your own community invite URL
+
+Join the Discord accepts any valid HTTPS link, including short links and custom domains.
+
+### Fixes
+
+- Save and publish a community link without changing the Add to Discord button.
 
 ## 2026.12.04.3 | 2026-12-04 | Edit the homepage community invite separately
 

@@ -12,7 +12,7 @@ export function websiteDraftErrors(
   const communityLink = pages.home?.communityCtaUrl;
   if (communityLink !== undefined && (typeof communityLink !== "string" ||
     (communityLink.trim() && !normalizeCommunityInvite(communityLink)))) {
-    errors.push("Join the Discord: enter an HTTPS Discord server invite or leave it blank.");
+    errors.push("Join the Discord: enter a valid HTTPS URL or leave it blank.");
   }
   for (const key of Object.keys(pages))
     if (

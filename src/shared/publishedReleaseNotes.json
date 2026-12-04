@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.04.4",
+    "title": "Use your own community invite URL",
+    "summary": "Join the Discord accepts any valid HTTPS link, including short links and custom domains.",
+    "date": "2026-12-04",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Save and publish a community link without changing the Add to Discord button."
+    ]
+  },
+  {
     "version": "2026.12.04.3",
     "title": "Edit the homepage community invite separately",
     "summary": "Pages now has a dedicated destination for the Join the Discord button. It does not affect Add to Discord.",

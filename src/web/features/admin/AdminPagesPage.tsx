@@ -2009,12 +2009,12 @@ export function AdminPagesPage() {
   onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))}
   communityInviteControl={<div className="space-y-1.5">
     <Label htmlFor="home-community-invite-url">Join the Discord destination</Label>
-    <Input id="home-community-invite-url" type="url" maxLength={160} autoComplete="off"
+    <Input id="home-community-invite-url" type="url" autoComplete="off"
       value={pagesDraft.home.communityCtaUrl ?? homeCommunityInviteOverride(pagesDraft.home)}
       onChange={event => patchHome({ communityCtaUrl: event.target.value })}
-      placeholder="https://discord.gg/your-invite" aria-describedby="home-community-invite-help" />
+      placeholder="https://dsc.gg/your-invite" aria-describedby="home-community-invite-help" />
     <p id="home-community-invite-help" className="text-xs text-muted-foreground">
-      Opens from See it in Action. Leave blank to use the invite generated in Platform Server settings. Changes go live when you publish.
+      Any HTTPS link, including short links, works here. Leave blank to use the invite generated in Platform Server settings. Changes go live when you publish.
     </p>
   </div>} />
 {renderTabActionFooter("home")}

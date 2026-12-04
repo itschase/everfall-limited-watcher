@@ -286,13 +286,16 @@ test("homepage community invites publish separately and can be reset to the gene
   const home = first.state.draft.pages.home;
   assert.equal(home.communityCtaUrl, "https://discord.gg/previous-community");
   await assert.rejects(saveSiteDraft(env, first.state.revision, { pages: { home: {
-    ...home, communityCtaUrl: "https://discord.com/oauth2/authorize?scope=bot",
-  } } }), /HTTPS Discord server invite/);
-  const update = "https://discord.com/invite/new-community";
+    ...home, communityCtaUrl: "not-a-url",
+  } } }), /valid HTTPS URL/);
+  const update = "https://dsc.gg/eflimited";
   const draft = await saveSiteDraft(env, first.state.revision, { pages: { home: { ...home, communityCtaUrl: update } } });
   assert.equal((await readPublishedSite(env))?.pages.home.communityCtaUrl, "https://discord.gg/previous-community");
   const published = await publishSite(env, draft.revision);
   assert.equal((await readPublishedSite(env))?.pages.home.communityCtaUrl, update);
+  assert.deepEqual(websitePublicationErrors({
+    ...published.published.pages, home: { ...home, communityCtaUrl: "https://links.example.test/community?from=home" },
+  }), []);
   const cleared = await saveSiteDraft(env, published.revision, { pages: { home: { ...home, communityCtaUrl: "" } } });
   const restored = await publishSite(env, cleared.revision);
   assert.equal(restored.published.pages.home.communityCtaUrl, "");
