@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.04.3",
+    "title": "Edit the homepage community invite separately",
+    "summary": "Pages now has a dedicated destination for the Join the Discord button. It does not affect Add to Discord.",
+    "date": "2026-12-04",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep your existing community link, or leave the field blank to use the generated Platform Server invite."
+    ]
+  },
+  {
     "version": "2026.12.04.2",
     "title": "Separate bot installation and community invites",
     "summary": "The homepage buttons now do different things: Add to Discord installs the bot, and Join Discord opens the community invite.",

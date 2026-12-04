@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 - Give the homepage community invite its own editor field
+
+- Add a draftable community invite override independent of bot installation. Keep existing invite links and use the generated invite when the override is blank.
+
 ## 2026-12-04 - Separate homepage Discord destinations
 
 - Use the bot installation link for the hero and the Platform Server invite for the community section. Ignore legacy homepage overrides without rewriting saved pages.
@@ -428,6 +432,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.04.3 | 2026-12-04 | Edit the homepage community invite separately
+
+Pages now has a dedicated destination for the Join the Discord button. It does not affect Add to Discord.
+
+### Fixes
+
+- Keep your existing community link, or leave the field blank to use the generated Platform Server invite.
 
 ## 2026.12.04.2 | 2026-12-04 | Separate bot installation and community invites
 

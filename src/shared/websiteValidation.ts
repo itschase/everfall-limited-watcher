@@ -1,3 +1,4 @@
+import { normalizeCommunityInvite } from "./platformServer";
 import type { SitePagesConfig } from "./presentation";
 import { safePageDestination, type PublicContentSection } from "./pageSections";
 import { WEBSITE_VALUES } from "./website";
@@ -8,6 +9,11 @@ export function websiteDraftErrors(
 ): string[] {
   const errors: string[] = [];
   if (!pages) return errors;
+  const communityLink = pages.home?.communityCtaUrl;
+  if (communityLink !== undefined && (typeof communityLink !== "string" ||
+    (communityLink.trim() && !normalizeCommunityInvite(communityLink)))) {
+    errors.push("Join the Discord: enter an HTTPS Discord server invite or leave it blank.");
+  }
   for (const key of Object.keys(pages))
     if (
       !["site", "home", "features", "about", "privacy", "terms"].includes(

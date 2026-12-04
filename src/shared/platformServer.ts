@@ -34,3 +34,17 @@ export const DEFAULT_PLATFORM_EMBED: PlatformEmbed = {
   timestamp: false,
   buttonLabel: "Add to My Server",
 };
+
+export function normalizeCommunityInvite(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const raw = value.trim();
+  // Only Discord community invites; installation OAuth URLs never qualify.
+  return /^https:\/\/(?:discord\.gg\/|(?:www\.)?discord(?:app)?\.com\/invite\/)[a-z0-9_-]{2,64}\/?$/i.test(raw)
+    ? raw : "";
+}
+
+export function homeCommunityInviteOverride(home: { communityCtaUrl?: string; primaryCtaUrl?: string }): string {
+  // Existing revisions used the old primary field for some community links.
+  // An explicit blank in the new field selects the generated fallback instead.
+  return normalizeCommunityInvite(home.communityCtaUrl ?? home.primaryCtaUrl);
+}

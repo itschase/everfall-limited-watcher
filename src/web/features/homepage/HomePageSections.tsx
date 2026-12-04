@@ -1,3 +1,4 @@
+import { homeCommunityInviteOverride, normalizeCommunityInvite } from "../../../shared/platformServer";
 import { buildGuildInstallUrl } from "../../../shared/discordInstall";
 
 import { LiveStatusDot } from "@/components/common/LiveStatusDot";
@@ -130,6 +131,7 @@ export function HomePageSections({
   previewReplayNonce?: number;
 }) {
   const site = siteContent;
+  const joinUrl = homeCommunityInviteOverride(homePageCopy) || normalizeCommunityInvite(communityJoinUrl);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const [desktopVisibleCount, setDesktopVisibleCount] = useState(3);
   const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "sold_out">("all");
@@ -275,7 +277,7 @@ export function HomePageSections({
         }
 
         if (sectionKey === "community") {
-          if (homePageCopy.showCommunity === false || (!communityJoinUrl && !previewMode)) return null;
+          if (homePageCopy.showCommunity === false || (!joinUrl && !previewMode)) return null;
           const copy = { ...DEFAULT_SITE_PAGES_CONFIG.home.sectionText, ...homePageCopy.sectionText };
           return (
             <section key="community" aria-labelledby="home-community-heading" className="border-b border-border">
@@ -288,7 +290,7 @@ export function HomePageSections({
                   <Button disabled>{copy["community-button"]}</Button>
                 ) : (
                   <Button asChild>
-                    <a href={communityJoinUrl ?? undefined} target="_blank" rel="noopener noreferrer">
+                    <a href={joinUrl} target="_blank" rel="noopener noreferrer">
                       {copy["community-button"]}<ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </a>
                   </Button>

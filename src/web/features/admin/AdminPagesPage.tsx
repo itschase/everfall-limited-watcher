@@ -1,3 +1,4 @@
+import { homeCommunityInviteOverride } from "../../../shared/platformServer";
 import { PublicationControls } from "./PublicationControls";
 import { WebsiteSettingsEditor } from "./WebsiteSettingsEditor";
 import { MonitoringControls } from "./MonitoringControls";
@@ -2004,7 +2005,18 @@ export function AdminPagesPage() {
   <div className="space-y-1 text-sm"><p className="font-medium">Expected monitoring interval</p><p className="text-muted-foreground">{formatScheduledCadence(getStoreCheckIntervalMs(pagesDraft.site), false)}</p><p className="text-xs text-muted-foreground">Edit in Shared content to match your external checker.</p></div>
   <label className="space-y-1 text-sm">Indicator label<Input value={pagesDraft.home.scheduledCheckLabel ?? "Scheduled Store Check"} onChange={e => patchHome({ scheduledCheckLabel: e.target.value })} maxLength={80} /></label>
 </CardContent></Card>
-<PageExtensionsEditor fixedBotInstall builtins={homeOrder} page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
+<PageExtensionsEditor fixedBotInstall builtins={homeOrder} page={pagesDraft.home}
+  onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))}
+  communityInviteControl={<div className="space-y-1.5">
+    <Label htmlFor="home-community-invite-url">Join the Discord destination</Label>
+    <Input id="home-community-invite-url" type="url" maxLength={160} autoComplete="off"
+      value={pagesDraft.home.communityCtaUrl ?? homeCommunityInviteOverride(pagesDraft.home)}
+      onChange={event => patchHome({ communityCtaUrl: event.target.value })}
+      placeholder="https://discord.gg/your-invite" aria-describedby="home-community-invite-help" />
+    <p id="home-community-invite-help" className="text-xs text-muted-foreground">
+      Opens from See it in Action. Leave blank to use the invite generated in Platform Server settings. Changes go live when you publish.
+    </p>
+  </div>} />
 {renderTabActionFooter("home")}
             </TabsContent>
 

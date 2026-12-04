@@ -275,3 +275,25 @@ test("a delayed older publication cannot revert service settings synchronized by
     assert.equal((await getPresentationConfig(env)).pages!.site.storeCheckIntervalMinutes, 12);
   } finally { db.close(); }
 });
+
+test("homepage community invites publish separately and can be reset to the generated invite", async () => {
+  const { bucket } = storage();
+  const env = { MEDIA_BUCKET: bucket };
+  const original = createDefaultPresentationConfig();
+  delete original.pages!.home.communityCtaUrl; // Shape of a revision published before the dedicated field.
+  original.pages!.home.primaryCtaUrl = "https://discord.gg/previous-community";
+  const first = await ensureSiteState(env, async () => original);
+  const home = first.state.draft.pages.home;
+  assert.equal(home.communityCtaUrl, "https://discord.gg/previous-community");
+  await assert.rejects(saveSiteDraft(env, first.state.revision, { pages: { home: {
+    ...home, communityCtaUrl: "https://discord.com/oauth2/authorize?scope=bot",
+  } } }), /HTTPS Discord server invite/);
+  const update = "https://discord.com/invite/new-community";
+  const draft = await saveSiteDraft(env, first.state.revision, { pages: { home: { ...home, communityCtaUrl: update } } });
+  assert.equal((await readPublishedSite(env))?.pages.home.communityCtaUrl, "https://discord.gg/previous-community");
+  const published = await publishSite(env, draft.revision);
+  assert.equal((await readPublishedSite(env))?.pages.home.communityCtaUrl, update);
+  const cleared = await saveSiteDraft(env, published.revision, { pages: { home: { ...home, communityCtaUrl: "" } } });
+  const restored = await publishSite(env, cleared.revision);
+  assert.equal(restored.published.pages.home.communityCtaUrl, "");
+});

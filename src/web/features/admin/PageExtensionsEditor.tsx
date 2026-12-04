@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { InsertWebsiteValue, EDITOR_SELECT } from "./MonitoringControls";
 import { PUBLIC_SECTION_LABELS } from "../../../shared/publicSectionCopy";
 import {
@@ -22,10 +23,12 @@ export function PageExtensionsEditor({
   onChange,
   builtins = [],
   fixedBotInstall = false,
+  communityInviteControl,
 }: {
   page: PublicPageExtensions;
   builtins?: readonly string[];
   fixedBotInstall?: boolean;
+  communityInviteControl?: ReactNode;
   onChange: (patch: PublicPageExtensions) => void;
 }) {
   const sections = page.extraSections || [];
@@ -68,7 +71,7 @@ export function PageExtensionsEditor({
           {fixedBotInstall ? (
             <div className="space-y-1 text-sm">
               <p className="font-medium">Add to Discord destination</p>
-              <p className="text-muted-foreground">Always opens the bot installation. Manage the separate See it in Action invite in Platform Server settings.</p>
+              <p className="text-muted-foreground">Always opens the bot installation. It does not use the community invite.</p>
             </div>
           ) : <label className="space-y-1 text-sm">
             Primary button destination
@@ -91,6 +94,7 @@ export function PageExtensionsEditor({
             />
           </label>
         </div>
+        {communityInviteControl}
         {sections.map((section, index) => (
           <details
             key={section.id}

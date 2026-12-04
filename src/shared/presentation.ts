@@ -1,3 +1,4 @@
+import { homeCommunityInviteOverride } from "./platformServer";
 import { PUBLIC_SECTION_COPY } from "./publicSectionCopy";
 import { DEFAULT_SITE_CONTENT, normalizeSiteContent, SiteContentConfig } from "./siteContent";
 import { DEFAULT_LEGAL_CONTENT, normalizeLegalPageContent } from "./legalContent";
@@ -332,6 +333,7 @@ export interface HomePageContentConfig extends PublicPageExtensions {
   showHero?: boolean;
   showTelemetry?: boolean;
   showCommunity?: boolean;
+  communityCtaUrl?: string;
   showListingsSection?: boolean;
   showFeaturesSection?: boolean;
   showSlashCommands?: boolean;
@@ -2562,6 +2564,10 @@ export function normalizeSitePagesConfig(
           ? Boolean(homeSrc.showTelemetry)
           : fallback.home.showTelemetry !== false,
       showCommunity: homeSrc.showCommunity ?? fallback.home.showCommunity ?? true,
+      communityCtaUrl: homeCommunityInviteOverride({
+        communityCtaUrl: homeSrc.communityCtaUrl ?? (homeSrc.primaryCtaUrl === undefined ? fallback.home.communityCtaUrl : undefined),
+        primaryCtaUrl: homeSrc.primaryCtaUrl ?? fallback.home.primaryCtaUrl,
+      }),
       showListingsSection:
         homeSrc.showListingsSection !== undefined
           ? Boolean(homeSrc.showListingsSection)

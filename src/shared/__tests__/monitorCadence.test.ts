@@ -99,13 +99,17 @@ test("the home hero installs the bot even with an old community URL saved as its
   };
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
   await router.load();
-  const render = (communityJoinUrl?: string) => renderToStaticMarkup(createElement(
-    RouterContextProvider, { router, children: createElement(HomePageSections, { homePageCopy, botInstallUrl: installUrl, communityJoinUrl }) }
+  const render = (communityJoinUrl?: string, communityCtaUrl?: string) => renderToStaticMarkup(createElement(
+    RouterContextProvider, { router, children: createElement(HomePageSections, { homePageCopy: { ...homePageCopy, communityCtaUrl }, botInstallUrl: installUrl, communityJoinUrl }) }
   ));
-  const anchors = [...render(joinUrl).matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  const generated = "https://discord.gg/generated-invite";
+  const anchors = [...render(generated, joinUrl).matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
   const install = anchors.find(link => /Add to Discord/.test(link[2]));
   const join = anchors.find(link => /Join (?:the )?Discord/i.test(link[2]));
   assert.equal(install?.[1].replaceAll("&amp;", "&"), installUrl);
   assert.equal(join?.[1], joinUrl);
-  assert.ok(!render().includes(joinUrl));
+  assert.ok(!render(generated, joinUrl).includes(generated));
+  assert.ok(render().includes(joinUrl), "legacy published invite remains editable and usable");
+  assert.ok(render(generated, "").includes(generated), "clearing the override uses the generated link");
+  assert.ok(!render(undefined, "").includes(joinUrl), "clearing does not revive the legacy URL");
 });
