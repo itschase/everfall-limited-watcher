@@ -1744,7 +1744,7 @@ export function AdminPagesPage() {
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <Label>Primary CTA Label</Label>
+                          <Label>Bot Install Button Label</Label>
                           <Input
                             value={pagesDraft.home.primaryCtaLabel || "Add to Discord"}
                             maxLength={50}
@@ -2004,7 +2004,7 @@ export function AdminPagesPage() {
   <div className="space-y-1 text-sm"><p className="font-medium">Expected monitoring interval</p><p className="text-muted-foreground">{formatScheduledCadence(getStoreCheckIntervalMs(pagesDraft.site), false)}</p><p className="text-xs text-muted-foreground">Edit in Shared content to match your external checker.</p></div>
   <label className="space-y-1 text-sm">Indicator label<Input value={pagesDraft.home.scheduledCheckLabel ?? "Scheduled Store Check"} onChange={e => patchHome({ scheduledCheckLabel: e.target.value })} maxLength={80} /></label>
 </CardContent></Card>
-<PageExtensionsEditor builtins={homeOrder} page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
+<PageExtensionsEditor fixedBotInstall builtins={homeOrder} page={pagesDraft.home} onChange={patch => setPagesDraft(prev => ({ ...prev, home: { ...prev.home, ...patch } }))} />
 {renderTabActionFooter("home")}
             </TabsContent>
 

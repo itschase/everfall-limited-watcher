@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.04.2",
+    "title": "Separate bot installation and community invites",
+    "summary": "The homepage buttons now do different things: Add to Discord installs the bot, and Join Discord opens the community invite.",
+    "date": "2026-12-04",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep the bot install button separate from the See it in Action section, even on previously published pages."
+    ]
+  },
+  {
     "version": "2026.12.04.1",
     "title": "Discord sign-in returns you to the dashboard",
     "summary": "Signing in from a normal browser tab now opens your signed-in dashboard directly after Discord authorizes you.",

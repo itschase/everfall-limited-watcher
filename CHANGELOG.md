@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 - Separate homepage Discord destinations
+
+- Use the bot installation link for the hero and the Platform Server invite for the community section. Ignore legacy homepage overrides without rewriting saved pages.
+
 ## 2026-12-04 - Complete Discord login in a regular browser tab
 
 - Commit the secure first-party session before the direct callback redirects; preserve the embedded handoff. Update both legal notices for the cookie modes.
@@ -424,6 +428,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.04.2 | 2026-12-04 | Separate bot installation and community invites
+
+The homepage buttons now do different things: Add to Discord installs the bot, and Join Discord opens the community invite.
+
+### Fixes
+
+- Keep the bot install button separate from the See it in Action section, even on previously published pages.
 
 ## 2026.12.04.1 | 2026-12-04 | Discord sign-in returns you to the dashboard
 

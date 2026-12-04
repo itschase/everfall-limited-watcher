@@ -103,7 +103,7 @@ export function HomePage() {
   const homePageCopy =
     presentationData?.pages?.home || DEFAULT_SITE_PAGES_CONFIG.home;
 
-  const inviteUrl =
+  const botInstallUrl =
     session?.inviteUrl ||
     buildGuildInstallUrl();
 
@@ -156,7 +156,7 @@ export function HomePage() {
         scheduledIntervalMs={scheduledIntervalMs}
         lastCheckedAt={lastCheckedAt}
         lastVerifiedSuccessAt={lastVerifiedSuccessAt}
-        inviteUrl={inviteUrl}
+        botInstallUrl={botInstallUrl}
         isAuthenticated={Boolean(session?.authenticated)}
         isAdmin={Boolean(session?.user?.isAdmin)}
         isLoggingIn={isLoggingIn}

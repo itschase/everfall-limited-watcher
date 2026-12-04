@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
+import { buildGuildInstallUrl } from "../discordInstall";
 import {
   CHECK_INTERVAL_LABEL,
   CHECK_INTERVAL_SHORT,
@@ -83,4 +85,27 @@ test("Shared cadence overrides the fallback, survives unrelated page saves, and 
     const html = renderToStaticMarkup(createElement(HomePageSections, { homePageCopy: pages.home, scheduledIntervalMs: 420_000, previewMode: true }));
     assert.ok(html.includes("Every 7m"));
   } finally { db.close(); }
+});
+
+test("the home hero installs the bot even with an old community URL saved as its primary link", async () => {
+  const joinUrl = "https://discord.gg/example-community";
+  const installUrl = buildGuildInstallUrl("123456789012345678");
+  const homePageCopy = {
+    ...DEFAULT_SITE_PAGES_CONFIG.home,
+    primaryCtaUrl: joinUrl,
+    showCommunity: true,
+    showHero: true,
+    sectionOrder: ["hero", "community"] as NonNullable<typeof DEFAULT_SITE_PAGES_CONFIG.home.sectionOrder>,
+  };
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  await router.load();
+  const render = (communityJoinUrl?: string) => renderToStaticMarkup(createElement(
+    RouterContextProvider, { router, children: createElement(HomePageSections, { homePageCopy, botInstallUrl: installUrl, communityJoinUrl }) }
+  ));
+  const anchors = [...render(joinUrl).matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  const install = anchors.find(link => /Add to Discord/.test(link[2]));
+  const join = anchors.find(link => /Join (?:the )?Discord/i.test(link[2]));
+  assert.equal(install?.[1].replaceAll("&amp;", "&"), installUrl);
+  assert.equal(join?.[1], joinUrl);
+  assert.ok(!render().includes(joinUrl));
 });

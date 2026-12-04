@@ -89,7 +89,7 @@ export function HomePageSections({
   scheduledIntervalMs = SCHEDULED_CRON_INTERVAL_MS,
   lastCheckedAt = null,
   lastVerifiedSuccessAt = null,
-  inviteUrl = buildGuildInstallUrl(),
+  botInstallUrl = buildGuildInstallUrl(),
   isAuthenticated = false,
   isAdmin = false,
   isLoggingIn = false,
@@ -119,7 +119,7 @@ export function HomePageSections({
   scheduledIntervalMs?: number;
   lastCheckedAt?: number | null;
   lastVerifiedSuccessAt?: number | null;
-  inviteUrl?: string;
+  botInstallUrl?: string;
   isAuthenticated?: boolean;
   isAdmin?: boolean;
   isLoggingIn?: boolean;
@@ -235,7 +235,7 @@ export function HomePageSections({
                   ) : (
                     <>
                       <a
-                        href={homePageCopy.primaryCtaUrl || inviteUrl}
+                        href={botInstallUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-all duration-150 hover:bg-zinc-200 hover:shadow-white/10"
