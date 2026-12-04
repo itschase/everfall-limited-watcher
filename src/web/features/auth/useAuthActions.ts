@@ -54,7 +54,7 @@ export function useAuthActions(onSuccess?: (destination?: string) => void) {
 
     const popup = window.open("about:blank", "discord_oauth", "width=540,height=740");
     if (!popup) {
-      window.location.href = options?.refresh ? "/login?refresh=1" : "/login";
+      window.location.href = options?.refresh ? "/login?embedded=1&refresh=1" : "/login?embedded=1";
       return;
     }
 

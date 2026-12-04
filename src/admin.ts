@@ -121,9 +121,9 @@ function isHttpsContext(request: Request, origin: string): boolean {
   return origin.startsWith("https://") || request.headers.get("x-forwarded-proto") === "https";
 }
 
-function getCookieAttributes(isHttps: boolean, maxAgeSeconds: number): string {
+function getCookieAttributes(isHttps: boolean, maxAgeSeconds: number, embedded = true): string {
   return isHttps
-    ? `Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSeconds}`
+    ? `Path=/; HttpOnly; Secure; ${embedded ? "SameSite=None; Partitioned" : "SameSite=Lax"}; Max-Age=${maxAgeSeconds}`
     : `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
@@ -727,7 +727,7 @@ export async function getBotGuilds(env: any, forceRefresh = false): Promise<BotG
   return task;
 }
 
-async function buildDiscordOAuthUrl(request: Request, env: any): Promise<{
+async function buildDiscordOAuthUrl(request: Request, env: any, direct = false): Promise<{
   url: string;
   stateCookie: string;
   origin: string;
@@ -739,7 +739,7 @@ async function buildDiscordOAuthUrl(request: Request, env: any): Promise<{
   if (!secret) throw new OAuthStateStorageError("Discord OAuth signing is not configured.");
   const nonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(24)));
   const issuedAt = Date.now();
-  const state = await signToken({ nonce, issuedAt }, secret);
+  const state = await signToken({ nonce, issuedAt, direct }, secret);
   const db = getD1Database(env);
   if (!db) {
     throw new OAuthStateStorageError("The D1 database binding (DB) is not configured.");
@@ -756,7 +756,7 @@ async function buildDiscordOAuthUrl(request: Request, env: any): Promise<{
     `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(appId)}` +
     `&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}` +
     `&scope=identify%20guilds&state=${encodeURIComponent(state)}`;
-  const stateCookie = `${OAUTH_STATE_COOKIE}=${state}; ${getCookieAttributes(isHttps, 600)}`;
+  const stateCookie = `${OAUTH_STATE_COOKIE}=${state}; ${getCookieAttributes(isHttps, 600, !direct)}`;
   return { url: discordAuthUrl, stateCookie, origin };
 }
 
@@ -829,7 +829,7 @@ export async function handleLoginRedirect(request: Request, env: any): Promise<R
   let discordAuthUrl: string;
   let stateCookie: string;
   try {
-    ({ url: discordAuthUrl, stateCookie } = await buildDiscordOAuthUrl(request, env));
+    ({ url: discordAuthUrl, stateCookie } = await buildDiscordOAuthUrl(request, env, url.searchParams.get("embedded") !== "1"));
   } catch (error) {
     if (error instanceof OAuthStateStorageError) return oauthStateStorageErrorResponse(error);
     throw error;
@@ -844,29 +844,30 @@ export async function handleLoginRedirect(request: Request, env: any): Promise<R
   });
 }
 
-async function isValidOAuthState(
+async function consumeValidatedOAuthState(
   returnedState: string | null,
   cookieHeader: string | null,
   secret: string,
   env: any
-): Promise<boolean> {
-  if (!returnedState) return false;
-  const expectedCookieState = readCookie(cookieHeader, OAUTH_STATE_COOKIE);
-  if (!expectedCookieState || returnedState !== expectedCookieState) return false;
+): Promise<{ direct: boolean } | null> {
+  if (!returnedState) return null;
+  const expected = (cookieHeader || "").split(";").some(entry =>
+    entry.trim() === OAUTH_STATE_COOKIE + "=" + returnedState);
+  if (!expected) return null;
 
-  const parsed = await verifyToken<{ nonce?: string; issuedAt: number }>(
+  const parsed = await verifyToken<{ nonce?: string; issuedAt: number; direct?: boolean }>(
     returnedState,
     secret,
     OAUTH_STATE_TTL_MS
   );
-  if (typeof parsed?.nonce !== "string" || !parsed.nonce) return false;
+  if (typeof parsed?.nonce !== "string" || !parsed.nonce) return null;
 
   const db = getD1Database(env);
   if (!db) {
     throw new OAuthStateStorageError("The D1 database binding (DB) is not configured.");
   }
   try {
-    return await consumeOAuthState(db, parsed.nonce);
+    return await consumeOAuthState(db, parsed.nonce) ? { direct: parsed.direct === true } : null;
   } catch (error) {
     console.error("Failed to consume OAuth state from D1:", error);
     throw new OAuthStateStorageError("OAuth state could not be validated in D1.");
@@ -898,9 +899,9 @@ export async function handleOAuthCallback(request: Request, env: any): Promise<R
     });
   }
 
-  let stateValid: boolean;
+  let validated: { direct: boolean } | null;
   try {
-    stateValid = await isValidOAuthState(
+    validated = await consumeValidatedOAuthState(
       returnedState,
       request.headers.get("Cookie"),
       sessionSecret,
@@ -910,7 +911,7 @@ export async function handleOAuthCallback(request: Request, env: any): Promise<R
     if (error instanceof OAuthStateStorageError) return oauthStateStorageErrorResponse(error);
     throw error;
   }
-  if (!stateValid) {
+  if (!validated) {
     return new Response(
       "Invalid or expired OAuth state. Please return home and try logging in again.",
       { status: 400 }
@@ -1024,10 +1025,24 @@ export async function handleOAuthCallback(request: Request, env: any): Promise<R
     sessionSecret,
     profileAppearance
   );
-  const sessionCookie = `${SESSION_COOKIE}=${sessionToken}; ${getCookieAttributes(isHttps, 86400)}`;
-  const clearStateCookie = `${OAUTH_STATE_COOKIE}=; ${getCookieAttributes(isHttps, 0)}`;
+  const sessionCookie = `${SESSION_COOKIE}=${sessionToken}; ${getCookieAttributes(isHttps, 86400, !validated.direct)}`;
+  const clearStateCookie = `${OAUTH_STATE_COOKIE}=; ${getCookieAttributes(isHttps, 0, !validated.direct)}`;
   const destination =
     userData.id === env.DISCORD_PRIMARY_ADMINISTRATOR ? "/admin" : "/dashboard";
+
+  // A regular tab should commit a first-party session before redirection.
+  // Only the popup flow needs a partitioned session and a window handoff.
+  if (validated.direct) {
+    const headers = new Headers({ Location: destination, "Cache-Control": "no-store", Vary: "Cookie" });
+    if (isHttps) {
+      headers.append("Set-Cookie", `${SESSION_COOKIE}=; ${getCookieAttributes(true, 0)}`);
+      headers.append("Set-Cookie", `${OAUTH_STATE_COOKIE}=; ${getCookieAttributes(true, 0)}`);
+    }
+    // The active cookie comes last for browsers that ignore Partitioned.
+    headers.append("Set-Cookie", clearStateCookie);
+    headers.append("Set-Cookie", sessionCookie);
+    return new Response(null, { status: 303, headers });
+  }
 
   const handoffId = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(24)));
   const handoffIssuedAt = Date.now();

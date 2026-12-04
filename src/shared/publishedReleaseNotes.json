@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.04.1",
+    "title": "Discord sign-in returns you to the dashboard",
+    "summary": "Signing in from a normal browser tab now opens your signed-in dashboard directly after Discord authorizes you.",
+    "date": "2026-12-04",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep your session when returning from Discord, without requiring popup sign-in."
+    ]
+  },
+  {
     "version": "2026.12.03.11",
     "title": "See the watcher in action on Discord",
     "summary": "Join the public Everfall Limited Watcher server from the homepage to see release alerts before adding the bot to a server you manage.",

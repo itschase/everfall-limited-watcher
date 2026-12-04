@@ -46,6 +46,8 @@ import {
   getGuildControlOptions,
   getManagedGuildsForUser,
   handleAuthHandoff,
+  handleAuthUrl,
+  verifySessionCookie,
   handleLoginRedirect,
   handleOAuthCallback,
 } from "../../admin";
@@ -109,12 +111,9 @@ test("Discord OAuth state is issued and consumed once through D1 without OAuth-s
     assert.equal(missingDbResponse.status, 503);
     assert.match(await missingDbResponse.text(), /D1 database binding/);
 
-    const loginResponse = await handleLoginRedirect(
-      new Request("https://example.test/login"),
-      env
-    );
-    assert.equal(loginResponse.status, 302);
-    const state = new URL(loginResponse.headers.get("Location")!).searchParams.get("state");
+    const loginResponse = await handleAuthUrl(new Request("https://example.test/api/auth/url"), env);
+    assert.equal(loginResponse.status, 200);
+    const state = new URL((await loginResponse.json() as { url: string }).url).searchParams.get("state");
     const stateCookie = loginResponse.headers.get("Set-Cookie")!.split(";")[0];
     assert.ok(state);
     assert.ok(stateCookie.endsWith(`=${state}`));
@@ -183,6 +182,42 @@ test("Discord OAuth state is issued and consumed once through D1 without OAuth-s
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("direct Discord sign-in uses a first-party cookie and redirects without a popup handoff", async t => {
+  const db = createLocalD1(":memory:");
+  t.after(() => db.close());
+  const secret = "oauth-direct-test-secret";
+  const env = { DB: db, DISCORD_CLIENT_SECRET: secret, DISCORD_CLIENT_ID: "test-client" };
+  const started = await handleLoginRedirect(new Request("https://example.test/login?refresh=1"), env);
+  const state = new URL(started.headers.get("Location")!).searchParams.get("state")!;
+  const stateCookie = started.headers.get("Set-Cookie")!;
+  assert.match(stateCookie, /Secure; SameSite=Lax/);
+  assert.doesNotMatch(stateCookie, /Partitioned/);
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    const url = String(input);
+    if (url.endsWith("/oauth2/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.endsWith("/users/@me")) return Response.json({ id: "123456789", username: "driver" });
+    return Response.json([]);
+  });
+  const callback = await handleOAuthCallback(new Request(
+    "https://example.test/auth/callback?code=test-code&state=" + encodeURIComponent(state),
+    { headers: { Cookie: "everfall_oauth_state=older; " + stateCookie.split(";")[0] } }
+  ), env);
+  assert.equal(callback.status, 303);
+  assert.equal(callback.headers.get("Location"), "/dashboard");
+  const cookies = callback.headers.getSetCookie();
+  const session = cookies.find(cookie => /^everfall_session=[^;]+;/.test(cookie));
+  assert.ok(session);
+  assert.match(session, /HttpOnly; Secure; SameSite=Lax/);
+  assert.doesNotMatch(session, /Partitioned/);
+  assert.equal(cookies.at(-1), session);
+  assert.ok(cookies.some(cookie => /^everfall_session=;.*Partitioned; Max-Age=0/.test(cookie)));
+  assert.equal((await verifySessionCookie(session.split(";")[0], secret))?.id, "123456789");
+  const jar = session.split(";")[0];
+  const loggedIn = await handleLoginRedirect(new Request("https://example.test/login", { headers: { Cookie: jar } }), env);
+  assert.equal(loggedIn.headers.get("Location"), "https://example.test/dashboard");
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM oauth_handoffs").first<{ n: number }>())?.n, 0);
 });
 
 test("Discord OAuth callback contains Discord token-request failures", async () => {

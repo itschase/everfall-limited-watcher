@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04 - Complete Discord login in a regular browser tab
+
+- Commit the secure first-party session before the direct callback redirects; preserve the embedded handoff. Update both legal notices for the cookie modes.
+
 ## 2026-12-03 — Platform Discord server and guild installation permissions
 
 - Add a platform-only destination for the public Discord invite and promotional embed. Keep publishing separate from saving the draft and restrict message writes to the configured guild and channel.
@@ -420,6 +424,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.04.1 | 2026-12-04 | Discord sign-in returns you to the dashboard
+
+Signing in from a normal browser tab now opens your signed-in dashboard directly after Discord authorizes you.
+
+### Fixes
+
+- Keep your session when returning from Discord, without requiring popup sign-in.
 
 ## 2026.12.03.11 | 2026-12-03 | See the watcher in action on Discord
 

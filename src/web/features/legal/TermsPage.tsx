@@ -20,6 +20,7 @@ export function TermsPage() {
       <LegalPageSections
         kind="terms"
         config={config}
+        signInNotice={[config.signInNotice ?? LEGAL_ADDITIONAL_COPY.terms.signInNotice, "If embedded sign-in cannot finish in your browser, open the site in a regular browser tab and sign in there."].filter(Boolean).join(" ")}
         platformServerNotice="Joining the public Discord server gives you access to its channels under that server’s rules. Installing Everfall Limited Watcher in a server you manage is a separate action. Discord shows the requested bot permissions before you authorize installation."
         notificationNotice={config.notificationNotice ?? LEGAL_ADDITIONAL_COPY.terms.notificationNotice}
         notificationSourceNotice={config.notificationSourceNotice ?? LEGAL_ADDITIONAL_COPY.terms.notificationSourceNotice}
