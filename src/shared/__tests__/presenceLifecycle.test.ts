@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { RichPresenceGateway } from "../../richPresenceGateway";
 import { DEFAULT_RICH_PRESENCE_CONFIG } from "../richPresence";
 import { createLocalD1 } from "../../localD1";
@@ -22,7 +23,7 @@ function storageHarness(entries: Array<[string, unknown]> = []) {
 
 test("a cold configuration failure retains an alarm for recovery", async () => {
   const harness = storageHarness();
-  const gateway = new RichPresenceGateway(harness.state, {});
+  const gateway = new RichPresenceGateway(harness.state, { DISCORD_PROFILE_ACTIVITY_PAUSED: "false" });
   const response = await gateway.fetch(new Request("https://presence.internal/ensure", { method: "POST" }));
   assert.equal(response.status, 200);
   assert.match((await response.json() as { error: string }).error, /D1 database binding/);
@@ -65,7 +66,7 @@ test("resuming uses JSON v10 and a healthy socket survives periodic alarms", asy
     ["rich_presence_gateway_session", { sessionId: "session", sequence: 7, resumeGatewayUrl: "wss://gateway.example/" }],
   ]);
   try {
-    const gateway = new RichPresenceGateway(harness.state, { DISCORD_BOT_TOKEN: "test" });
+    const gateway = new RichPresenceGateway(harness.state, { DISCORD_BOT_TOKEN: "test", DISCORD_PROFILE_ACTIVITY_PAUSED: "false" });
     await gateway.fetch(new Request("https://presence.internal/ensure", { method: "POST" }));
     assert.equal(sockets[0].url, "wss://gateway.example/?v=10&encoding=json");
     now += 11 * 60_000;
@@ -125,4 +126,34 @@ test("an explicitly queued status card can publish without a profile WebSocket",
   const receipt = await getMonitorStateValue<{ messageId: string; processedRequestId: string }>(db, "bot_rich_presence_webhook");
   assert.equal(receipt?.messageId, "123456789012345678");
   assert.equal(receipt?.processedRequestId, "card-1");
+});
+
+test("the optional gateway stays off when the deployment pause flag is absent or invalid", async (t) => {
+  const opened = t.mock.method(globalThis, "WebSocket", () => { throw new Error("Unexpected Gateway"); });
+  for (const flag of [undefined, "", "FALSE", "maybe"]) {
+    const harness = storageHarness([
+      ["rich_presence_config_backup", { ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true }],
+      ["rich_presence_status", { connected: true, activity: "Watching", lastHeartbeatAt: Date.now() }],
+    ]);
+    const gateway = new RichPresenceGateway(harness.state, {
+      DISCORD_PROFILE_ACTIVITY_PAUSED: flag, DISCORD_BOT_TOKEN: "fixture",
+    });
+    await gateway.alarm();
+    const response = await gateway.fetch(new Request("https://presence.internal/status"));
+    assert.equal((await response.json() as { connected: boolean }).connected, false, String(flag));
+    assert.equal(harness.alarms.length, 0, String(flag));
+    assert.ok(!harness.writes.includes("store_monitoring_timing"), String(flag));
+  }
+  assert.equal(opened.mock.callCount(), 0);
+});
+
+test("checked-in Worker deployments keep optional Discord activity paused", () => {
+  const config = readFileSync(new URL("../../../wrangler.toml", import.meta.url), "utf8");
+  const sections = config.split(/^\[/m).map((section) => section.split(/\r?\n/));
+  for (const name of ["vars]", "env.staging.vars]"]) {
+    const section = sections.find(([header]) => header?.trim() === name);
+    assert.ok(section, name);
+    const pause = section.filter((line) => /^\s*DISCORD_PROFILE_ACTIVITY_PAUSED\s*=/.test(line));
+    assert.deepEqual(pause.map((line) => line.trim()), ['DISCORD_PROFILE_ACTIVITY_PAUSED = "true"'], name);
+  }
 });

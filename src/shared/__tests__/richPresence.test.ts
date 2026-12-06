@@ -292,6 +292,7 @@ test("Durable Object updates Discord presence and waits for a fresh verification
       },
     };
     const gatewayEnv = {
+      DISCORD_PROFILE_ACTIVITY_PAUSED: "false",
       DB: db,
       DISCORD_BOT_TOKEN: "test-bot-token",
       DISCORD_STATUS_WEBHOOK_URL: "invalid-optional-webhook",
