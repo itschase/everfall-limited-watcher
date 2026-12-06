@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.06.1",
+    "title": "Protect release alerts",
+    "summary": "The optional bot profile activity is paused so it cannot interrupt new release alerts. Your saved settings and separate status card are preserved.",
+    "date": "2026-12-06",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Keep release monitoring separate from the bot’s profile status."
+    ]
+  },
+  {
     "version": "2026.12.04.4",
     "title": "Use your own community invite URL",
     "summary": "Join the Discord accepts any valid HTTPS link, including short links and custom domains.",

@@ -256,12 +256,15 @@ export function RichPresenceControls() {
   const variableDisabled = variableIsActivity && (locked || (draft.automaticStoreStatus && currentLayout.mode !== "custom"));
   const presenceBusy = saveMutation.isPending || unlockMutation.isPending || webhookActionMutation.isPending;
   const serviceOnline = data?.service.online === true;
+  const profilePaused = data?.service.profilePaused === true;
   const serviceConnected = serviceOnline && data?.service.connected === true;
   const webhookReady = serviceOnline && data?.service.webhookConfigured === true;
   const presenceEnabled = data?.config.enabled === true || data?.config.webhookCardEnabled === true;
   const connectionLabel = !presenceEnabled
     ? "Disabled"
-    : serviceConnected
+    : profilePaused
+      ? "Profile activity paused"
+      : serviceConnected
       ? "Gateway connected"
       : serviceOnline
         ? "Connecting"
@@ -283,7 +286,7 @@ export function RichPresenceControls() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant={
-              !presenceEnabled
+              !presenceEnabled || profilePaused
                 ? "outline"
                 : serviceConnected
                   ? "success"
@@ -299,7 +302,7 @@ export function RichPresenceControls() {
               Heartbeat {formatLocalDateTime(data.service.lastHeartbeatAt)}
             </span>
           )}
-          {data?.config.enabled && (
+          {data?.config.enabled && !profilePaused && (
             <span className="text-[11px] text-muted-foreground">
               Last activity sent: {data.service.activity || "None yet"}
             </span>
@@ -307,7 +310,10 @@ export function RichPresenceControls() {
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        {presenceEnabled && !serviceConnected && (
+        {profilePaused && data?.config.enabled && (
+          <p className="text-sm text-muted-foreground">Profile activity is paused. Release alerts are separate and keep their settings.</p>
+        )}
+        {!profilePaused && presenceEnabled && !serviceConnected && (
           <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
             <p className="font-medium">The Cloudflare Gateway is not connected.</p>
             <p className="mt-1 text-amber-100/80">
@@ -626,7 +632,7 @@ export function RichPresenceControls() {
                   variant="secondary"
                   size="sm"
                   disabled={
-                    !serviceConnected ||
+                    !(profilePaused || serviceConnected) ||
                     !webhookReady ||
                     !draft.webhookCardEnabled ||
                     webhookActionMutation.isPending
@@ -644,7 +650,7 @@ export function RichPresenceControls() {
                   variant="outline"
                   size="sm"
                   disabled={
-                    !serviceConnected ||
+                    !(profilePaused || serviceConnected) ||
                     !webhookReady ||
                     !data?.webhookCard.exists ||
                     webhookActionMutation.isPending

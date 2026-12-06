@@ -356,6 +356,8 @@ export default {
       return;
     }
     const stub = namespace.get(namespace.idFromName("everfall-bot-presence"));
-    await stub.fetch("https://presence.internal/ensure", { method: "POST" });
+    _ctx.waitUntil(stub.fetch("https://presence.internal/ensure", { method: "POST" })
+      .then((response: Response) => response.body?.cancel())
+      .catch(() => console.warn("Optional Discord activity sync will retry.")));
   },
 };

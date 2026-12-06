@@ -27,7 +27,6 @@ const CATALOG_STORAGE_KEY = "presence_catalog_summary";
 const DEFAULT_PUBLIC_ORIGIN = "https://everfall-limited-watcher.itschase.workers.dev";
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 const SYNC_INTERVAL_MS = 60_000;
-const MAX_SOCKET_LIFETIME_MS = 10 * 60_000;
 
 const ACTIVITY_TYPES: Record<RichPresenceActivityType, number> = {
   playing: 0,
@@ -87,6 +86,7 @@ interface PresenceEnvironment extends QueueBinding {
   DB?: D1Database;
   DISCORD_BOT?: KVNamespace;
   DISCORD_BOT_TOKEN?: string;
+  DISCORD_PROFILE_ACTIVITY_PAUSED?: string;
   DISCORD_STATUS_WEBHOOK_URL?: string;
   PUBLIC_ORIGIN?: string;
 }
@@ -202,7 +202,6 @@ export class RichPresenceGateway {
   private awaitingHeartbeatAck = false;
   private heartbeatIntervalMs = 0;
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastGatewayConnectAt = 0;
   private activitySignature = "";
   private lastPresenceSentAt = 0;
   private presenceRetryAt = 0;
@@ -227,7 +226,7 @@ export class RichPresenceGateway {
       this.storage.get<SavedStoreMonitoring>(MONITORING_STORAGE_KEY),
       this.storage.get<PresenceCatalog>(CATALOG_STORAGE_KEY),
     ]);
-    this.status = status ? { ...EMPTY_STATUS, ...status } : { ...EMPTY_STATUS };
+    this.status = status ? { ...EMPTY_STATUS, ...status, connected: false } : { ...EMPTY_STATUS };
     this.session = {
       sessionId: session?.sessionId ?? null,
       resumeGatewayUrl: session?.resumeGatewayUrl ?? null,
@@ -239,8 +238,10 @@ export class RichPresenceGateway {
   }
 
   private async saveStatus(patch: Partial<GatewayStatus>): Promise<void> {
-    this.status = { ...this.status, ...patch };
-    await this.storage.put(STATUS_STORAGE_KEY, this.status);
+    const next = { ...this.status, ...patch };
+    if (JSON.stringify(next) === JSON.stringify(this.status)) return;
+    this.status = next;
+    await this.storage.put(STATUS_STORAGE_KEY, next);
   }
 
   private async saveSession(): Promise<void> {
@@ -355,7 +356,8 @@ export class RichPresenceGateway {
   }
 
   private async reconcile(config: RichPresenceConfig): Promise<void> {
-    this.enabled = config.enabled || config.webhookCardEnabled;
+    const profilePaused = this.env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
+    this.enabled = !profilePaused && (config.enabled || config.webhookCardEnabled);
     let webhookConfigured = false;
     let webhookError: string | null = null;
     try {
@@ -367,6 +369,16 @@ export class RichPresenceGateway {
       webhookConfigured,
       ...(config.webhookCardEnabled && webhookError ? { error: webhookError } : {}),
     });
+
+    if (profilePaused) {
+      this.closeSocket();
+      this.presenceRetryAt = 0;
+      if (config.webhookCardEnabled && webhookConfigured) await this.scheduleNextSync();
+      else await this.storage.deleteAlarm();
+      await this.saveStatus({ connected: false, lastHeartbeatAt: null, activity: null, phase: null,
+        error: config.webhookCardEnabled ? webhookError : null });
+      return;
+    }
 
     if (!this.enabled) {
       this.closeSocket();
@@ -411,7 +423,10 @@ export class RichPresenceGateway {
     const resumeUrl = !forceIdentify ? this.session.resumeGatewayUrl : null;
     let socket: WebSocket;
     try {
-      socket = new WebSocket(resumeUrl || GATEWAY_URL);
+      const url = new URL(resumeUrl || GATEWAY_URL);
+      url.searchParams.set("v", "10");
+      url.searchParams.set("encoding", "json");
+      socket = new WebSocket(url.toString());
     } catch (error) {
       void this.saveStatus({ connected: false, error: safeError(error) });
       void this.storage.setAlarm(Date.now() + this.nextReconnectDelay());
@@ -421,8 +436,6 @@ export class RichPresenceGateway {
     this.socket = socket;
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
-      this.lastGatewayConnectAt = Date.now();
-      this.reconnectAttempts = 0;
       void this.saveStatus({ connected: false, error: null });
     });
     socket.addEventListener("message", (event) => {
@@ -597,6 +610,7 @@ export class RichPresenceGateway {
       await this.saveSession();
     }
     if (payload.t === "READY" || payload.t === "RESUMED") {
+      this.reconnectAttempts = 0;
       this.gatewayReady = true;
       this.activitySignature = "";
       await this.saveStatus({
@@ -661,7 +675,6 @@ export class RichPresenceGateway {
       connected: true,
       activity: activityLabel,
       phase: phase ?? null,
-      lastHeartbeatAt: Date.now(),
       error: null,
     });
   }
@@ -782,17 +795,20 @@ export class RichPresenceGateway {
   private async performSync(): Promise<void> {
     await this.initialized;
     this.lastSyncAt = Date.now();
+    const profilePaused = this.env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
+    if (!profilePaused) await this.scheduleNextSync();
     try {
       const publicOrigin = getPublicOrigin(this.env);
       const config = await this.loadConfig();
-      const monitoring = await this.loadMonitoringSnapshot(publicOrigin, activityUsesCatalog(config) || config.webhookCardEnabled);
       await this.reconcile(config);
-      if (!this.enabled || !this.gatewayReady) return;
+      if (!profilePaused && !this.enabled) return;
+      const monitoring = await this.loadMonitoringSnapshot(publicOrigin, (!profilePaused && activityUsesCatalog(config)) || config.webhookCardEnabled);
+      if (!profilePaused && !this.gatewayReady) return;
 
       // Apply automatic presence before any reads needed only by templates or
       // the optional Discord card. Those reads may fail during a store outage.
-      await this.syncPresence(config, monitoring);
-      if (!config.webhookCardEnabled || !monitoring.storeCheckTiming || this.presenceRetryAt) return;
+      if (!profilePaused) await this.syncPresence(config, monitoring);
+      if (!config.webhookCardEnabled || (!profilePaused && (!monitoring.storeCheckTiming || this.presenceRetryAt))) return;
       let webhookUrl = "";
       try {
         webhookUrl = this.getWebhookUrl();
@@ -841,15 +857,7 @@ export class RichPresenceGateway {
 
   async alarm(): Promise<void> {
     await this.initialized;
-    const connectedFor = Date.now() - this.lastGatewayConnectAt;
-    if (
-      this.socket &&
-      this.socket.readyState === WebSocket.OPEN &&
-      connectedFor >= MAX_SOCKET_LIFETIME_MS
-    ) {
-      this.rotateSocket();
-    }
+    // Heartbeat ACKs and Discord's reconnect opcode govern socket health.
     await this.syncNow();
-    if (this.enabled) await this.scheduleNextSync();
   }
 }

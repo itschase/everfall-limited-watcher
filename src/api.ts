@@ -3494,6 +3494,7 @@ export async function handleApiRequest(
       } else if (!gatewayError) {
         gatewayError = "The Rich Presence Durable Object binding is not configured.";
       }
+      const profilePaused = env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
       const now = Date.now();
       const lastHeartbeatAt = serviceStatus?.lastHeartbeatAt;
       const serviceOnline =
@@ -3515,13 +3516,14 @@ export async function handleApiRequest(
           storeMonitoringState: getStoreMonitoringHealth(timing, now, unavailable).state,
         },
         service: {
-          online: serviceOnline,
+          profilePaused,
+          online: profilePaused ? serviceStatus !== null : serviceOnline,
           connected: serviceOnline && serviceStatus?.connected === true,
           lastHeartbeatAt: serviceStatus?.lastHeartbeatAt ?? null,
           activity: serviceStatus?.activity ?? null,
           phase: serviceStatus?.phase ?? null,
           error: serviceStatus?.error ?? gatewayError,
-          webhookConfigured: serviceOnline && serviceStatus?.webhookConfigured === true,
+          webhookConfigured: (profilePaused || serviceOnline) && serviceStatus?.webhookConfigured === true,
         },
         webhookCard: {
           exists: Boolean(webhookState.messageId),
@@ -3620,7 +3622,7 @@ export async function handleApiRequest(
       const serviceOnline =
         typeof lastHeartbeatAt === "number" &&
         now - lastHeartbeatAt < RICH_PRESENCE_SERVICE_STALE_MS;
-      if (!serviceOnline) {
+      if (!serviceOnline && env.DISCORD_PROFILE_ACTIVITY_PAUSED !== "true") {
         return json({ error: "The Rich Presence Gateway is not connected." }, 503);
       }
       if (!serviceStatus?.webhookConfigured) {

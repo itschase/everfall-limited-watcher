@@ -13,6 +13,7 @@ run_worker_first = true
 # Production environment (deployed on push to master / main)
 # NOTE: Never place secret values (DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, CRON_SECRET) in this file.
 [vars]
+DISCORD_PROFILE_ACTIVITY_PAUSED = "true"
 DISCORD_APPLICATION_ID = "1571958001928245378"
 DISCORD_CLIENT_ID = "1571958001928245378"
 DISCORD_PUBLIC_KEY = "b143dc5acc60aff5f7a95169189f10e36fcc3cddb288ee8b3849a22b5c2af1d9"
@@ -36,6 +37,9 @@ database_id = "49595553-38c4-4bdc-ae7a-17172d668987"
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"
 bucket_name = "everfall-media"
+
+[durable_objects.code_update_strategy]
+mode = "immediate"
 
 [[durable_objects.bindings]]
 name = "RICH_PRESENCE_GATEWAY"
@@ -72,6 +76,7 @@ invocation_logs = true
 name = "everfall-limited-watcher-staging"
 
 [env.staging.vars]
+DISCORD_PROFILE_ACTIVITY_PAUSED = "true"
 DISCORD_APPLICATION_ID = "1571958001928245378"
 DISCORD_CLIENT_ID = "1571958001928245378"
 DISCORD_PUBLIC_KEY = "b143dc5acc60aff5f7a95169189f10e36fcc3cddb288ee8b3849a22b5c2af1d9"

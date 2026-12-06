@@ -591,6 +591,7 @@ export interface RichPresenceAdminResponse {
   snapshot?: import("../../shared/richPresence").RichPresenceSnapshot;
   service: {
     online: boolean;
+    profilePaused?: boolean;
     connected: boolean;
     lastHeartbeatAt: number | null;
     activity: string | null;

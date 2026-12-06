@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-06 - Protect release alerts from persistent profile activity
+
+- Pause the optional persistent Discord profile connection to preserve shared runtime for release delivery. Preserve saved profile settings and keep the independent webhook card available.
+- Preserve Discord v10 JSON resume parameters, avoid rotating healthy connections and duplicated status writes, and retry if activity settings are temporarily unavailable.
+
 ## 2026-12-04 - Accept HTTPS short links for the homepage community button
 
 - Remove the hostname allowlist for explicit community destinations. The bot installation remains independent.
@@ -436,6 +441,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.06.1 | 2026-12-06 | Protect release alerts
+
+The optional bot profile activity is paused so it cannot interrupt new release alerts. Your saved settings and separate status card are preserved.
+
+### Fixes
+
+- Keep release monitoring separate from the bot’s profile status.
 
 ## 2026.12.04.4 | 2026-12-04 | Use your own community invite URL
 
