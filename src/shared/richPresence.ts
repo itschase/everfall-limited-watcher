@@ -1,6 +1,11 @@
 import { neutralizeDiscordMentions } from "./variables";
 import { formatStoreCheckEastern, type StoreCheckTiming, type StoreMonitoringState } from "./storeMonitoring";
 
+// Keep an optional outbound socket off if the deployment flag is missing or invalid.
+export function isDiscordProfileActivityPaused(value: unknown): boolean {
+  return value !== "false";
+}
+
 export type RichPresenceActivityType =
   | "playing"
   | "streaming"

@@ -98,6 +98,7 @@ import {
 } from "./d1";
 import {
   DEFAULT_RICH_PRESENCE_CONFIG,
+  isDiscordProfileActivityPaused,
   normalizeRichPresenceConfig,
   presenceActivitySettings,
   type PresencePhase,
@@ -3494,7 +3495,7 @@ export async function handleApiRequest(
       } else if (!gatewayError) {
         gatewayError = "The Rich Presence Durable Object binding is not configured.";
       }
-      const profilePaused = env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
+      const profilePaused = isDiscordProfileActivityPaused(env.DISCORD_PROFILE_ACTIVITY_PAUSED);
       const now = Date.now();
       const lastHeartbeatAt = serviceStatus?.lastHeartbeatAt;
       const serviceOnline =
@@ -3622,7 +3623,7 @@ export async function handleApiRequest(
       const serviceOnline =
         typeof lastHeartbeatAt === "number" &&
         now - lastHeartbeatAt < RICH_PRESENCE_SERVICE_STALE_MS;
-      if (!serviceOnline && env.DISCORD_PROFILE_ACTIVITY_PAUSED !== "true") {
+      if (!serviceOnline && !isDiscordProfileActivityPaused(env.DISCORD_PROFILE_ACTIVITY_PAUSED)) {
         return json({ error: "The Rich Presence Gateway is not connected." }, 503);
       }
       if (!serviceStatus?.webhookConfigured) {

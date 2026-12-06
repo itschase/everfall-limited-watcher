@@ -9,6 +9,7 @@ import {
   buildDiscordStorePresence,
   buildRichPresenceWebhookPayload,
   DEFAULT_RICH_PRESENCE_CONFIG,
+  isDiscordProfileActivityPaused,
   normalizeRichPresenceConfig,
   presenceActivitySettings,
   type RichPresenceActivityType,
@@ -356,7 +357,7 @@ export class RichPresenceGateway {
   }
 
   private async reconcile(config: RichPresenceConfig): Promise<void> {
-    const profilePaused = this.env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
+    const profilePaused = isDiscordProfileActivityPaused(this.env.DISCORD_PROFILE_ACTIVITY_PAUSED);
     this.enabled = !profilePaused && (config.enabled || config.webhookCardEnabled);
     let webhookConfigured = false;
     let webhookError: string | null = null;
@@ -795,13 +796,13 @@ export class RichPresenceGateway {
   private async performSync(): Promise<void> {
     await this.initialized;
     this.lastSyncAt = Date.now();
-    const profilePaused = this.env.DISCORD_PROFILE_ACTIVITY_PAUSED === "true";
+    const profilePaused = isDiscordProfileActivityPaused(this.env.DISCORD_PROFILE_ACTIVITY_PAUSED);
     if (!profilePaused) await this.scheduleNextSync();
     try {
       const publicOrigin = getPublicOrigin(this.env);
       const config = await this.loadConfig();
       await this.reconcile(config);
-      if (!profilePaused && !this.enabled) return;
+      if (profilePaused ? !config.webhookCardEnabled : !this.enabled) return;
       const monitoring = await this.loadMonitoringSnapshot(publicOrigin, (!profilePaused && activityUsesCatalog(config)) || config.webhookCardEnabled);
       if (!profilePaused && !this.gatewayReady) return;
 
