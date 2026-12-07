@@ -6,13 +6,12 @@ import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import {
   activityUsesCatalog,
-  buildDiscordStorePresence,
+  buildDiscordPresencePacket,
   buildRichPresenceWebhookPayload,
   DEFAULT_RICH_PRESENCE_CONFIG,
   isDiscordProfileActivityPaused,
   normalizeRichPresenceConfig,
   presenceActivitySettings,
-  type RichPresenceActivityType,
   type PresencePhase,
   type RichPresenceConfig,
   type RichPresenceSnapshot,
@@ -28,15 +27,6 @@ const CATALOG_STORAGE_KEY = "presence_catalog_summary";
 const DEFAULT_PUBLIC_ORIGIN = "https://everfall-limited-watcher.itschase.workers.dev";
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 const SYNC_INTERVAL_MS = 60_000;
-
-const ACTIVITY_TYPES: Record<RichPresenceActivityType, number> = {
-  playing: 0,
-  streaming: 1,
-  listening: 2,
-  watching: 3,
-  custom: 4,
-  competing: 5,
-};
 
 type PresenceConfigBackup = Partial<ReturnType<typeof presenceActivitySettings>> & Pick<RichPresenceConfig, "webhookCardEnabled">;
 type PresenceCatalog = Pick<RichPresenceSnapshot, "latestListing" | "availableCount" | "soldOutCount" | "totalCount" | "lastCheckSource">;
@@ -638,23 +628,7 @@ export class RichPresenceGateway {
     if (!this.gatewayReady || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
       return;
     }
-    const { activity, status, phase } = buildDiscordStorePresence(config, snapshot);
-    const activities = activity
-      ? [
-          {
-            name: activity.name,
-            type: ACTIVITY_TYPES[activity.type],
-            ...(activity.state ? { state: activity.state } : {}),
-            ...(activity.url ? { url: activity.url } : {}),
-          },
-        ]
-      : [];
-    const presence = {
-      status,
-      activities,
-      since: null,
-      afk: false,
-    };
+    const { activity, phase, presence } = buildDiscordPresencePacket(config, snapshot);
     const signature = JSON.stringify(presence);
     if (signature !== this.activitySignature) {
       // Discord permits five presence updates per 20 seconds. Keep spacing

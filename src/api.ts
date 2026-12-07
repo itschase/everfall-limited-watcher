@@ -98,6 +98,8 @@ import {
 } from "./d1";
 import {
   DEFAULT_RICH_PRESENCE_CONFIG,
+  activityUsesCatalog,
+  buildDiscordPresencePacket,
   isDiscordProfileActivityPaused,
   normalizeRichPresenceConfig,
   presenceActivitySettings,
@@ -126,6 +128,7 @@ import {
 } from "./shared/features";
 import { getStoreCheckIntervalMs } from "./shared/appConfig";
 import { getPresenceSnapshot } from "./presenceSnapshot";
+import { authorizePresenceRelay } from "./presenceRelayAuth";
 import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import { readQueuedPublicStock, readReleaseQueueStatus } from "./releaseQueueClient";
@@ -503,6 +506,34 @@ export async function handleApiRequest(
     const release = await readReleaseQueueStatus(env);
     if (!release?.ready) return json({ error: "Verified vehicle IDs are temporarily unavailable." }, 503);
     return json({ ids: release.availableIds });
+  }
+
+  // Return only the final Discord packet. No settings or Discord token leave this Worker.
+  if (method === "GET" && url.pathname === "/api/bot/discord-activity") {
+    if (!await authorizePresenceRelay(request.headers.get("Authorization"), env.DISCORD_BOT_TOKEN)) {
+      return json({ ok: false, error: "Unauthorized." }, 401);
+    }
+    try {
+      const db = getD1Database(env);
+      if (!db) return json({ ok: false, error: "Discord activity is temporarily unavailable." }, 503);
+      const { config } = await readPresenceSettings(db);
+      const siteUrl = resolvePublicOrigin(env, origin);
+      const [snapshot, release] = config.enabled ? await Promise.all([
+        getPresenceSnapshot(env, siteUrl, activityUsesCatalog(config)),
+        config.automaticStoreStatus ? readReleaseQueueStatus(env) : null,
+      ]) : [{ now: Date.now(), siteUrl, lastCheckedAt: null }, null];
+      const releaseTiming = release?.ready && release.timing &&
+        (release.timing.lastCheckedAt ?? 0) >= (snapshot.lastCheckedAt ?? 0) ? release.timing : null;
+      const current = {
+        ...snapshot,
+        ...(release?.ready ? { historyPending: release.historyPending, release: release.release } : {}),
+        ...(releaseTiming ? { ...releaseTiming, storeMonitoringState: getStoreMonitoringHealth(releaseTiming).state } : {}),
+      };
+      const { presence, phase } = buildDiscordPresencePacket(config, current);
+      return json({ ok: true, presence, phase: phase ?? null, lastCheckedAt: current.lastCheckedAt ?? null });
+    } catch {
+      return json({ ok: false, error: "Discord activity is temporarily unavailable." }, 503);
+    }
   }
 
   // 1b. Lightweight Public Monitor Heartbeat & Catalog Version (edge-cached & busted on change)

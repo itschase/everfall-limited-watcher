@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07 - Use one renderer for website and Discord activity
+
+- Publish only the rendered Discord profile payload from verified store data and saved dashboard settings. Keep the paused Gateway, release dispatch, and alert settings unchanged.
+
 ## 2026-12-06 - Protect release alerts from persistent profile activity
 
 - Pause the optional persistent Discord profile connection to preserve shared runtime for release delivery. Preserve saved profile settings and keep the independent webhook card available.
@@ -441,6 +445,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.07.1 | 2026-12-07 | Keep Discord activity in sync
+
+Discord activity can use the same formatting and store checks as the dashboard.
+
+### Fixes
+
+- Respect saved activity templates, including the text and check time, without changing release alerts.
 
 ## 2026.12.06.1 | 2026-12-06 | Protect release alerts
 

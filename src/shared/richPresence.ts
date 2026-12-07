@@ -587,6 +587,21 @@ export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: 
   };
 }
 
+const DISCORD_ACTIVITY_TYPES: Record<RichPresenceActivityType, number> = {
+  playing: 0, streaming: 1, listening: 2, watching: 3, custom: 4, competing: 5,
+};
+
+export function buildDiscordPresencePacket(config: RichPresenceConfig, snapshot: RichPresenceSnapshot) {
+  const { activity, status, phase } = buildDiscordStorePresence(config, snapshot);
+  const activities = activity ? [{
+    name: activity.name,
+    type: DISCORD_ACTIVITY_TYPES[activity.type],
+    ...(activity.state ? { state: activity.state } : {}),
+    ...(activity.url ? { url: activity.url } : {}),
+  }] : [];
+  return { activity, phase, presence: { status, activities, since: null, afk: false } };
+}
+
 export function activityUsesCatalog(config: RichPresenceConfig): boolean {
   const catalog = /\{(?:latest_listing(?:_id|_status)?|available_count|sold_out_count|total_count)\}/i;
   const templates = config.automaticStoreStatus
