@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.07.1",
+    "title": "Keep Discord activity in sync",
+    "summary": "Discord activity can use the same formatting and store checks as the dashboard.",
+    "date": "2026-12-07",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Respect saved activity templates, including the text and check time, without changing release alerts."
+    ]
+  },
+  {
     "version": "2026.12.06.1",
     "title": "Protect release alerts",
     "summary": "The optional bot profile activity is paused so it cannot interrupt new release alerts. Your saved settings and separate status card are preserved.",

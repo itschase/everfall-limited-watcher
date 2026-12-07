@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { handleApiRequest } from "../../api";
+import { createLocalD1 } from "../../localD1";
+import { setMonitorStateValue } from "../../d1";
+import { setMonitorStatus } from "../../kv";
+import { buildDiscordStorePresence, normalizeRichPresenceConfig } from "../richPresence";
+import { getStoreMonitoringHealth, getStoreCheckTiming } from "../storeMonitoring";
+
+const scope = "ef-limited-presence:v1:GET:/api/bot/discord-activity";
+const token = "fixture-token-not-for-discord";
+const url = new URL("https://portal.example.test/api/bot/discord-activity");
+function proof(secret = token, issued = Math.floor(Date.now()/1000)) {
+  return "PresenceRelay " + issued + "." + createHmac("sha256", secret).update(scope + ":" + issued).digest("hex");
+}
+const request = (authorization?: string) => new Request(url, { headers: authorization ? { Authorization: authorization } : {} });
+
+test("relay rejects invalid, expired, and raw token credentials before any database access", async () => {
+  const env = { DISCORD_BOT_TOKEN: token, get DB(): never { throw new Error("must not touch D1"); } };
+  for (const a of [undefined, "Bot " + token, proof("wrong"), proof(token, Math.floor(Date.now()/1000)-91)]) {
+    const response = await handleApiRequest(request(a), env, url);
+    assert.equal(response?.status, 401);
+  }
+});
+
+test("new verified Scrapling data uses dashboard formatting verbatim and does not wake the Gateway", async () => {
+  const db = createLocalD1();
+  const env = { DB: db, DISCORD_BOT_TOKEN: token, PUBLIC_ORIGIN: url.origin, RICH_PRESENCE_GATEWAY: {
+    idFromName() { assert.fail("legacy Gateway was woken"); },
+  }};
+  const config = normalizeRichPresenceConfig({
+    enabled:true, automaticStoreStatus:false, status:"dnd", activityType:"watching",
+    activityName:"Store Watch | {check_source}", activityState:"{last_check_line}",
+    showSeconds:true, timeFormat:"24h", timezone:"America/New_York",
+    webhookButtonLabel:"Do not expose raw settings",
+  });
+  await setMonitorStateValue(db, "bot_rich_presence_config", config);
+  for (const checkedAt of [Date.now()-30*60_000, Date.now()-60_000]) {
+    const monitor = {checkedAt,lastSuccessAt:checkedAt,authoritative:true,listingCount:0,lastSource:"scrapling" as const};
+    await setMonitorStatus({ DB:db }, monitor);
+    const result = await handleApiRequest(request(proof()), env, url);
+    assert.equal(result?.status,200);
+    assert.match(result!.headers.get("Cache-Control") ?? "", /no-store/);
+    const body = await result!.json() as any;
+    const timing = getStoreCheckTiming(monitor, 1_800_000);
+    const formatted = buildDiscordStorePresence(config, { ...timing, lastCheckSource:"scrapling",
+      storeMonitoringState:getStoreMonitoringHealth(timing).state });
+    assert.deepEqual(body.presence, {status:"dnd",activities:[{type:3,name:formatted.activity?.name,state:formatted.activity?.state}],since:null,afk:false});
+    assert.equal(body.lastCheckedAt,checkedAt);
+    assert.match(body.presence.activities[0].name,/Scrapling/);
+    assert.doesNotMatch(JSON.stringify(body),/Do not expose raw settings|fixture-token|activityName/);
+  }
+  await setMonitorStateValue(db, "bot_rich_presence_config", {...config,enabled:false});
+  const disabled = await handleApiRequest(request(proof()),env,url);
+  assert.deepEqual((await disabled!.json() as any).presence.activities,[]);
+});
