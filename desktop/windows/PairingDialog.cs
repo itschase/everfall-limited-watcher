@@ -9,6 +9,21 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal static class PairingDialog {
+    internal const string Unpaired="UNPAIRED";
+    internal static bool IsUnpaired(string path) {
+        bool result=false;
+        RelayProcess.UseSecret(path,b=>result=ReadFields(b)[1]==Unpaired,true,true);
+        return result;
+    }
+    private static string[] ReadFields(byte[] bytes) {
+        return Encoding.ASCII.GetString(bytes).TrimEnd('\n').Split('\n');
+    }
+    private static string ReadBotToken(string pairedFile, string legacyFile) {
+        bool paired=File.Exists(pairedFile);
+        string result=null;
+        RelayProcess.UseSecret(paired?pairedFile:legacyFile,b=>result=ReadFields(b)[0],paired,true);
+        return result;
+    }
     private sealed class Owner : IWin32Window {
         public IntPtr Handle { get; private set; }
         public Owner(IntPtr handle) { Handle=handle; }
@@ -83,7 +98,8 @@ internal static class PairingDialog {
             var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
             var cancel=new Button{Text="Cancel",Width=83,Height=29,DialogResult=DialogResult.Cancel};
             var save=new Button{Text="Verify and save",Width=133,Height=29};
-            actions.Controls.AddRange(new Control[]{cancel,save});root.Controls.Add(actions,0,7);
+            var reset=new Button{Text="Reset pairing",Width=118,Height=29,Enabled=File.Exists(pairedFile)};
+            actions.Controls.AddRange(new Control[]{cancel,save,reset});root.Controls.Add(actions,0,7);
             form.AcceptButton=save;form.CancelButton=cancel;
             generate.Click+=(s,e)=>{key.Text=GenerateKey();feedback.Text="New key generated. Copy it to Cloudflare as a Secret and deploy the setting first.";};
             reveal.CheckedChanged+=(s,e)=>key.UseSystemPasswordChar=!reveal.Checked;
@@ -93,6 +109,17 @@ internal static class PairingDialog {
                 catch{feedback.Text="Clipboard unavailable. Use Show key and copy it manually.";}
             };
             bool busy=false;
+            reset.Click+=(s,e)=>{
+                if(busy || !File.Exists(pairedFile))return;
+                var confirm=MessageBox.Show(form,
+                    "This removes the website key from this PC and stops the profile relay until you pair again. The Discord bot token stays encrypted. It does not revoke the Cloudflare Secret.",
+                    "Reset website pairing",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+                if(confirm!=DialogResult.OK)return;
+                try {
+                    Save(pairedFile,ReadBotToken(pairedFile,legacyFile),Unpaired);
+                    bot.Clear();key.Clear();form.DialogResult=DialogResult.OK;form.Close();
+                } catch {feedback.Text="Could not reset this pairing. The saved setup was not changed.";}
+            };
             form.FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
             save.Click+=async(s,e)=>{
                 if(busy)return;
@@ -101,13 +128,11 @@ internal static class PairingDialog {
                 string discordToken=bot.Text.Trim();
                 if(discordToken.Length==0 && hasLocalBot) {
                     try {
-                        bool hasPair=File.Exists(pairedFile);
-                        RelayProcess.UseSecret(hasPair?pairedFile:legacyFile,
-                            b=>discordToken=Encoding.ASCII.GetString(b).Split('\n')[0],hasPair);
+                        discordToken=ReadBotToken(pairedFile,legacyFile);
                     } catch {feedback.Text="The saved bot token cannot be opened. Enter it again.";return;}
                 }
                 if(!Regex.IsMatch(discordToken,@"\A[A-Za-z0-9._-]{30,200}\z")) {feedback.Text="Enter the existing EF Limited bot token without a Bot prefix.";return;}
-                busy=true;foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel})c.Enabled=false;
+                busy=true;foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel,reset})c.Enabled=false;
                 feedback.Text="Verifying the website key and Discord bot…";
                 try {
                     int result=await Task.Run(()=>Validate(script,discordToken,websiteKey));
@@ -120,7 +145,10 @@ internal static class PairingDialog {
                     Save(pairedFile,discordToken,websiteKey);
                     bot.Clear();key.Clear();busy=false;form.DialogResult=DialogResult.OK;form.Close();
                 } catch {feedback.Text="Could not save the encrypted pairing. The previous setup was preserved.";}
-                finally {busy=false;if(!form.IsDisposed)foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel})c.Enabled=true;}
+                finally {busy=false;if(!form.IsDisposed) {
+                        foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel})c.Enabled=true;
+                        reset.Enabled=File.Exists(pairedFile);
+                    }}
             };
             return form.ShowDialog(new Owner(parent))==DialogResult.OK;
         }

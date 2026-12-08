@@ -29,7 +29,9 @@ SETUP
 For rotation, return to Setup and generate a replacement. To avoid a gap,
 temporarily set EF_PRESENCE_RELAY_PREVIOUS_KEY (Secret) to the old key while
 applying the new key. Remove the previous key after verification. For a
-compromised key, skip overlap and rotate immediately.
+compromised key, skip overlap and rotate immediately. Reset pairing removes
+only the website key on this PC, stops the relay, and keeps the encrypted
+Discord token. Pair again to resume. Reset does not change Cloudflare.
 
 The app can launch hidden at sign-in via a Windows startup shortcut with
 --tray. Closing the window hides the app. Quit from its tray menu to stop

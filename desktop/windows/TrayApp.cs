@@ -201,6 +201,17 @@ internal static class TrayApp {
         bool paired=File.Exists(PairFile);
         string key=paired?PairFile:LegacyFile;
         oldPairingRejected=false;
+        if(paired) {
+            try {
+                if(PairingDialog.IsUnpaired(PairFile)) {
+                    SetConnection("Setup needed",false);footer="Pair a website key to resume. The Discord token is still saved.";
+                    EnableWindow(retry,false);Redraw();return;
+                }
+            } catch {
+                SetConnection("Saved setup unreadable",false);footer="Open Setup and enter both credentials again.";
+                EnableWindow(retry,false);Redraw();return;
+            }
+        }
         if(!File.Exists(key)){
             SetConnection("Setup needed",false);footer="Use Setup to connect the website and your Discord bot.";Redraw();return;
         }
@@ -254,6 +265,15 @@ internal static class TrayApp {
             bool decoded=false;
             RelayProcess.UseSecret(testPath,b=>decoded=System.Text.Encoding.ASCII.GetString(b)==testToken+"\n"+generated+"\n",true);
             if(!decoded || File.ReadAllText(testPath).Contains(generated))return 18;
+            if(PairingDialog.IsUnpaired(testPath))return 19;
+            PairingDialog.Save(testPath,testToken,PairingDialog.Unpaired);
+            if(!PairingDialog.IsUnpaired(testPath))return 20;
+            bool blocked=false;
+            try {RelayProcess.UseSecret(testPath,b=>{},true);} catch(InvalidDataException) {blocked=true;}
+            if(!blocked)return 21;
+            decoded=false;
+            RelayProcess.UseSecret(testPath,b=>decoded=System.Text.Encoding.ASCII.GetString(b).StartsWith(testToken+"\n"),true,true);
+            if(!decoded)return 22;
         }finally{if(File.Exists(testPath))File.Delete(testPath);}
         Show();
         Apply("{\"kind\":\"website\",\"at\":1796623000123,\"lastCheck\":1796622894000}");

@@ -22,7 +22,7 @@ internal sealed class RelayProcess : IDisposable
     [DllImport("kernel32", SetLastError=true)] private static extern bool AssignProcessToJobObject(IntPtr h, IntPtr p);
     [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr h);
 
-    internal static void UseSecret(string credentialPath, Action<byte[]> use, bool paired = false) {
+    internal static void UseSecret(string credentialPath, Action<byte[]> use, bool paired = false, bool allowUnpaired = false) {
         string hex = File.ReadAllText(credentialPath).Trim();
         if (hex.Length < 40 || hex.Length > 4096 || hex.Length % 2 != 0) throw new InvalidDataException();
         var encoded = new byte[hex.Length / 2];
@@ -42,7 +42,8 @@ internal sealed class RelayProcess : IDisposable
             var fields = System.Text.Encoding.ASCII.GetString(line).TrimEnd('\n').Split('\n');
             if (fields.Length != (paired ? 2 : 1) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(fields[0], @"\A[A-Za-z0-9._-]{30,200}\z") ||
-                (paired && !System.Text.RegularExpressions.Regex.IsMatch(fields[1], @"\A[0-9a-f]{64}\z"))) throw new InvalidDataException();
+                (paired && !(allowUnpaired && fields[1] == PairingDialog.Unpaired) &&
+                 !System.Text.RegularExpressions.Regex.IsMatch(fields[1], @"\A[0-9a-f]{64}\z"))) throw new InvalidDataException();
             use(line);
         } finally {
             Array.Clear(encoded,0,encoded.Length);
