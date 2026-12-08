@@ -2,11 +2,11 @@ param([Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 $out=New-Item -Path $OutputDirectory -ItemType Directory -Force
 if ($out.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Choose a normal output directory, not a reparse point.' }
-$zip=Join-Path $out.FullName 'EF-Limited-Presence-1.1.0-windows-x64.zip'
+$zip=Join-Path $out.FullName 'EF-Limited-Presence-1.2.0-windows-x64.zip'
 if (Test-Path -LiteralPath $zip) { throw "Release ZIP already exists: $zip" }
 $stage=Join-Path $out.FullName ("stage-" + [guid]::NewGuid().ToString("N"))
 $exe=& (Join-Path $PSScriptRoot 'Build-PresenceTray.ps1') -OutputDirectory $stage
-if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '1.1.0.0') { throw 'Windows binary version mismatch.' }
+if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '1.2.0.0') { throw 'Windows binary version mismatch.' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Release-readme.txt') -Destination (Join-Path $stage 'Read me.txt')
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

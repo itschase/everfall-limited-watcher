@@ -29,8 +29,11 @@ internal static class WindowsReleaseUpdates {
         internal long Size, AssetId;
     }
     internal sealed class Result {
-        internal string Message, StagedDirectory;
-        internal Result(string message,string stagedDirectory=null){Message=message;StagedDirectory=stagedDirectory;}
+        internal string Message, StagedDirectory, PackagePath;
+        internal Candidate Release;
+        internal Result(string message,string stagedDirectory=null,string packagePath=null,Candidate release=null) {
+            Message=message;StagedDirectory=stagedDirectory;PackagePath=packagePath;Release=release;
+        }
     }
     static object Get(IDictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
     static long Number(object value) {
@@ -104,10 +107,11 @@ internal static class WindowsReleaseUpdates {
             output.Write(buffer,0,read);
         }
     }
-    static string Hash(string path) {
-        using(var sha=SHA256.Create())
-        using(var file=File.OpenRead(path))
-            return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+    internal static string FileDigest(string path) {
+        using(var file=File.OpenRead(path))return StreamDigest(file);
+    }
+    internal static string StreamDigest(Stream file) {
+        using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
     }
     internal static void Audit(string path,string scratch,Version version,CancellationToken token) {
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -174,7 +178,14 @@ internal static class WindowsReleaseUpdates {
             foreach(string path in new[]{archive,scratch,invalid})File.Delete(path);
         }
     }
-    static string NormalDirectory(string path) {
+    internal static string RequireNormalTree(string path) {
+        string root=Path.GetFullPath(path);
+        for(var dir=new DirectoryInfo(root);dir!=null;dir=dir.Parent) {
+            if(!dir.Exists||(dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
+        }
+        return root;
+    }
+    internal static string NormalDirectory(string path) {
         var directory=Directory.CreateDirectory(path);
         if((directory.Attributes & FileAttributes.ReparsePoint)!=0)throw new IOException();
         return directory.FullName;
@@ -195,10 +206,7 @@ internal static class WindowsReleaseUpdates {
                     release=FindCandidate(new UTF8Encoding(false,true).GetString(body.ToArray()),current);
                 }
                 if(release==null)return new Result("No newer Windows presence release was found.");
-                string root=Path.GetFullPath(appRoot);
-                for(var dir=new DirectoryInfo(root);dir!=null;dir=dir.Parent) {
-                    if((dir.Attributes & FileAttributes.ReparsePoint)!=0)throw new IOException();
-                }
+                string root=RequireNormalTree(appRoot);
                 var updates=NormalDirectory(Path.Combine(root,"Updates"));
                 var ready=Path.Combine(updates,"Ready-"+release.Version);
                 if(Directory.Exists(ready))NormalDirectory(ready);
@@ -206,10 +214,10 @@ internal static class WindowsReleaseUpdates {
                 var suffix=Guid.NewGuid().ToString("N");
                 scratch=Path.Combine(updates,suffix+".verify");
                 if(File.Exists(zipPath)) {
-                    if((File.GetAttributes(zipPath)&FileAttributes.ReparsePoint)!=0||new FileInfo(zipPath).Length!=release.Size||Hash(zipPath)!=release.Digest)
+                    if((File.GetAttributes(zipPath)&FileAttributes.ReparsePoint)!=0||new FileInfo(zipPath).Length!=release.Size||FileDigest(zipPath)!=release.Digest)
                         throw new InvalidDataException();
                     Audit(zipPath,scratch,release.Version,token);
-                    return new Result("Verified Windows update "+release.Version+" is staged.",ready);
+                    return new Result("Verified Windows update "+release.Version+" is staged.",ready,zipPath,release);
                 }
                 downloadPath=Path.Combine(updates,suffix+".download");
                 using(var response=Fetch(client,new Uri(Repo+"/releases/assets/"+release.AssetId.ToString(CultureInfo.InvariantCulture)),
@@ -218,12 +226,12 @@ internal static class WindowsReleaseUpdates {
                 using(var output=new FileStream(downloadPath,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     if(CopyBounded(input,output,release.Size,token)!=release.Size)throw new InvalidDataException();
                 }
-                if(Hash(downloadPath)!=release.Digest)throw new InvalidDataException();
+                if(FileDigest(downloadPath)!=release.Digest)throw new InvalidDataException();
                 Audit(downloadPath,scratch,release.Version,token);
                 token.ThrowIfCancellationRequested();
                 NormalDirectory(ready);
                 File.Move(downloadPath,zipPath); // Same-volume atomic staging, no installed files replaced.
-                return new Result("Verified Windows update "+release.Version+" is staged.",ready);
+                return new Result("Verified Windows update "+release.Version+" is staged.",ready,zipPath,release);
             }
         } catch {
             return new Result("Could not verify or stage an official Windows release. No installed files were changed.");

@@ -1,5 +1,5 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.1.0
+Version 1.2.0
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.
@@ -41,5 +41,11 @@ The app can launch hidden at sign-in via a Windows startup shortcut with
 --tray. Closing the window hides the app. Quit from its tray menu to stop
 presence only. While the executable is open it asks Windows not to idle
 sleep. The display can still sleep; shutdown and manual sleep still work.
+
+UPDATES
+Settings displays the installed version and offers Check for updates.
+Automatic checks verify and stage only official Windows GitHub releases.
+Choose Apply verified update in the tray to approve a short presence
+restart. Credentials, history and release alerts are not changed.
 
 Source: https://github.com/itschase/everfall-limited-watcher

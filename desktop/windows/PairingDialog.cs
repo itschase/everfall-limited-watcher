@@ -109,7 +109,7 @@ internal static class PairingDialog {
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            layout.Controls.Add(new Label{Text=status,AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
+            layout.Controls.Add(new Label{Text=status+"  |  Version "+WindowsUpdateInstall.AppVersion(),AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
             layout.Controls.Add(new Label{Text="Credentials are stored encrypted on this PC. Changes here affect only Discord profile activity, not release alerts.",Dock=DockStyle.Fill,ForeColor=muted},0,1);
             var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
             var check=new Button{Text="Check connection",Width=134,Height=29,Enabled=paired};

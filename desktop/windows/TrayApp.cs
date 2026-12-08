@@ -10,22 +10,23 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
     static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg;
     static int scale=96;
     static uint taskbar;
-    static bool testing, exiting, active, read, startHidden, needsSetup=true;
+    static volatile bool exiting;
+    static bool testing, active, read, startHidden, needsSetup=true;
     static string websiteState="", lastSentActivity="";
     static PresenceHistory history;
     static string connection="Connecting to Discord", activity="Waiting for the website", detail="", checkedAt="—", website="—", sent="—";
-    static readonly string Root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Runtime");
+    static readonly string Root=WindowsUpdateInstall.ActiveRuntime(AppDomain.CurrentDomain.BaseDirectory);
     static readonly string Data=Path.GetFullPath(Path.Combine(Root,"..","Data"));
     static readonly string PairFile=Path.Combine(Data,"presence-pairing.dpapi");
     static readonly string LegacyFile=Path.Combine(Data,"bot-token.dpapi");
@@ -35,10 +36,14 @@ internal static class TrayApp {
     static RuntimeRecovery recovery=new RuntimeRecovery();
     static Timer restartTimer, updateTimer;
     static bool checkingUpdates;
-    static string stagedUpdate;
+    static volatile bool applyingUpdate;
+    static Version stagedVersion;
+    static string stagedUpdate, updateLaunchNonce;
     static int restartGeneration;
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2048,RecursionLimit=8 };
     [STAThread] public static int Main(string[] args) {
+        if(args.Length!=0&&args[0]=="--apply-worker")return WindowsUpdateInstall.RunHelper(args);
+        if(args.Length==3&&args[0]=="--tray"&&args[1]=="--update-ready")updateLaunchNonce=args[2];
         testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
         if(testing) {
             try { return Run(); } catch(Exception e) { File.WriteAllText(Path.Combine(Root,"native-error.txt"),e.ToString()); return 1; }
@@ -92,6 +97,7 @@ internal static class TrayApp {
         SetThreadExecutionState(0x80000001);
         if(!startHidden)Show();StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
+        if(updateLaunchNonce!=null)WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);
         updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromSeconds(30),TimeSpan.FromDays(1));
         Message m; int code;
         while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
@@ -129,7 +135,10 @@ internal static class TrayApp {
         AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
         AppendMenu(menu,CanRestart()?0u:1u,(UIntPtr)Restart,"Restart relay");
         AppendMenu(menu,checkingUpdates?1u:0u,(UIntPtr)CheckUpdate,"Check for Windows updates");
-        if(stagedUpdate!=null)AppendMenu(menu,0,(UIntPtr)OpenUpdate,"Open verified update folder");
+        if(stagedUpdate!=null) {
+            AppendMenu(menu,applyingUpdate?1u:0u,(UIntPtr)ApplyUpdate,"Apply verified update");
+            AppendMenu(menu,0,(UIntPtr)OpenUpdate,"Open verified update folder");
+        }
         AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
         Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
         int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
@@ -143,6 +152,7 @@ internal static class TrayApp {
             case Setup:OpenSettings();break;
             case Restart:if(CanRestart())StartRelay();break;
             case CheckUpdate:CheckForUpdates(true);break;
+            case ApplyUpdate:BeginApplyUpdate();break;
             case OpenUpdate:
                 if(stagedUpdate!=null)try{Process.Start(new ProcessStartInfo(stagedUpdate){UseShellExecute=true});}catch{}
                 break;
@@ -211,7 +221,7 @@ internal static class TrayApp {
         var old=SelectObject(dc,font);SetBkMode(dc,1);SetTextColor(dc,color);DrawText(dc,text,-1,ref r,flags);SelectObject(dc,old);
     }
     static void Post(Action a){Pending.Enqueue(a);PostMessage(hwnd,Event,IntPtr.Zero,IntPtr.Zero);}
-    static bool pairingDialog;
+    static volatile bool pairingDialog;
     static void OpenSetup() {
         if(pairingDialog||testing||exiting)return;
         pairingDialog=true;
@@ -241,6 +251,22 @@ internal static class TrayApp {
     static void WebsiteStatus(string next,string historyKind) {
         if(websiteState!=next){websiteState=next;Log(historyKind);}
     }
+    static void BeginApplyUpdate() {
+        if(testing||exiting||applyingUpdate||checkingUpdates||pairingDialog||stagedVersion==null)return;
+        if(MessageBox(hwnd,"Verify and install the staged Windows update? Presence may briefly reconnect; store checks and release alerts continue.",
+            "Apply verified update",0x124)!=6)return;
+        applyingUpdate=true;
+        Version version=stagedVersion;
+        System.Threading.Tasks.Task.Run(()=>{
+            bool success=WindowsUpdateInstall.TryPrepareHelper(AppDomain.CurrentDomain.BaseDirectory,version,
+                ()=>!exiting&&!pairingDialog,
+                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}));
+            if(!success&&!exiting)Post(()=>{
+                applyingUpdate=false;
+                MessageBox(hwnd,"The update could not be prepared. Presence was not stopped.","EF Limited Presence updates",0x40);
+            });
+        });
+    }
     static void CheckForUpdates(bool interactive,Action<string> done=null) {
         if(testing||exiting||(!interactive&&done==null&&pairingDialog))return;
         if(checkingUpdates) {
@@ -255,7 +281,8 @@ internal static class TrayApp {
             Post(()=>{
                 checkingUpdates=false;
                 stagedUpdate=result.StagedDirectory;
-                string message=result.Message+(stagedUpdate==null?"":" Open it from the tray when ready to install.");
+                stagedVersion=result.Release==null?null:result.Release.Version;
+                string message=result.Message+(stagedUpdate==null?"":" Choose Apply verified update from the tray.");
                 if(done!=null)done(message);
                 else if(interactive)MessageBox(hwnd,message,"EF Limited Presence updates",0x40);
             });
@@ -393,6 +420,7 @@ internal static class TrayApp {
     static int SelfTest() {
         if(!TestRuntimeRecovery())return 25;
         if(!WindowsReleaseUpdates.SelfTest(Root,Assembly.GetExecutingAssembly().Location))return 26;
+        if(!WindowsUpdateInstall.TestTransaction(Root))return 28;
         string generated=PairingDialog.GenerateKey();
         if(generated.Length!=64 || generated==PairingDialog.GenerateKey())return 17;
         string testPath=Path.Combine(Root, "self-test-pairing.dpapi");
