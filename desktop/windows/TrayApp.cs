@@ -16,14 +16,15 @@ using System.Web.Script.Serialization;
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, Retry=302, Hide=303, Open=304, Quit=305, Setup=306;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
-    static IntPtr hwnd, icon, smallIcon, small, body, title, strong, retry, faceBg;
+    static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg;
     static int scale=96;
     static uint taskbar;
-    static bool testing, exiting, active, read, startHidden;
+    static bool testing, exiting, active, read, startHidden, needsSetup=true;
+    static string websiteState="", lastSentActivity="";
+    static PresenceHistory history;
     static string connection="Connecting to Discord", activity="Waiting for the website", detail="", checkedAt="—", website="—", sent="—";
-    static string footer="Closing this window keeps presence running in the tray.";
     static readonly string Root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Runtime");
     static readonly string Data=Path.GetFullPath(Path.Combine(Root,"..","Data"));
     static readonly string PairFile=Path.Combine(Data,"presence-pairing.dpapi");
@@ -66,7 +67,7 @@ internal static class TrayApp {
         var wc=new WindowClass{size=(uint)Marshal.SizeOf(typeof(WindowClass)),procedure=Callback, instance=instance,icon=icon,
             cursor=LoadCursor(IntPtr.Zero,new IntPtr(32512)),background=faceBg,name=Class,smallIcon=smallIcon};
         if(RegisterClassEx(ref wc)==0)return 2;
-        var window=new Rect{right=S(500),bottom=S(425)};
+        var window=new Rect{right=S(500),bottom=S(528)};
         const uint style=0x00CA0000;
         AdjustWindowRect(ref window,style,false);
         int w=window.right-window.left, h=window.bottom-window.top;
@@ -78,10 +79,10 @@ internal static class TrayApp {
         SendMessage(hwnd,0x80,new IntPtr(1),icon);
         int dark=1; try{DwmSetWindowAttribute(hwnd,20,ref dark,4);}catch{}
         if(!testing) Notify(0);
-        Button("Open Watcher",OpenWeb,24,374,126);
-        retry=Button("Retry",Retry,160,374,68); EnableWindow(retry,false);
-        Button("Setup",Setup,238,374,85);
-        Button("Hide to tray",Hide,344,374,132);
+        history=new PresenceHistory(Path.Combine(Data,testing?"self-test-history.txt":"presence-history.txt"));
+        settings=Button("Settings",Setup,360,26,116);
+        Button("View history",HistoryView,24,478,111);
+        Button("Hide to tray",Hide,344,478,132);
         if(testing)return SelfTest();
         SetThreadExecutionState(0x80000001);
         if(!startHidden)Show();StartRelay();
@@ -117,7 +118,7 @@ internal static class TrayApp {
     static void Menu() {
         IntPtr menu=CreatePopupMenu();
         AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
-        AppendMenu(menu,0,(UIntPtr)Setup,"Setup or rotate key");
+        AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
         AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
         Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
         int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
@@ -127,12 +128,12 @@ internal static class TrayApp {
         switch(id){
             case Open:Show();break;
             case Hide:Minimize();break;
-            case Retry:StartRelay();break;
-            case Setup:OpenSetup();break;
+            case HistoryView:ShowHistory();break;
+            case Setup:OpenSettings();break;
             case Quit:AskQuit();break;
             case OpenWeb:
                 try{Process.Start(new ProcessStartInfo(Site){UseShellExecute=true});}
-                catch{footer="Windows could not open the browser.";Redraw();}break;
+                catch{Redraw();}break;
         }
     }
     static IntPtr Dispatch(IntPtr h,uint message,IntPtr w,IntPtr l) {
@@ -146,7 +147,7 @@ internal static class TrayApp {
                 if(item.control!=4)return IntPtr.Zero;
                 var r=item.rect;Fill(item.dc,r,(item.state&1)!=0?Edge:Card);
                 usingBrush(Edge,b=>FrameRect(item.dc,ref r,b));
-                string label=item.id==OpenWeb?"Open Watcher":item.id==Retry?"Retry":item.id==Setup?"Setup":"Hide to tray";
+                string label=item.id==Setup?(needsSetup?"Finish setup":"Settings"):item.id==HistoryView?"View history":"Hide to tray";
                 Text(item.dc,label,r,body,(item.state&4)!=0?Muted:Ink,0x25|0x8000);
                 if((item.state&0x10)!=0){r.left+=3;r.top+=3;r.right-=3;r.bottom-=3;DrawFocusRect(item.dc,ref r);}
                 return new IntPtr(1);
@@ -166,7 +167,7 @@ internal static class TrayApp {
     }
     static void Render(IntPtr dc,IntPtr h) {
         Rect all;GetClientRect(h,out all);Fill(dc,all,Bg);
-        Text(dc,"EVERFALL LIMITED WATCHER",R(24,20,452,24),small,Muted);
+        Text(dc,testing?"OFFLINE PREVIEW":"EVERFALL LIMITED WATCHER",R(24,20,315,24),small,Muted);
         Text(dc,"Discord Presence",R(24,48,452,36),title,Ink);
         Text(dc,connection,R(24,94,452,22),body,active?Green:Amber);
         var r=R(24,124,452,105);Fill(dc,r,Card);usingBrush(Edge,b=>FrameRect(dc,ref r,b));
@@ -174,7 +175,15 @@ internal static class TrayApp {
         Text(dc,activity,R(38,159,420,29),strong,Ink);
         Text(dc,detail,R(38,192,420,22),body,Muted);
         Metric(dc,"Website read",website,246);Metric(dc,"Store check",checkedAt,274);Metric(dc,"Sent to Discord",sent,302);
-        Text(dc,footer,R(24,337,452,24),small,Muted);
+        Text(dc,"RECENT HISTORY",R(24,335,452,20),small,Muted);
+        var recent=history==null?new PresenceHistory.Entry[0]:history.Recent();
+        if(recent.Length==0)Text(dc,"No connection or activity changes yet.",R(24,360,452,20),body,Muted);
+        for(int i=0;i<Math.Min(recent.Length,4);i++) {
+            var item=recent[i];
+            Text(dc,Clock(item.Time),R(24,360+i*24,174,20),small,Muted);
+            Text(dc,item.Label,R(204,360+i*24,272,20),body,Ink);
+        }
+
     }
     static Rect R(int x,int y,int w,int h){return new Rect{left=S(x),top=S(y),right=S(x+w),bottom=S(y+h)};}
     static void Metric(IntPtr dc,string label,string value,int y) {
@@ -192,39 +201,66 @@ internal static class TrayApp {
         if(pairingDialog||testing||exiting)return;
         pairingDialog=true;
         try {
-            if(PairingDialog.Open(hwnd, Path.Combine(Root,"presence.mjs"), PairFile, LegacyFile)) {StartRelay();Show();}
+            if(PairingDialog.Open(hwnd, Path.Combine(Root,"presence.mjs"), PairFile, LegacyFile)) {Log("settings-changed");StartRelay();Show();}
         } finally {pairingDialog=false;}
+    }
+    static void OpenSettings() {
+        if(pairingDialog||testing||exiting)return;
+        if(needsSetup&&!File.Exists(PairFile)){OpenSetup();return;}
+        pairingDialog=true;
+        try {
+            if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile)) {
+                bool unpaired=PairingDialog.IsUnpaired(PairFile);
+                Log(unpaired?"pairing-reset":"settings-changed");
+                StartRelay();Show();
+            }
+        } finally {pairingDialog=false;}
+    }
+    static void ShowHistory() {
+        if(testing||exiting||history==null)return;
+        PairingDialog.ShowHistory(hwnd,history.Recent());
+    }
+    static void Log(string kind) {
+        if(history!=null)history.Record(kind,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+    static void WebsiteStatus(string next,string historyKind) {
+        if(websiteState!=next){websiteState=next;Log(historyKind);}
     }
     static void StartRelay() {
         if(testing||exiting)return;
         if(relay!=null){relay.Dispose();relay=null;}
         bool paired=File.Exists(PairFile);
+        needsSetup=PairingDialog.NeedsSetup(PairFile,LegacyFile);
+        SetWindowText(settings, needsSetup?"Finish setup":"Settings");
+        InvalidateRect(settings,IntPtr.Zero,false);
+        websiteState="";lastSentActivity="";read=false;
+        activity="Waiting for the website";detail="";checkedAt=website=sent="-";
         string key=paired?PairFile:LegacyFile;
         oldPairingRejected=false;
         if(paired) {
             try {
                 if(PairingDialog.IsUnpaired(PairFile)) {
-                    SetConnection("Setup needed",false);footer="Pair a website key to resume. The Discord token is still saved.";
-                    EnableWindow(retry,false);Redraw();return;
+                    SetConnection("Setup needed",false);
+                    Redraw();return;
                 }
             } catch {
-                SetConnection("Saved setup unreadable",false);footer="Open Setup and enter both credentials again.";
-                EnableWindow(retry,false);Redraw();return;
+                SetConnection("Saved setup unreadable",false);
+                Redraw();return;
             }
         }
         if(!File.Exists(key)){
-            SetConnection("Setup needed",false);footer="Use Setup to connect the website and your Discord bot.";Redraw();return;
+            SetConnection("Setup needed",false);Redraw();return;
         }
-        footer=paired?"Checking the website pairing.":"Legacy connection active. Use Setup to move to a separate key.";
-        EnableWindow(retry,false);SetConnection("Connecting to Discord",false);read=false;
+
+        SetConnection("Connecting to Discord",false);read=false;
         var current=new RelayProcess();relay=current;
         try {
             current.Start(Path.Combine(Root,"presence.mjs"),key,paired,
               line=>{if(line.Length<2048&&line.StartsWith("{"))Post(()=>{if(relay==current)Apply(line);});},
-              ()=>Post(()=>{if(relay==current){if(!oldPairingRejected)SetConnection("Relay stopped",false);EnableWindow(retry,true);}}));
+              ()=>Post(()=>{if(relay==current){if(!oldPairingRejected)SetConnection("Relay stopped",false);Log("stopped");}}));
         }catch{
             current.Dispose(); relay=null;SetConnection("Could not start relay",false);
-            footer="Check Node.js and the saved token, then retry.";EnableWindow(retry,true);Redraw();
+            Redraw();
         }
     }
     static string Clock(object value){
@@ -237,23 +273,38 @@ internal static class TrayApp {
         if(d==null)return;
         switch(Get(d,"kind") as string){
             case "connecting":SetConnection("Connecting to Discord",false);break;
-            case "connected":SetConnection("Discord connected",true);break;
-            case "retrying":SetConnection("Reconnecting to Discord",false);break;
-            case "paired":footer="Website pairing verified.";break;
+            case "connected":SetConnection("Discord connected",true);Log("connected");break;
+            case "retrying":SetConnection("Reconnecting to Discord",false);Log("reconnect");break;
+            case "paired":break;
             case "pairing-rejected":
-                oldPairingRejected=true;footer="Website key rejected. Open Setup to verify or replace it.";break;
+                WebsiteStatus("rejected","pairing-lost");oldPairingRejected=true;website="Unavailable";break;
             case "website":
-                read=true;website=Clock(Get(d,"at"));checkedAt=Clock(Get(d,"lastCheck"));
+                WebsiteStatus("connected","website-ok");read=true;website=Clock(Get(d,"at"));checkedAt=Clock(Get(d,"lastCheck"));
                 oldPairingRejected=false;
-                footer=File.Exists(PairFile)?"Closing this window keeps presence running in the tray.":"Using legacy credentials. Open Setup to pair a separate key.";break;
-            case "website-error":footer="Could not read website activity. Retrying automatically.";break;
+                break;
+            case "website-error":WebsiteStatus("unavailable","website-error");website="Unavailable; retrying";break;
             case "sent":
                 var a=Get(d,"activity") as Dictionary<string,object>;
                 activity=a!=null?(Get(a,"name") as string??"Activity unavailable"):(read?"No activity published":"Waiting for the website");
                 detail=a!=null?(Get(a,"state") as string??""):"";
-                if(read)sent=Clock(Get(d,"at"));break;
+                if(read) {
+                    sent=Clock(Get(d,"at"));
+                    string fingerprint=(Get(d,"status") as string??"")+"\n"+activity+"\n"+detail;
+                    if(fingerprint!=lastSentActivity){lastSentActivity=fingerprint;Log("activity");}
+                }
+                break;
         }
         Redraw();
+    }
+    static void SavePreview(IntPtr window,string name) {
+        Rect bounds;
+        if(!GetWindowRect(window,out bounds))return;
+        using(var bmp=new System.Drawing.Bitmap(bounds.right-bounds.left,bounds.bottom-bounds.top))
+        using(var g=System.Drawing.Graphics.FromImage(bmp)) {
+            IntPtr dc=g.GetHdc(); bool rendered;
+            try{rendered=PrintWindow(window,dc,2);}finally{g.ReleaseHdc(dc);}
+            if(rendered)bmp.Save(Path.Combine(Root,name),System.Drawing.Imaging.ImageFormat.Png);
+        }
     }
     static int SelfTest() {
         string generated=PairingDialog.GenerateKey();
@@ -266,6 +317,10 @@ internal static class TrayApp {
             RelayProcess.UseSecret(testPath,b=>decoded=System.Text.Encoding.ASCII.GetString(b)==testToken+"\n"+generated+"\n",true);
             if(!decoded || File.ReadAllText(testPath).Contains(generated))return 18;
             if(PairingDialog.IsUnpaired(testPath))return 19;
+            PairingDialog.Open(hwnd,"offline-fixture",testPath+".new-install",testPath+".unused",false,
+                form=>{SavePreview(form.Handle,"self-test-setup.png");form.Close();});
+            PairingDialog.ShowSettings(hwnd,"offline-fixture",testPath,testPath+".unused",
+                form=>{SavePreview(form.Handle,"self-test-settings.png");form.Close();});
             PairingDialog.Save(testPath,testToken,PairingDialog.Unpaired);
             if(!PairingDialog.IsUnpaired(testPath))return 20;
             bool blocked=false;
@@ -280,6 +335,17 @@ internal static class TrayApp {
         Apply("{\"kind\":\"connected\"}");
         Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\"Last check Dec 7, 12:34:15 AM EST\",\"state\":\"Watching Everfall Store\"}}");
         if(!active||!activity.StartsWith("Last check")||sent=="—")return 10;
+        needsSetup=false;
+        SetWindowText(settings,"Settings");
+        SavePreview(hwnd,"self-test-main.png");
+        int visibleEvents=history.Recent().Length;
+        Apply("{\"kind\":\"website\",\"at\":1796623000223,\"lastCheck\":1796622894000}");
+        if(history.Recent().Length!=visibleEvents)return 23;
+        for(int i=0;i<120;i++)history.Record(i%2==0?"reconnect":"connected",1796623000400L+i);
+        history.Record("do-not-store-private-text",1796623000555L);
+        var persisted=new PresenceHistory(Path.Combine(Data,"self-test-history.txt")).Recent();
+        if(persisted.Length!=PresenceHistory.Limit||persisted[0].Kind!="connected" ||
+           File.ReadAllText(Path.Combine(Data,"self-test-history.txt")).Contains("do-not-store-private-text"))return 24;
         if(!IsWindowVisible(hwnd))return 11;
         if(SendMessage(hwnd,0x7f,IntPtr.Zero,IntPtr.Zero)!=smallIcon ||
            SendMessage(hwnd,0x7f,new IntPtr(1),IntPtr.Zero)!=icon) return 16;
@@ -322,6 +388,9 @@ internal static class TrayApp {
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern ushort RegisterClassEx(ref WindowClass c);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern uint RegisterWindowMessage(string n);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr CreateWindowEx(uint ex,string c,string t,uint s,int x,int y,int w,int h,IntPtr p,IntPtr m,IntPtr i,IntPtr l);
+    [DllImport("user32")]static extern bool PrintWindow(IntPtr window,IntPtr dc,uint flags);
+    [DllImport("user32")]static extern bool GetWindowRect(IntPtr hwnd,out Rect bounds);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern bool SetWindowText(IntPtr h,string text);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr DefWindowProc(IntPtr h,uint m,IntPtr w,IntPtr l);
     [DllImport("user32")]static extern bool AdjustWindowRect(ref Rect r,uint style,bool menu);

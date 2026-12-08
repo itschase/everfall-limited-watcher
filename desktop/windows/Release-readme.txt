@@ -14,7 +14,8 @@ INSTALL
    replacing.
 
 SETUP
-1. Open Setup. Enter the existing EF Limited Discord bot token, or leave the
+1. On first launch, guided setup opens. If upgrading from a legacy config,
+   choose Finish setup. Enter the existing EF Limited Discord bot token, or leave the
    field blank if this PC already has the correct one stored. The token only
    goes to Discord.
 2. Generate a website gateway key. In Cloudflare, open the everfall-limited-watcher
@@ -26,7 +27,10 @@ SETUP
 4. After moving every older EF presence app to the new pairing, set the
    non-secret EF_PRESENCE_RELAY_LEGACY=false on the Worker.
 
-For rotation, return to Setup and generate a replacement. To avoid a gap,
+After pairing, use Settings to check the connection, rotate the gateway key,
+or reset local pairing. The main window shows connection, website activity
+and recent history. History saves the latest 60 changes without raw data.
+For rotation, choose Rotate gateway key and generate a replacement. To avoid a gap,
 temporarily set EF_PRESENCE_RELAY_PREVIOUS_KEY (Secret) to the old key while
 applying the new key. Remove the previous key after verification. For a
 compromised key, skip overlap and rotate immediately. Reset pairing removes

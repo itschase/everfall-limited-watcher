@@ -16,6 +16,12 @@ Quit the running tray app before upgrading. Open `EF Limited Presence.exe` from 
 
 Run `.\desktop\windows\Package-PresenceTray.ps1 -OutputDirectory <directory>` from the checkout. The script uses a fresh staging folder, audits the five allowed ZIP entries, and writes a SHA-256 checksum file beside the archive. Upload only the ZIP and checksum to GitHub Releases; do not upload the staging folder or an already configured installation.
 
+## Using the tray app
+
+The main window shows only Discord connection status, website activity, and recent changes. The history view retains the latest 60 changes on this PC. It stores timestamps and a fixed event label, not credentials, activity text, IDs, or duplicate website polls.
+
+On first launch, an unconfigured installation opens guided setup. Existing legacy installs can keep working while you choose **Finish setup**. After successful pairing, use **Settings** for connection checks, rotation, and reset. Settings never displays saved keys or bot tokens.
+
 ## Pair this website
 
 1. Open **Setup** in the app or tray menu. In a new installation, provide the existing EF Limited **Discord bot token** from your secure store. In an upgraded installation, leave the field blank to reuse the saved bot token. The bot token is only sent to Discord.
@@ -25,4 +31,4 @@ Run `.\desktop\windows\Package-PresenceTray.ps1 -OutputDirectory <directory>` fr
 
 To rotate, reopen **Setup**, generate a replacement, update the Worker Secret, and verify/save. To avoid an interruption between the Worker update and the local switch, stage the current (old) key from your secure store as `EF_PRESENCE_RELAY_PREVIOUS_KEY` while changing the current primary secret, then remove the previous secret immediately after the new app confirms a read. If the old key is compromised, skip the overlap and rotate immediately.
 
-Use **Reset pairing** in Setup to remove only this PC’s encrypted website key. The app preserves the Discord bot token, stops the relay, and requires another verified pairing rather than falling back to legacy authentication. Reset does not revoke the Worker Secret; rotate or remove it in Cloudflare if necessary. Losing a website key does not require resetting the Discord bot token.
+Use **Settings → Reset pairing** to remove only this PC’s encrypted website key. The app preserves the Discord bot token, stops the relay, and requires another verified pairing rather than falling back to legacy authentication. Reset does not revoke the Worker Secret; rotate or remove it in Cloudflare if necessary. Losing a website key does not require resetting the Discord bot token.

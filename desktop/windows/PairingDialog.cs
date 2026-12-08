@@ -70,26 +70,104 @@ internal static class PairingDialog {
         } catch {return 4;}
         finally {Array.Clear(input,0,input.Length);}
     }
-    internal static bool Open(IntPtr parent, string script, string pairedFile, string legacyFile) {
+    internal static void ShowHistory(IntPtr parent, PresenceHistory.Entry[] entries) {
+        using(var dialog = new Form { Text="EF Limited Presence history", ClientSize=new Size(510,345),
+            StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=Color.FromArgb(18,18,20),
+            ForeColor=Color.FromArgb(241,241,244),Font=new Font("Segoe UI",10) })
+        using(var list = new ListView { Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,
+            HeaderStyle=ColumnHeaderStyle.Nonclickable,BackColor=Color.FromArgb(24,24,26),
+            ForeColor=Color.FromArgb(241,241,244),AccessibleName="Recent activity and connection changes" }) {
+            list.Columns.Add("Time",166); list.Columns.Add("Change",298);
+            foreach(var entry in entries) {
+                var row=new ListViewItem(DateTimeOffset.FromUnixTimeMilliseconds(entry.Time).ToLocalTime().ToString("MMM d, h:mm:ss tt"));
+                row.SubItems.Add(entry.Label); list.Items.Add(row);
+            }
+            if(entries.Length==0)list.Items.Add(new ListViewItem(new[]{"-","No connection or activity changes yet."}));
+            dialog.Controls.Add(list);
+            dialog.ShowDialog(new Owner(parent));
+        }
+    }
+
+
+    internal static string CurrentStatus(string pairedFile, string legacyFile) {
+        if(!File.Exists(pairedFile)) return File.Exists(legacyFile) ? "Legacy connection — not paired" : "Setup incomplete";
+        try {return IsUnpaired(pairedFile) ? "Setup incomplete" : "Paired on this PC";}
+        catch {return "Saved setup unreadable";}
+    }
+    internal static bool NeedsSetup(string pairedFile,string legacyFile) {
+        return CurrentStatus(pairedFile,legacyFile)!="Paired on this PC";
+    }
+    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null) {
+        string status=CurrentStatus(pairedFile,legacyFile);
+        bool paired=status=="Paired on this PC";
+        bool busy=false, rotate=false, resetDone=false;
+        var bg=Color.FromArgb(18,18,20);var ink=Color.FromArgb(240,240,243);var muted=Color.FromArgb(190,190,198);
+        using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(525,216),FormBorderStyle=FormBorderStyle.FixedDialog,
+            MinimizeBox=false,MaximizeBox=false,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=bg,ForeColor=ink,Font=new Font("Segoe UI",10)})
+        using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=4}) {
+            form.Controls.Add(layout);layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            layout.Controls.Add(new Label{Text=status,AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
+            layout.Controls.Add(new Label{Text="Credentials are stored encrypted on this PC. Changes here affect only Discord profile activity, not release alerts.",Dock=DockStyle.Fill,ForeColor=muted},0,1);
+            var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
+            var check=new Button{Text="Check connection",Width=134,Height=29,Enabled=paired};
+            var change=new Button{Text=paired?"Rotate gateway key":"Continue setup",Width=142,Height=29};
+            var reset=new Button{Text="Reset pairing",Width=117,Height=29,Enabled=paired};
+            var close=new Button{Text="Close",Width=70,Height=29,DialogResult=DialogResult.Cancel};
+            actions.Controls.AddRange(new Control[]{check,change,reset,close});layout.Controls.Add(actions,0,2);
+            form.CancelButton=close;
+            var feedback=new Label{Text=paired?"A connection check does not change your saved setup.":"Pair a separate gateway key to finish setup.",Dock=DockStyle.Fill,AccessibleName="Connection check result",ForeColor=muted};
+            layout.Controls.Add(feedback,0,3);
+            form.FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
+            change.Click+=(s,e)=>{rotate=true;form.Close();};
+            reset.Click+=(s,e)=>{
+                var confirm=MessageBox.Show(form,
+                    "Remove the gateway key from this PC and stop profile activity until setup is complete again? The Discord token stays encrypted, and Cloudflare is not changed.",
+                    "Reset website pairing",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+                if(confirm!=DialogResult.OK)return;
+                try {Save(pairedFile,ReadBotToken(pairedFile,legacyFile),Unpaired);resetDone=true;form.Close();}
+                catch {feedback.Text="Could not reset this pairing. The saved setup was not changed.";}
+            };
+            check.Click+=async(s,e)=>{
+                if(busy)return;
+                busy=true;check.Enabled=change.Enabled=reset.Enabled=close.Enabled=false;
+                feedback.Text="Checking the Watcher website and Discord...";
+                try {
+                    string[] fields=null;
+                    RelayProcess.UseSecret(pairedFile,b=>fields=ReadFields(b),true);
+                    int result=await Task.Run(()=>Validate(script,fields[0],fields[1]));
+                    feedback.Text=result==0?"Website and Discord both verified. Nothing changed.":
+                        result==3?"Website key rejected. Check the deployed Secret and Windows clock.":
+                        result==2?"Discord did not accept the saved bot token.":"Could not reach one or both services.";
+                } catch {feedback.Text="Saved pairing could not be checked. Open Rotate gateway key to repair it.";}
+                finally {busy=false;check.Enabled=change.Enabled=reset.Enabled=close.Enabled=true;}
+            };
+            if(offlinePreview!=null) form.Shown+=(s,e)=>form.BeginInvoke((Action)(()=>offlinePreview(form)));
+            form.ShowDialog(new Owner(parent));
+        }
+        return resetDone || (rotate && Open(parent,script,pairedFile,legacyFile,paired));
+    }
+    internal static bool Open(IntPtr parent, string script, string pairedFile, string legacyFile, bool rotating=false,Action<Form> offlinePreview=null) {
         var bg=Color.FromArgb(18,18,20);var ink=Color.FromArgb(240,240,243);var muted=Color.FromArgb(190,190,198);
         bool hasLocalBot=File.Exists(pairedFile)||File.Exists(legacyFile);
         using(var form=new Form {
-            Text="Set up EF Limited Presence", ClientSize=new Size(540,330), FormBorderStyle=FormBorderStyle.FixedDialog,
+            Text=rotating?"Rotate EF Limited gateway key":"Set up EF Limited Presence", ClientSize=new Size(540,350), FormBorderStyle=FormBorderStyle.FixedDialog,
             MinimizeBox=false, MaximizeBox=false, StartPosition=FormStartPosition.CenterParent, ShowInTaskbar=false,
             BackColor=bg, ForeColor=ink, Font=new Font("Segoe UI",10)
         }) using(var root=new TableLayoutPanel {Dock=DockStyle.Fill, Padding=new Padding(16), ColumnCount=1, RowCount=8}) {
             form.Controls.Add(root);root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            foreach(int h in new[]{23,27,29,49,27,39,40})root.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+            foreach(int h in new[]{23,27,29,66,27,39,40})root.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
             root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            root.Controls.Add(new Label{Text="EF Limited Discord bot token",AutoSize=true},0,0);
-            var bot=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=200,AccessibleName="Discord bot token"};
+            root.Controls.Add(new Label{Text="1. EF Limited Discord bot token",AutoSize=true},0,0);
+            var bot=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=200,BackColor=Color.FromArgb(32,32,35),ForeColor=ink,AccessibleName="Discord bot token"};
             root.Controls.Add(bot,0,1);
             root.Controls.Add(new Label{Text=hasLocalBot?"Leave blank to keep your existing bot token.":"This token only goes to Discord, never to the Watcher website.",AutoSize=true,ForeColor=muted},0,2);
-            root.Controls.Add(new Label{Text="Website gateway key\nIn Cloudflare → Workers & Pages → Everfall Limited Watcher → Settings,\nadd EF_PRESENCE_RELAY_KEY as a Secret. Never use a plain variable.",AutoSize=true},0,3);
-            var key=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=64,AccessibleName="Website gateway key"};
+            root.Controls.Add(new Label{Text="2. Website gateway key\nOpen Cloudflare / Workers & Pages / everfall-limited-watcher / Settings.\nAdd EF_PRESENCE_RELAY_KEY as a Secret, not a plain variable.",AutoSize=true,UseMnemonic=false},0,3);
+            var key=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=64,BackColor=Color.FromArgb(32,32,35),ForeColor=ink,AccessibleName="Website gateway key"};
             root.Controls.Add(key,0,4);
             var controls=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
-            var generate=new Button{Text="Generate gateway key",Width=145,Height=29};
+            var generate=new Button{Text="Generate gateway key",Width=174,Height=29};
             var reveal=new CheckBox{Text="Show key",Width=100,Height=28};
             var copy=new Button{Text="Copy key",Width=95,Height=29};
             controls.Controls.AddRange(new Control[]{generate,reveal,copy});root.Controls.Add(controls,0,5);
@@ -98,8 +176,7 @@ internal static class PairingDialog {
             var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};
             var cancel=new Button{Text="Cancel",Width=83,Height=29,DialogResult=DialogResult.Cancel};
             var save=new Button{Text="Verify and save",Width=133,Height=29};
-            var reset=new Button{Text="Reset pairing",Width=118,Height=29,Enabled=File.Exists(pairedFile)};
-            actions.Controls.AddRange(new Control[]{cancel,save,reset});root.Controls.Add(actions,0,7);
+            actions.Controls.AddRange(new Control[]{cancel,save});root.Controls.Add(actions,0,7);
             form.AcceptButton=save;form.CancelButton=cancel;
             generate.Click+=(s,e)=>{key.Text=GenerateKey();feedback.Text="New key generated. Copy it to Cloudflare as a Secret and deploy the setting first.";};
             reveal.CheckedChanged+=(s,e)=>key.UseSystemPasswordChar=!reveal.Checked;
@@ -109,17 +186,6 @@ internal static class PairingDialog {
                 catch{feedback.Text="Clipboard unavailable. Use Show key and copy it manually.";}
             };
             bool busy=false;
-            reset.Click+=(s,e)=>{
-                if(busy || !File.Exists(pairedFile))return;
-                var confirm=MessageBox.Show(form,
-                    "This removes the website key from this PC and stops the profile relay until you pair again. The Discord bot token stays encrypted. It does not revoke the Cloudflare Secret.",
-                    "Reset website pairing",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
-                if(confirm!=DialogResult.OK)return;
-                try {
-                    Save(pairedFile,ReadBotToken(pairedFile,legacyFile),Unpaired);
-                    bot.Clear();key.Clear();form.DialogResult=DialogResult.OK;form.Close();
-                } catch {feedback.Text="Could not reset this pairing. The saved setup was not changed.";}
-            };
             form.FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
             save.Click+=async(s,e)=>{
                 if(busy)return;
@@ -132,7 +198,7 @@ internal static class PairingDialog {
                     } catch {feedback.Text="The saved bot token cannot be opened. Enter it again.";return;}
                 }
                 if(!Regex.IsMatch(discordToken,@"\A[A-Za-z0-9._-]{30,200}\z")) {feedback.Text="Enter the existing EF Limited bot token without a Bot prefix.";return;}
-                busy=true;foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel,reset})c.Enabled=false;
+                busy=true;foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel})c.Enabled=false;
                 feedback.Text="Verifying the website key and Discord bot…";
                 try {
                     int result=await Task.Run(()=>Validate(script,discordToken,websiteKey));
@@ -147,9 +213,10 @@ internal static class PairingDialog {
                 } catch {feedback.Text="Could not save the encrypted pairing. The previous setup was preserved.";}
                 finally {busy=false;if(!form.IsDisposed) {
                         foreach(var c in new Control[]{bot,key,generate,reveal,copy,save,cancel})c.Enabled=true;
-                        reset.Enabled=File.Exists(pairedFile);
+
                     }}
             };
+            if(offlinePreview!=null) form.Shown+=(s,e)=>form.BeginInvoke((Action)(()=>offlinePreview(form)));
             return form.ShowDialog(new Owner(parent))==DialogResult.OK;
         }
     }

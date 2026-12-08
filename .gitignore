@@ -12,3 +12,6 @@ dist/
 last-presence-send.json
 self-test-result.txt
 native-error.txt
+presence-history.txt
+self-test-history.txt
+self-test-*.png
