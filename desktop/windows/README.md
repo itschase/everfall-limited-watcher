@@ -22,6 +22,8 @@ The main window shows only Discord connection status, website activity, and rece
 
 On first launch, an unconfigured installation opens guided setup. Existing legacy installs can keep working while you choose **Finish setup**. After successful pairing, use **Settings** for connection checks, rotation, and reset. Settings never displays saved keys or bot tokens.
 
+The relay resumes its Discord session after a temporary drop. If the child process stops unexpectedly, the tray app makes at most three local restart attempts at 5, 15 and 45 seconds. A healthy connection is never recycled on a timer. A definite credential rejection or sustained outage reveals the main window once, without stealing focus or reopening setup. After retries stop, use **Restart relay** from the tray. No Cloudflare schedule or extra health requests are required.
+
 ## Pair this website
 
 1. Open **Setup** in the app or tray menu. In a new installation, provide the existing EF Limited **Discord bot token** from your secure store. In an upgraded installation, leave the field blank to reuse the saved bot token. The bot token is only sent to Discord.

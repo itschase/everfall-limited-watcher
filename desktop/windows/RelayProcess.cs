@@ -59,7 +59,7 @@ internal sealed class RelayProcess : IDisposable
         }
         throw new FileNotFoundException("Node.js is not installed in Program Files.");
     }
-    internal void Start(string script, string credentialPath, bool paired, Action<string> onLine, Action exited) {
+    internal void Start(string script, string credentialPath, bool paired, Action<string> onLine, Action<int> exited) {
         job = CreateJobObject(IntPtr.Zero,null);
         var limits = new Limits();
         limits.Basic.Flags = 0x2000; // KILL_ON_JOB_CLOSE
@@ -80,7 +80,9 @@ internal sealed class RelayProcess : IDisposable
             Child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { if(args.Data != null) onLine(args.Data); };
             Child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) { };
             Child.EnableRaisingEvents = true;
-            Child.Exited += delegate { exited(); };
+            Child.Exited += delegate(object sender, EventArgs args) {
+                try { exited(((Process)sender).ExitCode); } catch(InvalidOperationException) {}
+            };
             Child.Start();
             if (!AssignProcessToJobObject(job,Child.Handle)) throw new InvalidOperationException("Windows could not attach the relay to its parent.");
             Child.BeginOutputReadLine(); Child.BeginErrorReadLine();

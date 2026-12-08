@@ -16,7 +16,7 @@ using System.Web.Script.Serialization;
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
     static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg;
     static int scale=96;
@@ -32,6 +32,9 @@ internal static class TrayApp {
     static readonly Handler Callback=Dispatch;
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> Pending=new System.Collections.Concurrent.ConcurrentQueue<Action>();
     static RelayProcess relay;
+    static RuntimeRecovery recovery=new RuntimeRecovery();
+    static Timer restartTimer;
+    static int restartGeneration;
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2048,RecursionLimit=8 };
     [STAThread] public static int Main(string[] args) {
         testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
@@ -91,6 +94,7 @@ internal static class TrayApp {
         while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
             if(!IsDialogMessage(hwnd,ref m)) { TranslateMessage(ref m); DispatchMessage(ref m); }
         }
+        CancelRestart();
         if(relay!=null)relay.Dispose();
         SetThreadExecutionState(0x80000000);
         Notify(2);
@@ -119,6 +123,7 @@ internal static class TrayApp {
         IntPtr menu=CreatePopupMenu();
         AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
         AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
+        AppendMenu(menu,CanRestart()?0u:1u,(UIntPtr)Restart,"Restart relay");
         AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
         Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
         int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
@@ -130,6 +135,7 @@ internal static class TrayApp {
             case Hide:Minimize();break;
             case HistoryView:ShowHistory();break;
             case Setup:OpenSettings();break;
+            case Restart:if(CanRestart())StartRelay();break;
             case Quit:AskQuit();break;
             case OpenWeb:
                 try{Process.Start(new ProcessStartInfo(Site){UseShellExecute=true});}
@@ -155,7 +161,7 @@ internal static class TrayApp {
             case Close: if(!exiting)Minimize();else DestroyWindow(h);return IntPtr.Zero;
             case Size: if(w.ToInt64()==1){Minimize();return IntPtr.Zero;} break;
             case Destroy:
-                exiting=true;if(relay!=null)relay.Dispose();PostQuitMessage(0);return IntPtr.Zero;
+                exiting=true;CancelRestart();if(relay!=null)relay.Dispose();PostQuitMessage(0);return IntPtr.Zero;
             case Event:
                 Action a;while(Pending.TryDequeue(out a)){if(!exiting)a();}return IntPtr.Zero;
             case Tray:
@@ -196,7 +202,6 @@ internal static class TrayApp {
     }
     static void Post(Action a){Pending.Enqueue(a);PostMessage(hwnd,Event,IntPtr.Zero,IntPtr.Zero);}
     static bool pairingDialog;
-    static bool oldPairingRejected;
     static void OpenSetup() {
         if(pairingDialog||testing||exiting)return;
         pairingDialog=true;
@@ -226,8 +231,39 @@ internal static class TrayApp {
     static void WebsiteStatus(string next,string historyKind) {
         if(websiteState!=next){websiteState=next;Log(historyKind);}
     }
-    static void StartRelay() {
+    static bool CanRestart() {
+        return !needsSetup||(!File.Exists(PairFile)&&File.Exists(LegacyFile));
+    }
+    static void CancelRestart() {
+        restartGeneration++;
+        if(restartTimer!=null){restartTimer.Dispose();restartTimer=null;}
+    }
+    static long MonotonicMs(){return (long)(Stopwatch.GetTimestamp()*1000.0/Stopwatch.Frequency);}
+    static void RevealIssue(bool shouldShow) {
+        if(shouldShow&&!testing&&!exiting&&!pairingDialog&&!IsWindowVisible(hwnd))
+            ShowWindow(hwnd,4); // Reveal without taking focus or opening setup/settings.
+    }
+    static void RelayFailed(int code) {
         if(testing||exiting)return;
+        bool terminal=code==2||code==3,show;
+        int? delay=recovery.ChildStopped(terminal,MonotonicMs(),out show);
+        CancelRestart();
+        Log("stopped");
+        if(code==3)SetConnection("Website pairing needs attention",false);
+        else if(code==2)SetConnection("Discord connection needs attention",false);
+        else SetConnection(delay.HasValue?"Relay stopped; restarting":"Relay stopped; restart from tray",false);
+        RevealIssue(show);
+        if(delay.HasValue) {
+            int generation=restartGeneration;
+            restartTimer=new Timer(_=>Post(()=>{
+                if(!exiting&&generation==restartGeneration)StartRelay(false);
+            }),null,delay.Value,Timeout.Infinite);
+        }
+    }
+    static void StartRelay(bool operatorRequested=true) {
+        if(testing||exiting)return;
+        CancelRestart();
+        if(operatorRequested)recovery=new RuntimeRecovery();
         if(relay!=null){relay.Dispose();relay=null;}
         bool paired=File.Exists(PairFile);
         needsSetup=PairingDialog.NeedsSetup(PairFile,LegacyFile);
@@ -236,7 +272,6 @@ internal static class TrayApp {
         websiteState="";lastSentActivity="";read=false;
         activity="Waiting for the website";detail="";checkedAt=website=sent="-";
         string key=paired?PairFile:LegacyFile;
-        oldPairingRejected=false;
         if(paired) {
             try {
                 if(PairingDialog.IsUnpaired(PairFile)) {
@@ -257,10 +292,9 @@ internal static class TrayApp {
         try {
             current.Start(Path.Combine(Root,"presence.mjs"),key,paired,
               line=>{if(line.Length<2048&&line.StartsWith("{"))Post(()=>{if(relay==current)Apply(line);});},
-              ()=>Post(()=>{if(relay==current){if(!oldPairingRejected)SetConnection("Relay stopped",false);Log("stopped");}}));
+              code=>Post(()=>{if(relay==current){relay=null;current.Dispose();RelayFailed(code);}}));
         }catch{
-            current.Dispose(); relay=null;SetConnection("Could not start relay",false);
-            Redraw();
+            current.Dispose();relay=null;RelayFailed(1);
         }
     }
     static string Clock(object value){
@@ -273,16 +307,15 @@ internal static class TrayApp {
         if(d==null)return;
         switch(Get(d,"kind") as string){
             case "connecting":SetConnection("Connecting to Discord",false);break;
-            case "connected":SetConnection("Discord connected",true);Log("connected");break;
-            case "retrying":SetConnection("Reconnecting to Discord",false);Log("reconnect");break;
+            case "connected":SetConnection("Discord connected",true);recovery.DiscordConnected(MonotonicMs());Log("connected");break;
+            case "retrying":SetConnection("Reconnecting to Discord",false);Log("reconnect");RevealIssue(recovery.DiscordRetrying());break;
             case "paired":break;
             case "pairing-rejected":
-                WebsiteStatus("rejected","pairing-lost");oldPairingRejected=true;website="Unavailable";break;
+                WebsiteStatus("rejected","pairing-lost");website="Website pairing needs attention";RevealIssue(recovery.WebsiteFailed(true));break;
             case "website":
-                WebsiteStatus("connected","website-ok");read=true;website=Clock(Get(d,"at"));checkedAt=Clock(Get(d,"lastCheck"));
-                oldPairingRejected=false;
-                break;
-            case "website-error":WebsiteStatus("unavailable","website-error");website="Unavailable; retrying";break;
+                recovery.WebsiteRead();WebsiteStatus("connected","website-ok");read=true;website=Clock(Get(d,"at"));checkedAt=Clock(Get(d,"lastCheck"));
+                        break;
+            case "website-error":WebsiteStatus("unavailable","website-error");website="Unavailable; retrying";RevealIssue(recovery.WebsiteFailed(false));break;
             case "sent":
                 var a=Get(d,"activity") as Dictionary<string,object>;
                 activity=a!=null?(Get(a,"name") as string??"Activity unavailable"):(read?"No activity published":"Waiting for the website");
@@ -306,7 +339,29 @@ internal static class TrayApp {
             if(rendered)bmp.Save(Path.Combine(Root,name),System.Drawing.Imaging.ImageFormat.Png);
         }
     }
+    static bool TestRuntimeRecovery() {
+        var r=new RuntimeRecovery();
+        if(r.WebsiteFailed(false)||!r.WebsiteFailed(false)||r.WebsiteFailed(true))return false;
+        r.WebsiteRead();
+        if(!r.WebsiteFailed(true))return false;
+        r.WebsiteRead();
+        if(r.DiscordRetrying()||r.DiscordRetrying()||!r.DiscordRetrying()||r.DiscordRetrying())return false;
+        r.DiscordConnected(0);
+        bool show;
+        if(r.ChildStopped(false,1000,out show)!=5000||show)return false;
+        if(r.ChildStopped(false,10000,out show)!=15000||!show)return false;
+        if(r.ChildStopped(false,30000,out show)!=45000||show)return false;
+        if(r.ChildStopped(false,80000,out show).HasValue||show)return false;
+        r.DiscordConnected(80010);
+        if(r.ChildStopped(false,80100,out show).HasValue)return false; // Flapping won't reset the cap.
+        r.DiscordConnected(90000);
+        if(r.ChildStopped(false,151000,out show)!=5000||show)return false;
+        var fatal=new RuntimeRecovery();
+        return !fatal.ChildStopped(true,0,out show).HasValue&&show&&
+            !fatal.ChildStopped(true,1,out show).HasValue&&!show;
+    }
     static int SelfTest() {
+        if(!TestRuntimeRecovery())return 25;
         string generated=PairingDialog.GenerateKey();
         if(generated.Length!=64 || generated==PairingDialog.GenerateKey())return 17;
         string testPath=Path.Combine(Root, "self-test-pairing.dpapi");
