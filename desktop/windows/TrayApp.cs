@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+[assembly: AssemblyTitle("EF Limited Presence")]
+[assembly: AssemblyProduct("EF Limited Presence")]
+[assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
+internal static class TrayApp {
+    const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
+    const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
+    const int OpenWeb=301, Retry=302, Hide=303, Open=304, Quit=305, Setup=306;
+    const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
+    static IntPtr hwnd, icon, smallIcon, small, body, title, strong, retry, faceBg;
+    static int scale=96;
+    static uint taskbar;
+    static bool testing, exiting, active, read, startHidden;
+    static string connection="Connecting to Discord", activity="Waiting for the website", detail="", checkedAt="—", website="—", sent="—";
+    static string footer="Closing this window keeps presence running in the tray.";
+    static readonly string Root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Runtime");
+    static readonly string Data=Path.GetFullPath(Path.Combine(Root,"..","Data"));
+    static readonly string PairFile=Path.Combine(Data,"presence-pairing.dpapi");
+    static readonly string LegacyFile=Path.Combine(Data,"bot-token.dpapi");
+    static readonly Handler Callback=Dispatch;
+    static readonly System.Collections.Concurrent.ConcurrentQueue<Action> Pending=new System.Collections.Concurrent.ConcurrentQueue<Action>();
+    static RelayProcess relay;
+    static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2048,RecursionLimit=8 };
+    [STAThread] public static int Main(string[] args) {
+        testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
+        if(testing) {
+            try { return Run(); } catch(Exception e) { File.WriteAllText(Path.Combine(Root,"native-error.txt"),e.ToString()); return 1; }
+        }
+        using(var mutex=new Mutex(false,Instance)) {
+            bool owned=false;
+            try {
+                try{owned=mutex.WaitOne(0);}catch(AbandonedMutexException){owned=true;}
+                if(!owned) { if(startHidden)return 0;
+                    var existing=FindWindow(Class,null);
+                    if(existing!=IntPtr.Zero)PostMessage(existing,Tray,new IntPtr(Open),IntPtr.Zero);
+                    else MessageBox(IntPtr.Zero,"Close the old EF Limited command window first, then open this app again.","EF Limited Presence",0x40);
+                    return 0;
+                }
+                return Run();
+            } finally { if(owned)mutex.ReleaseMutex(); }
+        }
+    }
+    static int Run() {
+        SetProcessDPIAware();
+        try { scale=(int)GetDpiForSystem(); } catch {scale=96;}
+        if(scale<96||scale>480)scale=96;
+        var instance=GetModuleHandle(null);
+        icon=LoadImage(IntPtr.Zero,Path.Combine(Root,"Watcher-brand.ico"),1,32,32,0x10);
+        if(icon==IntPtr.Zero)icon=LoadIcon(IntPtr.Zero,new IntPtr(32512));
+        smallIcon=LoadImage(IntPtr.Zero,Path.Combine(Root,"Watcher-brand.ico"),1,GetSystemMetrics(49),GetSystemMetrics(50),0x10);
+        if(smallIcon==IntPtr.Zero)smallIcon=icon;
+        faceBg=CreateSolidBrush(Bg);
+        small=Font(13,400);body=Font(15,400);title=Font(31,650);strong=Font(20,650);
+        taskbar=RegisterWindowMessage("TaskbarCreated");
+        var wc=new WindowClass{size=(uint)Marshal.SizeOf(typeof(WindowClass)),procedure=Callback, instance=instance,icon=icon,
+            cursor=LoadCursor(IntPtr.Zero,new IntPtr(32512)),background=faceBg,name=Class,smallIcon=smallIcon};
+        if(RegisterClassEx(ref wc)==0)return 2;
+        var window=new Rect{right=S(500),bottom=S(425)};
+        const uint style=0x00CA0000;
+        AdjustWindowRect(ref window,style,false);
+        int w=window.right-window.left, h=window.bottom-window.top;
+        hwnd=CreateWindowEx(0,Class,"EF Limited Presence",style,Math.Max(0,(GetSystemMetrics(0)-w)/2),Math.Max(0,(GetSystemMetrics(1)-h)/2),
+            w,h,IntPtr.Zero,IntPtr.Zero,instance,IntPtr.Zero);
+        if(hwnd==IntPtr.Zero)return 3;
+        // Explicit window icons for the title bar, Alt+Tab and active taskbar button.
+        SendMessage(hwnd,0x80,IntPtr.Zero,smallIcon);
+        SendMessage(hwnd,0x80,new IntPtr(1),icon);
+        int dark=1; try{DwmSetWindowAttribute(hwnd,20,ref dark,4);}catch{}
+        if(!testing) Notify(0);
+        Button("Open Watcher",OpenWeb,24,374,126);
+        retry=Button("Retry",Retry,160,374,68); EnableWindow(retry,false);
+        Button("Setup",Setup,238,374,85);
+        Button("Hide to tray",Hide,344,374,132);
+        if(testing)return SelfTest();
+        SetThreadExecutionState(0x80000001);
+        if(!startHidden)Show();StartRelay();
+        if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
+        Message m; int code;
+        while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
+            if(!IsDialogMessage(hwnd,ref m)) { TranslateMessage(ref m); DispatchMessage(ref m); }
+        }
+        if(relay!=null)relay.Dispose();
+        SetThreadExecutionState(0x80000000);
+        Notify(2);
+        foreach(var gdi in new[]{small,body,title,strong,faceBg})if(gdi!=IntPtr.Zero)DeleteObject(gdi);
+        return code<0?4:0;
+    }
+    static int S(int x) {return x*scale/96;}
+    static IntPtr Font(int px,int weight){return CreateFont(-S(px),0,0,0,weight,0,0,0,1,0,0,5,0,"Segoe UI");}
+    static IntPtr Button(string label,int id,int x,int y,int w) {
+        return CreateWindowEx(0,"BUTTON",label,0x5001000B,S(x),S(y),S(w),S(30),hwnd,new IntPtr(id),GetModuleHandle(null),IntPtr.Zero);
+    }
+    static void SetConnection(string text,bool good){connection=text;active=good;if(!testing)Notify(1);Redraw();}
+    static void Redraw(){InvalidateRect(hwnd,IntPtr.Zero,false);}
+    static void Show() { ShowWindow(hwnd,9);ShowWindow(hwnd,5);SetForegroundWindow(hwnd); }
+    static void Minimize() { ShowWindow(hwnd,0); }
+    static void AskQuit() {
+        if(MessageBox(hwnd,"Stop relaying Discord presence? Store checks and release alerts will keep running.","Quit EF Limited Presence",0x124)==6) {
+            exiting=true; DestroyWindow(hwnd);
+        }
+    }
+    static bool Notify(uint mode){
+        var n=new NotifyData {size=(uint)Marshal.SizeOf(typeof(NotifyData)), hwnd=hwnd,id=1,flags=7,callback=Tray,icon=icon,tip="EF Limited Presence: "+connection};
+        return Shell_NotifyIcon(mode,ref n);
+    }
+    static void Menu() {
+        IntPtr menu=CreatePopupMenu();
+        AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
+        AppendMenu(menu,0,(UIntPtr)Setup,"Setup or rotate key");
+        AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
+        Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
+        int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
+        if(picked>0)Act(picked);PostMessage(hwnd,0,IntPtr.Zero,IntPtr.Zero);
+    }
+    static void Act(int id) {
+        switch(id){
+            case Open:Show();break;
+            case Hide:Minimize();break;
+            case Retry:StartRelay();break;
+            case Setup:OpenSetup();break;
+            case Quit:AskQuit();break;
+            case OpenWeb:
+                try{Process.Start(new ProcessStartInfo(Site){UseShellExecute=true});}
+                catch{footer="Windows could not open the browser.";Redraw();}break;
+        }
+    }
+    static IntPtr Dispatch(IntPtr h,uint message,IntPtr w,IntPtr l) {
+        if(taskbar!=0&&message==taskbar&&!testing){Notify(0);return IntPtr.Zero;}
+        switch(message){
+            case Paint:
+                PaintStruct ps;IntPtr dc=BeginPaint(h,out ps);
+                Render(dc,h);EndPaint(h,ref ps);return IntPtr.Zero;
+            case Draw:
+                var item=(DrawItem)Marshal.PtrToStructure(l,typeof(DrawItem));
+                if(item.control!=4)return IntPtr.Zero;
+                var r=item.rect;Fill(item.dc,r,(item.state&1)!=0?Edge:Card);
+                usingBrush(Edge,b=>FrameRect(item.dc,ref r,b));
+                string label=item.id==OpenWeb?"Open Watcher":item.id==Retry?"Retry":item.id==Setup?"Setup":"Hide to tray";
+                Text(item.dc,label,r,body,(item.state&4)!=0?Muted:Ink,0x25|0x8000);
+                if((item.state&0x10)!=0){r.left+=3;r.top+=3;r.right-=3;r.bottom-=3;DrawFocusRect(item.dc,ref r);}
+                return new IntPtr(1);
+            case Command:Act(w.ToInt32()&0xffff);return IntPtr.Zero;
+            case Close: if(!exiting)Minimize();else DestroyWindow(h);return IntPtr.Zero;
+            case Size: if(w.ToInt64()==1){Minimize();return IntPtr.Zero;} break;
+            case Destroy:
+                exiting=true;if(relay!=null)relay.Dispose();PostQuitMessage(0);return IntPtr.Zero;
+            case Event:
+                Action a;while(Pending.TryDequeue(out a)){if(!exiting)a();}return IntPtr.Zero;
+            case Tray:
+                if((w.ToInt64()==Open&&l==IntPtr.Zero)||l.ToInt64()==0x202||l.ToInt64()==0x203)Show();
+                else if(l.ToInt64()==0x205||l.ToInt64()==0x7b)Menu();
+                return IntPtr.Zero;
+        }
+        return DefWindowProc(h,message,w,l);
+    }
+    static void Render(IntPtr dc,IntPtr h) {
+        Rect all;GetClientRect(h,out all);Fill(dc,all,Bg);
+        Text(dc,"EVERFALL LIMITED WATCHER",R(24,20,452,24),small,Muted);
+        Text(dc,"Discord Presence",R(24,48,452,36),title,Ink);
+        Text(dc,connection,R(24,94,452,22),body,active?Green:Amber);
+        var r=R(24,124,452,105);Fill(dc,r,Card);usingBrush(Edge,b=>FrameRect(dc,ref r,b));
+        Text(dc,"CURRENT ACTIVITY",R(38,134,420,19),small,Muted);
+        Text(dc,activity,R(38,159,420,29),strong,Ink);
+        Text(dc,detail,R(38,192,420,22),body,Muted);
+        Metric(dc,"Website read",website,246);Metric(dc,"Store check",checkedAt,274);Metric(dc,"Sent to Discord",sent,302);
+        Text(dc,footer,R(24,337,452,24),small,Muted);
+    }
+    static Rect R(int x,int y,int w,int h){return new Rect{left=S(x),top=S(y),right=S(x+w),bottom=S(y+h)};}
+    static void Metric(IntPtr dc,string label,string value,int y) {
+        Text(dc,label,R(24,y,128,20),body,Muted);Text(dc,value,R(159,y,315,20),body,Ink);
+    }
+    static void usingBrush(int color,Action<IntPtr> action){var p=CreateSolidBrush(color);try{action(p);}finally{DeleteObject(p);}}
+    static void Fill(IntPtr dc,Rect r,int color){usingBrush(color,b=>FillRect(dc,ref r,b));}
+    static void Text(IntPtr dc,string text,Rect r,IntPtr font,int color,uint flags=0x8824) {
+        var old=SelectObject(dc,font);SetBkMode(dc,1);SetTextColor(dc,color);DrawText(dc,text,-1,ref r,flags);SelectObject(dc,old);
+    }
+    static void Post(Action a){Pending.Enqueue(a);PostMessage(hwnd,Event,IntPtr.Zero,IntPtr.Zero);}
+    static bool pairingDialog;
+    static bool oldPairingRejected;
+    static void OpenSetup() {
+        if(pairingDialog||testing||exiting)return;
+        pairingDialog=true;
+        try {
+            if(PairingDialog.Open(hwnd, Path.Combine(Root,"presence.mjs"), PairFile, LegacyFile)) {StartRelay();Show();}
+        } finally {pairingDialog=false;}
+    }
+    static void StartRelay() {
+        if(testing||exiting)return;
+        if(relay!=null){relay.Dispose();relay=null;}
+        bool paired=File.Exists(PairFile);
+        string key=paired?PairFile:LegacyFile;
+        oldPairingRejected=false;
+        if(!File.Exists(key)){
+            SetConnection("Setup needed",false);footer="Use Setup to connect the website and your Discord bot.";Redraw();return;
+        }
+        footer=paired?"Checking the website pairing.":"Legacy connection active. Use Setup to move to a separate key.";
+        EnableWindow(retry,false);SetConnection("Connecting to Discord",false);read=false;
+        var current=new RelayProcess();relay=current;
+        try {
+            current.Start(Path.Combine(Root,"presence.mjs"),key,paired,
+              line=>{if(line.Length<2048&&line.StartsWith("{"))Post(()=>{if(relay==current)Apply(line);});},
+              ()=>Post(()=>{if(relay==current){if(!oldPairingRejected)SetConnection("Relay stopped",false);EnableWindow(retry,true);}}));
+        }catch{
+            current.Dispose(); relay=null;SetConnection("Could not start relay",false);
+            footer="Check Node.js and the saved token, then retry.";EnableWindow(retry,true);Redraw();
+        }
+    }
+    static string Clock(object value){
+        try{long ms=Convert.ToInt64(value);return ms>0?DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString("MMM d, h:mm:ss tt"):"—";}
+        catch{return "—";}
+    }
+    static object Get(Dictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
+    static void Apply(string line) {
+        Dictionary<string,object> d;try{d=Json.Deserialize<Dictionary<string,object>>(line);}catch{return;}
+        if(d==null)return;
+        switch(Get(d,"kind") as string){
+            case "connecting":SetConnection("Connecting to Discord",false);break;
+            case "connected":SetConnection("Discord connected",true);break;
+            case "retrying":SetConnection("Reconnecting to Discord",false);break;
+            case "paired":footer="Website pairing verified.";break;
+            case "pairing-rejected":
+                oldPairingRejected=true;footer="Website key rejected. Open Setup to verify or replace it.";break;
+            case "website":
+                read=true;website=Clock(Get(d,"at"));checkedAt=Clock(Get(d,"lastCheck"));
+                oldPairingRejected=false;
+                footer=File.Exists(PairFile)?"Closing this window keeps presence running in the tray.":"Using legacy credentials. Open Setup to pair a separate key.";break;
+            case "website-error":footer="Could not read website activity. Retrying automatically.";break;
+            case "sent":
+                var a=Get(d,"activity") as Dictionary<string,object>;
+                activity=a!=null?(Get(a,"name") as string??"Activity unavailable"):(read?"No activity published":"Waiting for the website");
+                detail=a!=null?(Get(a,"state") as string??""):"";
+                if(read)sent=Clock(Get(d,"at"));break;
+        }
+        Redraw();
+    }
+    static int SelfTest() {
+        string generated=PairingDialog.GenerateKey();
+        if(generated.Length!=64 || generated==PairingDialog.GenerateKey())return 17;
+        string testPath=Path.Combine(Root, "self-test-pairing.dpapi");
+        string testToken="offline-test-token-only-00000000000000";
+        try {
+            PairingDialog.Save(testPath,testToken,generated);
+            bool decoded=false;
+            RelayProcess.UseSecret(testPath,b=>decoded=System.Text.Encoding.ASCII.GetString(b)==testToken+"\n"+generated+"\n",true);
+            if(!decoded || File.ReadAllText(testPath).Contains(generated))return 18;
+        }finally{if(File.Exists(testPath))File.Delete(testPath);}
+        Show();
+        Apply("{\"kind\":\"website\",\"at\":1796623000123,\"lastCheck\":1796622894000}");
+        Apply("{\"kind\":\"connected\"}");
+        Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\"Last check Dec 7, 12:34:15 AM EST\",\"state\":\"Watching Everfall Store\"}}");
+        if(!active||!activity.StartsWith("Last check")||sent=="—")return 10;
+        if(!IsWindowVisible(hwnd))return 11;
+        if(SendMessage(hwnd,0x7f,IntPtr.Zero,IntPtr.Zero)!=smallIcon ||
+           SendMessage(hwnd,0x7f,new IntPtr(1),IntPtr.Zero)!=icon) return 16;
+        SendMessage(hwnd,Size,new IntPtr(1),IntPtr.Zero);if(IsWindowVisible(hwnd))return 12;
+        SendMessage(hwnd,Tray,new IntPtr(Open),IntPtr.Zero);if(!IsWindowVisible(hwnd))return 13;
+        SendMessage(hwnd,Close,IntPtr.Zero,IntPtr.Zero);if(IsWindowVisible(hwnd)||!IsWindow(hwnd))return 14;
+        DestroyWindow(hwnd);if(IsWindow(hwnd))return 15;
+        File.WriteAllText(Path.Combine(Root,"self-test-result.txt"),"Tray lifecycle and display checks passed.");
+        return 0;
+    }
+
+    delegate IntPtr Handler(IntPtr h,uint m,IntPtr w,IntPtr l);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct WindowClass {
+        public uint size,style;public Handler procedure; public int classExtra,windowExtra;
+        public IntPtr instance,icon,cursor,background;public string menu,name;public IntPtr smallIcon;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Rect {public int left,top,right,bottom;}
+    [StructLayout(LayoutKind.Sequential)] struct Point {public int x,y;}
+    [StructLayout(LayoutKind.Sequential)] struct Message {public IntPtr handle;public uint msg;public IntPtr wp,lp;public uint time;public Point point;public uint privateData;}
+    [StructLayout(LayoutKind.Sequential)] struct PaintStruct{
+        public IntPtr dc;public int erase;public Rect paint;public int restore,update;
+        [MarshalAs(UnmanagedType.ByValArray,SizeConst=32)]public byte[] reserved;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct DrawItem{
+        public uint control,id,itemId,action,state;public IntPtr controlWindow,dc;public Rect rect;public IntPtr data;
+    }
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct NotifyData {
+        public uint size;public IntPtr hwnd;public uint id,flags,callback;public IntPtr icon;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string tip;
+        public uint state,mask;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=256)]public string info;
+        public uint version;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst=64)]public string title;
+        public uint infoFlags;public Guid guid;public IntPtr balloon;
+    }
+    [DllImport("kernel32",CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandle(string n);
+    [DllImport("user32")]static extern bool SetProcessDPIAware();
+    [DllImport("user32")]static extern uint GetDpiForSystem();
+    [DllImport("dwmapi")]static extern int DwmSetWindowAttribute(IntPtr h,int a,ref int v,int n);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern ushort RegisterClassEx(ref WindowClass c);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern uint RegisterWindowMessage(string n);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr CreateWindowEx(uint ex,string c,string t,uint s,int x,int y,int w,int h,IntPtr p,IntPtr m,IntPtr i,IntPtr l);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr DefWindowProc(IntPtr h,uint m,IntPtr w,IntPtr l);
+    [DllImport("user32")]static extern bool AdjustWindowRect(ref Rect r,uint style,bool menu);
+    [DllImport("user32")]static extern int GetSystemMetrics(int n);
+    [DllImport("user32")]static extern IntPtr LoadIcon(IntPtr p,IntPtr n);
+    [DllImport("user32")]static extern IntPtr LoadCursor(IntPtr p,IntPtr n);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr LoadImage(IntPtr h,string n,uint t,int x,int y,uint f);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern int GetMessage(out Message m,IntPtr h,uint f,uint l);
+    [DllImport("user32")]static extern bool TranslateMessage(ref Message m);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr DispatchMessage(ref Message m);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern bool IsDialogMessage(IntPtr h,ref Message m);
+    [DllImport("user32")]static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+    [DllImport("user32")]static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+    [DllImport("user32")]static extern void PostQuitMessage(int c);
+    [DllImport("user32")]static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32")]static extern bool IsWindow(IntPtr h);
+    [DllImport("user32")]static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32")]static extern bool ShowWindow(IntPtr h,int c);
+    [DllImport("user32")]static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32")]static extern bool EnableWindow(IntPtr h,bool e);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern int MessageBox(IntPtr h,string m,string t,uint f);
+    [DllImport("user32")]static extern bool InvalidateRect(IntPtr h,IntPtr r,bool e);
+    [DllImport("user32")]static extern IntPtr BeginPaint(IntPtr h,out PaintStruct p);
+    [DllImport("user32")]static extern bool EndPaint(IntPtr h,ref PaintStruct p);
+    [DllImport("user32")]static extern bool GetClientRect(IntPtr h,out Rect r);
+    [DllImport("user32")]static extern int FillRect(IntPtr d,ref Rect r,IntPtr b);
+    [DllImport("user32")]static extern int FrameRect(IntPtr d,ref Rect r,IntPtr b);
+    [DllImport("user32")]static extern bool DrawFocusRect(IntPtr d,ref Rect r);
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern int DrawText(IntPtr d,string t,int n,ref Rect r,uint f);
+    [DllImport("gdi32")]static extern IntPtr CreateSolidBrush(int c);
+    [DllImport("gdi32")]static extern IntPtr SelectObject(IntPtr dc,IntPtr p);
+    [DllImport("gdi32")]static extern bool DeleteObject(IntPtr p);
+    [DllImport("gdi32")]static extern int SetBkMode(IntPtr dc,int m);
+    [DllImport("gdi32")]static extern uint SetTextColor(IntPtr dc,int c);
+    [DllImport("gdi32",CharSet=CharSet.Unicode)]static extern IntPtr CreateFont(int h,int w,int e,int o,int k,uint i,uint u,uint s,uint c,uint a,uint b,uint q,uint p,string face);
+    [DllImport("shell32",CharSet=CharSet.Unicode)]static extern bool Shell_NotifyIcon(uint m,ref NotifyData n);
+    [DllImport("user32")]static extern IntPtr CreatePopupMenu();
+    [DllImport("user32",CharSet=CharSet.Unicode)]static extern bool AppendMenu(IntPtr h,uint flags,UIntPtr id,string t);
+    [DllImport("user32")]static extern int TrackPopupMenu(IntPtr h,uint f,int x,int y,int reserved,IntPtr hwnd,IntPtr r);
+    [DllImport("kernel32")]static extern uint SetThreadExecutionState(uint flags);
+    [DllImport("user32")]static extern bool DestroyMenu(IntPtr h);
+    [DllImport("user32")]static extern bool GetCursorPos(out Point p);
+}

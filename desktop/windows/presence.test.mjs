@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
+function setup(previous, activityFeed) {
+  const frames = [], jobs = [], messages = [];
+  const socket = new EventTarget();
+  socket.readyState = 1;
+  socket.send = data => frames.push(JSON.parse(data));
+  socket.close = code => { socket.readyState = 3; socket.closedWith = code; };
+  const abort = new AbortController();
+  let address;
+  const result = runSession("test-token", previous, { connect: url => { address = url; return socket; },
+    signal: abort.signal, activityFeed,
+    schedule: (fn, ms) => { const j = { fn, ms }; jobs.push(j); return j; },
+    cancel: j => { if (j) j.cancelled = true; },
+    random: () => 0.5,
+    notify: message => messages.push(message) });
+  const event = frame => socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
+  const hello = () => event({ op: 10, d: { heartbeat_interval: 40000 } });
+  const ready = (id = BOT_ID) => event({ op: 0, t: "READY", s: 2, d: { user: { id, bot: true }, session_id: "a", resume_gateway_url: "wss://gateway-us-east1-b.discord.gg" } });
+  const job = ms => { const j = jobs.find(x => !x.cancelled && !x.ran && x.ms === ms); assert.ok(j); j.ran = true; j.fn(); };
+  return { frames, jobs, messages, socket, abort, result, address, event, hello, ready, job };
+}
+test("identifies only for online activity, with no Discord intents", async () => {
+  const t = setup();
+  t.hello(); t.ready(); t.job(20_000);
+  assert.deepEqual(t.frames.map(x => x.op), [2, 1]);
+  assert.equal(t.frames[0].d.intents, 0);
+  assert.equal(t.frames[0].d.presence.activities[0].name, "Everfall Limiteds");
+  assert.equal(t.frames[1].d, 2);
+  t.event({ op: 11 }); t.job(40_000);
+  assert.equal(t.frames.at(-1).op, 1);
+  t.abort.abort();
+  assert.equal((await t.result).reason, "stop");
+  assert.equal(t.socket.closedWith, 1000);
+});
+test("missing heartbeat ACK requests reconnect without losing the session", async () => {
+  const t = setup(); t.hello(); t.ready();
+  t.job(20_000); t.job(40_000);
+  const r = await t.result;
+  assert.equal(r.reason, "heartbeat");
+  assert.equal(r.resume.id, "a");
+  assert.equal(t.socket.closedWith, 4000);
+});
+test("resumes then discards a non-resumable session", async () => {
+  const t = setup({ id: "a", seq: 12, url: "wss://gateway-us-east1-b.discord.gg" });
+  assert.match(t.address, /^wss:\/\/gateway-us-east1-b\.discord\.gg\//);
+  t.hello(); assert.deepEqual(t.frames[0], {op: 6, d: { token:"test-token", session_id:"a", seq:12 }});
+  t.event({ op: 0, t: "RESUMED", s: 15 }); t.event({ op: 9, d: false });
+  const r = await t.result; assert.equal(r.resume, null); assert.equal(r.ready, true);
+});
+test("refuses a different bot without announcing successful connection", async () => {
+  const t = setup(); t.hello(); t.ready("other");
+  assert.equal((await t.result).reason, "identity");
+  assert.deepEqual(t.messages, []);
+});
+test("handshake has a timeout", async () => {
+  const t = setup(); t.job(15_000);
+  assert.equal((await t.result).reason, "timeout");
+});
+test("never uses non-Discord resume URLs", () => {
+  for (const url of ["https://gateway.discord.gg", "wss://gateway.discord.gg.evil.example", "wss://gateway.discord.gg:99", "wss://user@gateway.discord.gg"]) {
+    assert.equal(resumeAddress(url), "wss://gateway.discord.gg/?v=10&encoding=json");
+  }
+});
+
+import { createHmac } from "node:crypto";
+import { createActivityFeed, readWebsitePresence, POLL_MS, checkWebsitePairing } from "./watcher-activity.mjs";
+const original = {status:"dnd",activities:[{name:"Store scan: Scrapling", type:3,state:"Last check Dec 7, 01:31:22 AM EST"}],since:null,afk:false};
+test("uses scoped proof and preserves exact website text without sending bot token", async () => {
+  const stamp=1796620000000;
+  const token="secret-fixture-token";
+  const returned=await readWebsitePresence(token, async (url,options)=>{
+    assert.equal(new URL(url).pathname,"/api/bot/discord-activity");
+    const scoped="ef-limited-presence:v2:GET:/api/bot/discord-activity:1796620000";
+    assert.equal(options.headers.Authorization,"PresenceRelayV2 1796620000."+createHmac("sha256",token).update(scoped).digest("hex"));
+    assert.doesNotMatch(JSON.stringify(options),/secret-fixture-token/);
+    assert.equal(options.redirect,"error");
+    return Response.json({ok:true,presence:original});
+  },stamp);
+  assert.deepEqual(returned,original);
+});
+test("new payload is relayed unchanged; identical reads don't trigger Discord sends", async () => {
+  let site=original;
+  const feed=createActivityFeed({reader:async()=>site});
+  await feed.refresh();
+  const t=setup(undefined,feed); t.hello(); t.ready();
+  assert.deepEqual(t.frames[0].d.presence,original);
+  await feed.refresh();
+  site={...site,activities:[{...site.activities[0],state:"Last check Dec 7, 01:32:03 AM EST"}]};
+  assert.equal(await feed.refresh(),POLL_MS);
+  await feed.refresh();
+  assert.deepEqual(t.frames.map(x=>x.op),[2,3]);
+  assert.deepEqual(t.frames[1].d,site);
+  t.abort.abort(); await t.result;
+});
+test("rejects unauthorized and invalid packets; clears stale activity on persistent outage", async () => {
+  await assert.rejects(readWebsitePresence("fixture",async()=>new Response(null,{status:401})),/proof/);
+  await assert.rejects(readWebsitePresence("fixture",async()=>Response.json({ok:true,presence:{...original,activities:[{name:"x",type:12}]}})));
+  let fail=false;
+  const feed=createActivityFeed({reader:async()=>{if(fail)throw new Error();return original;}});
+  await feed.refresh(); fail=true; await feed.refresh();
+  assert.deepEqual(feed.snapshot(),original);
+  assert.equal(await feed.refresh(),480000);
+  assert.deepEqual(feed.snapshot().activities,[]);
+  fail=false; await feed.refresh(); assert.deepEqual(feed.snapshot(),original);
+});
+
+test("checks a separate website key with a signed HEAD without reading activity", async () => {
+  const key = "a".repeat(64);
+  const stamp = 1796620000000;
+  await checkWebsitePairing(key, async (url, options) => {
+    assert.equal(new URL(url).hostname, "everfall-limited-watcher.itschase.workers.dev");
+    assert.equal(options.method, "HEAD");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, "PresenceRelayV2 1796620000." +
+      createHmac("sha256", key).update("ef-limited-presence:v2:HEAD:/api/bot/discord-activity:1796620000").digest("hex"));
+    assert.ok(!JSON.stringify(options).includes(key));
+    return new Response(null, { status: 204 });
+  }, stamp);
+  await assert.rejects(checkWebsitePairing("wrong", async () => assert.fail("invalid key made a request")));
+  await assert.rejects(checkWebsitePairing(key, async () => new Response(null, { status: 401 })), /Website rejected/);
+});

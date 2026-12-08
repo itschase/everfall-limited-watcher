@@ -5,3 +5,10 @@ dist/
 .dev-kv.json
 .dev-d1.sqlite*
 .impeccable/review/
+
+# Windows tray credentials, state, and built executables
+*.dpapi
+*.exe
+last-presence-send.json
+self-test-result.txt
+native-error.txt

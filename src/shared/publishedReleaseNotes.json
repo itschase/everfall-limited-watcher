@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.08.1",
+    "title": "Easier Windows presence setup",
+    "summary": "The optional Windows app can now verify its connection before saving the setup.",
+    "date": "2026-12-08",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Set up or reconnect the Windows presence app from its tray menu without changing store alerts."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.07.1",
     "title": "Keep Discord activity in sync",
     "summary": "Discord activity can use the same formatting and store checks as the dashboard.",

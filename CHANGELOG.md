@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 - Pair the Windows presence app with a separate key
+
+- Publish reproducible Windows tray source with encrypted, verified setup and independent website-key rotation. Leave the old signer available until the operator completes migration, and keep release alerts independent.
+
 ## 2026-12-07 - Use one renderer for website and Discord activity
 
 - Publish only the rendered Discord profile payload from verified store data and saved dashboard settings. Keep the paused Gateway, release dispatch, and alert settings unchanged.
@@ -445,6 +449,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.08.1 | 2026-12-08 | Easier Windows presence setup
+
+The optional Windows app can now verify its connection before saving the setup.
+
+### Improvements
+
+- Set up or reconnect the Windows presence app from its tray menu without changing store alerts.
 
 ## 2026.12.07.1 | 2026-12-07 | Keep Discord activity in sync
 

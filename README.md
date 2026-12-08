@@ -208,3 +208,7 @@ Automation status shows the last attempt, last fully successful attempt, and ear
 Test deployment uses the exact preview, bound to its server and settings for ten minutes. Expired previews or changed settings require regeneration. Preview data is temporary; expired records are cleaned during later generation. Reload Status checks Discord for externally ended/deleted events. Covers use a bounded fifteen-minute memory cache invalidated by archived image changes.
 
 Archive search waits 350 ms after typing. Its query, stock filter, and page are saved in the URL for sharing, reload, and return from vehicle details. Interface routes load on demand so administrative screens stay out of the initial public-page download.
+
+## Windows applications
+
+[EF Limited Presence](desktop/windows/README.md) keeps the bot profile activity in sync and is separate from release alerts.
