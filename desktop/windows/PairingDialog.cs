@@ -85,11 +85,11 @@ internal static class PairingDialog {
             var bot=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=200,AccessibleName="Discord bot token"};
             root.Controls.Add(bot,0,1);
             root.Controls.Add(new Label{Text=hasLocalBot?"Leave blank to keep your existing bot token.":"This token only goes to Discord, never to the Watcher website.",AutoSize=true,ForeColor=muted},0,2);
-            root.Controls.Add(new Label{Text="Website pairing key\nIn Cloudflare → Workers & Pages → Everfall Limited Watcher → Settings,\nadd EF_PRESENCE_RELAY_KEY as a Secret. Never use a plain variable.",AutoSize=true},0,3);
-            var key=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=64,AccessibleName="Website pairing key"};
+            root.Controls.Add(new Label{Text="Website gateway key\nIn Cloudflare → Workers & Pages → Everfall Limited Watcher → Settings,\nadd EF_PRESENCE_RELAY_KEY as a Secret. Never use a plain variable.",AutoSize=true},0,3);
+            var key=new TextBox{Dock=DockStyle.Fill,UseSystemPasswordChar=true,MaxLength=64,AccessibleName="Website gateway key"};
             root.Controls.Add(key,0,4);
             var controls=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
-            var generate=new Button{Text="Generate new key",Width=145,Height=29};
+            var generate=new Button{Text="Generate gateway key",Width=145,Height=29};
             var reveal=new CheckBox{Text="Show key",Width=100,Height=28};
             var copy=new Button{Text="Copy key",Width=95,Height=29};
             controls.Controls.AddRange(new Control[]{generate,reveal,copy});root.Controls.Add(controls,0,5);

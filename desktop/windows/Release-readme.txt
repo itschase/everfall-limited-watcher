@@ -17,7 +17,7 @@ SETUP
 1. Open Setup. Enter the existing EF Limited Discord bot token, or leave the
    field blank if this PC already has the correct one stored. The token only
    goes to Discord.
-2. Generate a new website key. In Cloudflare, open the everfall-limited-watcher
+2. Generate a website gateway key. In Cloudflare, open the everfall-limited-watcher
    Worker > Settings > Variables and Secrets. Add EF_PRESENCE_RELAY_KEY as a
    Secret (not a plain variable). Apply the setting. Do not reuse the bot token
    or a key from another app. Do not paste either credential into chat or GitHub.
