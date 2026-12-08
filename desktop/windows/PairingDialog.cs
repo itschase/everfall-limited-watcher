@@ -97,16 +97,17 @@ internal static class PairingDialog {
     internal static bool NeedsSetup(string pairedFile,string legacyFile) {
         return CurrentStatus(pairedFile,legacyFile)!="Paired on this PC";
     }
-    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null) {
+    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null,Action<Action<string>> checkUpdates=null) {
         string status=CurrentStatus(pairedFile,legacyFile);
         bool paired=status=="Paired on this PC";
         bool busy=false, rotate=false, resetDone=false;
         var bg=Color.FromArgb(18,18,20);var ink=Color.FromArgb(240,240,243);var muted=Color.FromArgb(190,190,198);
-        using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(525,216),FormBorderStyle=FormBorderStyle.FixedDialog,
+        using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(525,286),FormBorderStyle=FormBorderStyle.FixedDialog,
             MinimizeBox=false,MaximizeBox=false,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=bg,ForeColor=ink,Font=new Font("Segoe UI",10)})
-        using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=4}) {
+        using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=6}) {
             form.Controls.Add(layout);layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             layout.Controls.Add(new Label{Text=status,AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
             layout.Controls.Add(new Label{Text="Credentials are stored encrypted on this PC. Changes here affect only Discord profile activity, not release alerts.",Dock=DockStyle.Fill,ForeColor=muted},0,1);
@@ -119,6 +120,18 @@ internal static class PairingDialog {
             form.CancelButton=close;
             var feedback=new Label{Text=paired?"A connection check does not change your saved setup.":"Pair a separate gateway key to finish setup.",Dock=DockStyle.Fill,AccessibleName="Connection check result",ForeColor=muted};
             layout.Controls.Add(feedback,0,3);
+            var updateButton=new Button{Name="CheckUpdates",Text="Check for updates",Width=145,Height=29,Enabled=checkUpdates!=null};
+            var updateStatus=new Label{Name="UpdateStatus",Text="Official EF Limited Presence Windows releases only.",Dock=DockStyle.Fill,AccessibleName="Windows update status",ForeColor=muted};
+            layout.Controls.Add(updateButton,0,4);
+            layout.Controls.Add(updateStatus,0,5);
+            updateButton.Click+=(s,e)=>{
+                if(checkUpdates==null)return;
+                updateButton.Enabled=false;updateStatus.Text="Checking GitHub Releases...";
+                checkUpdates(message=>{
+                    if(form.IsDisposed)return;
+                    updateStatus.Text=message;updateButton.Enabled=true;
+                });
+            };
             form.FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
             change.Click+=(s,e)=>{rotate=true;form.Close();};
             reset.Click+=(s,e)=>{

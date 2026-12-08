@@ -24,6 +24,12 @@ On first launch, an unconfigured installation opens guided setup. Existing legac
 
 The relay resumes its Discord session after a temporary drop. If the child process stops unexpectedly, the tray app makes at most three local restart attempts at 5, 15 and 45 seconds. A healthy connection is never recycled on a timer. A definite credential rejection or sustained outage reveals the main window once, without stealing focus or reopening setup. After retries stop, use **Restart relay** from the tray. No Cloudflare schedule or extra health requests are required.
 
+## Windows update checks
+
+This version checks public GitHub Releases in the fixed `itschase/everfall-limited-watcher` repository on startup and once per day while the tray runs. You can also choose **Settings → Check for updates**, or **Check for Windows updates** from the tray. It ignores repository HEAD, drafts, prereleases, and unrelated tags. It accepts only a newer stable `windows-presence-vX.Y.Z` release with the correctly versioned `EF-Limited-Presence-X.Y.Z-windows-x64.zip`, a GitHub-provided SHA-256 digest, and the expected safe archive contents. Updates stay in `Updates` beneath the installation; existing app files and `Data` are not changed.
+
+After an update is verified, choose **Open verified update folder**. Quit the tray only when ready to apply it manually, retain the existing EXE and Runtime as a backup, then extract the verified package over those app files. Do not replace `Data`. This release stages automatically but does not automatically replace the active executable. It never interrupts a healthy relay or calls Cloudflare to check for an update.
+
 ## Pair this website
 
 1. Open **Setup** in the app or tray menu. In a new installation, provide the existing EF Limited **Discord bot token** from your secure store. In an upgraded installation, leave the field blank to reuse the saved bot token. The bot token is only sent to Discord.

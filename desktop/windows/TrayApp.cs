@@ -16,7 +16,7 @@ using System.Web.Script.Serialization;
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
     static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg;
     static int scale=96;
@@ -33,7 +33,9 @@ internal static class TrayApp {
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> Pending=new System.Collections.Concurrent.ConcurrentQueue<Action>();
     static RelayProcess relay;
     static RuntimeRecovery recovery=new RuntimeRecovery();
-    static Timer restartTimer;
+    static Timer restartTimer, updateTimer;
+    static bool checkingUpdates;
+    static string stagedUpdate;
     static int restartGeneration;
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2048,RecursionLimit=8 };
     [STAThread] public static int Main(string[] args) {
@@ -90,10 +92,12 @@ internal static class TrayApp {
         SetThreadExecutionState(0x80000001);
         if(!startHidden)Show();StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
+        updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromSeconds(30),TimeSpan.FromDays(1));
         Message m; int code;
         while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
             if(!IsDialogMessage(hwnd,ref m)) { TranslateMessage(ref m); DispatchMessage(ref m); }
         }
+        if(updateTimer!=null)updateTimer.Dispose();
         CancelRestart();
         if(relay!=null)relay.Dispose();
         SetThreadExecutionState(0x80000000);
@@ -124,6 +128,8 @@ internal static class TrayApp {
         AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
         AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
         AppendMenu(menu,CanRestart()?0u:1u,(UIntPtr)Restart,"Restart relay");
+        AppendMenu(menu,checkingUpdates?1u:0u,(UIntPtr)CheckUpdate,"Check for Windows updates");
+        if(stagedUpdate!=null)AppendMenu(menu,0,(UIntPtr)OpenUpdate,"Open verified update folder");
         AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
         Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
         int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
@@ -136,6 +142,10 @@ internal static class TrayApp {
             case HistoryView:ShowHistory();break;
             case Setup:OpenSettings();break;
             case Restart:if(CanRestart())StartRelay();break;
+            case CheckUpdate:CheckForUpdates(true);break;
+            case OpenUpdate:
+                if(stagedUpdate!=null)try{Process.Start(new ProcessStartInfo(stagedUpdate){UseShellExecute=true});}catch{}
+                break;
             case Quit:AskQuit();break;
             case OpenWeb:
                 try{Process.Start(new ProcessStartInfo(Site){UseShellExecute=true});}
@@ -214,7 +224,7 @@ internal static class TrayApp {
         if(needsSetup&&!File.Exists(PairFile)){OpenSetup();return;}
         pairingDialog=true;
         try {
-            if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile)) {
+            if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile,null,done=>CheckForUpdates(false,done))) {
                 bool unpaired=PairingDialog.IsUnpaired(PairFile);
                 Log(unpaired?"pairing-reset":"settings-changed");
                 StartRelay();Show();
@@ -230,6 +240,26 @@ internal static class TrayApp {
     }
     static void WebsiteStatus(string next,string historyKind) {
         if(websiteState!=next){websiteState=next;Log(historyKind);}
+    }
+    static void CheckForUpdates(bool interactive,Action<string> done=null) {
+        if(testing||exiting||(!interactive&&done==null&&pairingDialog))return;
+        if(checkingUpdates) {
+            if(done!=null)done("An update check is already in progress.");
+            return;
+        }
+        checkingUpdates=true;
+        System.Threading.Tasks.Task.Run(()=>{
+            var v=Assembly.GetExecutingAssembly().GetName().Version;
+            var result=WindowsReleaseUpdates.CheckAndStage(AppDomain.CurrentDomain.BaseDirectory,new Version(v.Major,v.Minor,v.Build));
+            if(exiting)return;
+            Post(()=>{
+                checkingUpdates=false;
+                stagedUpdate=result.StagedDirectory;
+                string message=result.Message+(stagedUpdate==null?"":" Open it from the tray when ready to install.");
+                if(done!=null)done(message);
+                else if(interactive)MessageBox(hwnd,message,"EF Limited Presence updates",0x40);
+            });
+        });
     }
     static bool CanRestart() {
         return !needsSetup||(!File.Exists(PairFile)&&File.Exists(LegacyFile));
@@ -362,6 +392,7 @@ internal static class TrayApp {
     }
     static int SelfTest() {
         if(!TestRuntimeRecovery())return 25;
+        if(!WindowsReleaseUpdates.SelfTest(Root,Assembly.GetExecutingAssembly().Location))return 26;
         string generated=PairingDialog.GenerateKey();
         if(generated.Length!=64 || generated==PairingDialog.GenerateKey())return 17;
         string testPath=Path.Combine(Root, "self-test-pairing.dpapi");
@@ -374,8 +405,13 @@ internal static class TrayApp {
             if(PairingDialog.IsUnpaired(testPath))return 19;
             PairingDialog.Open(hwnd,"offline-fixture",testPath+".new-install",testPath+".unused",false,
                 form=>{SavePreview(form.Handle,"self-test-setup.png");form.Close();});
-            PairingDialog.ShowSettings(hwnd,"offline-fixture",testPath,testPath+".unused",
-                form=>{SavePreview(form.Handle,"self-test-settings.png");form.Close();});
+            bool verifiedUpdateState=false;
+            PairingDialog.ShowSettings(hwnd,"offline-fixture",testPath,testPath+".unused",form=>{
+                var btn=(System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0];btn.PerformClick();
+                verifiedUpdateState=form.Controls.Find("UpdateStatus",true)[0].Text=="Offline preview: verified update is staged.";
+                SavePreview(form.Handle,"self-test-settings.png");form.Close();
+            },done=>done("Offline preview: verified update is staged."));
+            if(!verifiedUpdateState)return 27;
             PairingDialog.Save(testPath,testToken,PairingDialog.Unpaired);
             if(!PairingDialog.IsUnpaired(testPath))return 20;
             bool blocked=false;
