@@ -18,8 +18,8 @@ SETUP
    choose Finish setup. Enter the existing EF Limited Discord bot token, or leave the
    field blank if this PC already has the correct one stored. The token only
    goes to Discord.
-2. Generate a website gateway key. In Cloudflare, open the everfall-limited-watcher
-   Worker > Settings > Variables and Secrets. Add EF_PRESENCE_RELAY_KEY as a
+2. Generate a Gateway token. In Cloudflare, open the everfall-limited-watcher
+   Worker > Settings > Variables and Secrets. Add GATEWAY_TOKEN as a
    Secret (not a plain variable). Apply the setting. Do not reuse the bot token
    or a key from another app. Do not paste either credential into chat or GitHub.
 3. Click Verify and save. The app saves the verified pairing encrypted for
@@ -31,7 +31,7 @@ After pairing, use Settings to check the connection, rotate the gateway key,
 or reset local pairing. The main window shows connection, website activity
 and recent history. History saves the latest 60 changes without raw data.
 For rotation, choose Rotate gateway key and generate a replacement. To avoid a gap,
-temporarily set EF_PRESENCE_RELAY_PREVIOUS_KEY (Secret) to the old key while
+temporarily set GATEWAY_TOKEN_PREVIOUS (Secret) to the old key while
 applying the new key. Remove the previous key after verification. For a
 compromised key, skip overlap and rotate immediately. Reset pairing removes
 only the website key on this PC, stops the relay, and keeps the encrypted

@@ -4,7 +4,7 @@ type RelayMethod = "GET" | "HEAD";
 export async function authorizePresenceRelay(
   header: string | null,
   method: RelayMethod,
-  env: { EF_PRESENCE_RELAY_KEY?: string; EF_PRESENCE_RELAY_PREVIOUS_KEY?: string; EF_PRESENCE_RELAY_LEGACY?: string; DISCORD_BOT_TOKEN?: string },
+  env: { GATEWAY_TOKEN?: string; GATEWAY_TOKEN_PREVIOUS?: string; EF_PRESENCE_RELAY_KEY?: string; EF_PRESENCE_RELAY_PREVIOUS_KEY?: string; EF_PRESENCE_RELAY_LEGACY?: string; DISCORD_BOT_TOKEN?: string },
   now = Date.now(),
 ) {
   if (!header || header.length > 100) return false;
@@ -13,12 +13,13 @@ export async function authorizePresenceRelay(
   const [, scheme, issued, mac] = match;
   if (Math.abs(Math.floor(now / 1000) - Number(issued)) > 90) return false;
   const v2 = scheme === "PresenceRelayV2";
-  const secret = v2 ? env.EF_PRESENCE_RELAY_KEY?.trim() :
-    method === "GET" && env.EF_PRESENCE_RELAY_LEGACY !== "false" ? env.DISCORD_BOT_TOKEN?.trim() : undefined;
+  const gatewayToken = env.GATEWAY_TOKEN?.trim();
+  const secret = v2 ? gatewayToken || env.EF_PRESENCE_RELAY_KEY?.trim() :
+    method === "GET" && !gatewayToken && env.EF_PRESENCE_RELAY_LEGACY !== "false" ? env.DISCORD_BOT_TOKEN?.trim() : undefined;
   if (!secret || (v2 && !/^[0-9a-f]{64}$/.test(secret))) return false;
   const encoder = new TextEncoder();
   const signature = Uint8Array.from(mac.match(/../g)!, byte => Number.parseInt(byte, 16));
-  const previous = v2 ? env.EF_PRESENCE_RELAY_PREVIOUS_KEY?.trim() : undefined;
+  const previous = v2 ? env.GATEWAY_TOKEN_PREVIOUS?.trim() || env.EF_PRESENCE_RELAY_PREVIOUS_KEY?.trim() : undefined;
   const signed = encoder.encode(`ef-limited-presence:${v2 ? "v2" : "v1"}:${method}:${path}:${issued}`);
   for (const candidate of [secret, ...(previous && /^[0-9a-f]{64}$/.test(previous) ? [previous] : [])]) {
     try {

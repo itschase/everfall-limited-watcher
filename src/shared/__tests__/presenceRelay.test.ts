@@ -52,7 +52,7 @@ test("new verified Scrapling data uses dashboard formatting verbatim and does no
     assert.doesNotMatch(JSON.stringify(body),/Do not expose raw settings|fixture-token|activityName/);
   }
   await setMonitorStateValue(db, "bot_rich_presence_config", {...config,enabled:false});
-  const legacyOff = { ...env, EF_PRESENCE_RELAY_LEGACY: "false", EF_PRESENCE_RELAY_KEY: relayKey };
+  const legacyOff = { ...env, EF_PRESENCE_RELAY_LEGACY: "false", GATEWAY_TOKEN: relayKey };
   assert.equal((await handleApiRequest(request(proof()),legacyOff,url))?.status,401);
   const disabled = await handleApiRequest(request(proofV2("GET")),legacyOff,url);
   assert.deepEqual((await disabled!.json() as any).presence.activities,[]);
@@ -66,9 +66,9 @@ function proofV2(method: "GET" | "HEAD", key = relayKey, stamp = Math.floor(Date
 }
 
 test("website pairing is method-bound and independent of the bot token; verification does not touch D1", async () => {
-  const env = { EF_PRESENCE_RELAY_KEY: relayKey, DISCORD_BOT_TOKEN: token, get DB(): never { throw new Error("must not touch D1"); } };
+  const env = { GATEWAY_TOKEN: relayKey, DISCORD_BOT_TOKEN: token, get DB(): never { throw new Error("must not touch D1"); } };
   const head = async (authorization: string, overrides = {}) =>
-    handleApiRequest(new Request(url, { method: "HEAD", headers: { Authorization: authorization } }), { EF_PRESENCE_RELAY_KEY: relayKey, ...overrides, get DB(): never { throw new Error("must not touch D1"); } }, url);
+    handleApiRequest(new Request(url, { method: "HEAD", headers: { Authorization: authorization } }), { GATEWAY_TOKEN: relayKey, ...overrides, get DB(): never { throw new Error("must not touch D1"); } }, url);
   const directHead = (authorization: string) => handleApiRequest(new Request(url, { method: "HEAD", headers: { Authorization: authorization } }), env, url);
   const accepted = await directHead(proofV2("HEAD"));
   assert.equal(accepted?.status, 204);
@@ -78,6 +78,7 @@ test("website pairing is method-bound and independent of the bot token; verifica
     assert.equal((await directHead(p))?.status, 401);
   }
   assert.equal((await handleApiRequest(request(proofV2("HEAD")), env, url))?.status, 401);
-  assert.equal((await head(proofV2("HEAD", previousKey), { EF_PRESENCE_RELAY_PREVIOUS_KEY: previousKey }))?.status, 204);
+  assert.equal((await handleApiRequest(request(proof()), { GATEWAY_TOKEN: relayKey, DISCORD_BOT_TOKEN: token, EF_PRESENCE_RELAY_LEGACY: "true" }, url))?.status, 401);
+  assert.equal((await head(proofV2("HEAD", previousKey), { GATEWAY_TOKEN_PREVIOUS: previousKey }))?.status, 204);
   assert.equal((await head(proofV2("HEAD", previousKey)))?.status, 401);
 });
