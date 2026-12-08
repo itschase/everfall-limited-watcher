@@ -43,6 +43,7 @@ internal static class TrayApp {
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2048,RecursionLimit=8 };
     [STAThread] public static int Main(string[] args) {
         if(args.Length!=0&&args[0]=="--apply-worker")return WindowsUpdateInstall.RunHelper(args);
+        if(args.Length!=0&&args[0]=="--self-test-update-ready")return WindowsUpdateInstall.SelfTestReadyHelper(args);
         if(args.Length==3&&args[0]=="--tray"&&args[1]=="--update-ready")updateLaunchNonce=args[2];
         testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
         if(testing) {
@@ -95,7 +96,9 @@ internal static class TrayApp {
         Button("Hide to tray",Hide,344,478,132);
         if(testing)return SelfTest();
         SetThreadExecutionState(0x80000001);
-        if(!startHidden)Show();StartRelay();
+        if(!startHidden)Show();
+        needsSetup=PairingDialog.NeedsSetup(PairFile,LegacyFile);
+        if(!BeginStartupUpdate(!needsSetup))StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
         if(updateLaunchNonce!=null)WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);
         updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromSeconds(30),TimeSpan.FromDays(1));
@@ -251,6 +254,22 @@ internal static class TrayApp {
     static void WebsiteStatus(string next,string historyKind) {
         if(websiteState!=next){websiteState=next;Log(historyKind);}
     }
+    static bool BeginStartupUpdate(bool fullyPaired) {
+        Version version;
+        if(!WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,WindowsUpdateInstall.AppVersion(),
+            fullyPaired,relay!=null,updateLaunchNonce!=null,out version))return false;
+        applyingUpdate=true;
+        needsSetup=false;
+        SetWindowText(settings,"Settings");
+        SetConnection("Checking a staged update",false);
+        System.Threading.Tasks.Task.Run(()=>{
+            bool started=WindowsUpdateInstall.TryPrepareHelper(AppDomain.CurrentDomain.BaseDirectory,version,
+                ()=>!exiting&&!pairingDialog&&relay==null,
+                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}));
+            if(!started&&!exiting)Post(()=>{applyingUpdate=false;StartRelay();});
+        });
+        return true;
+    }
     static void BeginApplyUpdate() {
         if(testing||exiting||applyingUpdate||checkingUpdates||pairingDialog||stagedVersion==null)return;
         if(MessageBox(hwnd,"Verify and install the staged Windows update? Presence may briefly reconnect; store checks and release alerts continue.",
@@ -269,6 +288,10 @@ internal static class TrayApp {
     }
     static void CheckForUpdates(bool interactive,Action<string> done=null) {
         if(testing||exiting||(!interactive&&done==null&&pairingDialog))return;
+        if(applyingUpdate) {
+            if(done!=null)done("A verified update is being prepared. Please wait.");
+            return;
+        }
         if(checkingUpdates) {
             if(done!=null)done("An update check is already in progress.");
             return;
@@ -318,7 +341,7 @@ internal static class TrayApp {
         }
     }
     static void StartRelay(bool operatorRequested=true) {
-        if(testing||exiting)return;
+        if(testing||exiting||applyingUpdate)return;
         CancelRestart();
         if(operatorRequested)recovery=new RuntimeRecovery();
         if(relay!=null){relay.Dispose();relay=null;}
@@ -421,6 +444,8 @@ internal static class TrayApp {
         if(!TestRuntimeRecovery())return 25;
         if(!WindowsReleaseUpdates.SelfTest(Root,Assembly.GetExecutingAssembly().Location))return 26;
         if(!WindowsUpdateInstall.TestTransaction(Root))return 28;
+        if(!WindowsUpdateInstall.TestStartupGate(Root))return 29;
+        if(!WindowsUpdateInstall.TestProcessHandshake(Root))return 30;
         string generated=PairingDialog.GenerateKey();
         if(generated.Length!=64 || generated==PairingDialog.GenerateKey())return 17;
         string testPath=Path.Combine(Root, "self-test-pairing.dpapi");

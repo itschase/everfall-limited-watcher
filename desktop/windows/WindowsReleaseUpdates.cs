@@ -41,7 +41,7 @@ internal static class WindowsReleaseUpdates {
         if(value is long)return (long)value;
         return -1;
     }
-    static Version StableVersion(string tag) {
+    internal static Version StableVersion(string tag) {
         if(tag==null||!Regex.IsMatch(tag,@"\Awindows-presence-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\z"))return null;
         Version version;
         return Version.TryParse(tag.Substring("windows-presence-v".Length),out version)?version:null;

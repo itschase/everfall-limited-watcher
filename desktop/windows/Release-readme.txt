@@ -45,7 +45,9 @@ sleep. The display can still sleep; shutdown and manual sleep still work.
 UPDATES
 Settings displays the installed version and offers Check for updates.
 Automatic checks verify and stage only official Windows GitHub releases.
-Choose Apply verified update in the tray to approve a short presence
-restart. Credentials, history and release alerts are not changed.
+The app applies a previously staged update on its next clean launch before
+presence starts. It never restarts the active relay for an automatic check.
+Choose Apply verified update in the tray if you prefer to apply sooner.
+Credentials, history and release alerts are not changed.
 
 Source: https://github.com/itschase/everfall-limited-watcher

@@ -39,6 +39,37 @@ internal static class WindowsUpdateInstall {
             using(var ready=EventWaitHandle.OpenExisting(Name("launched",nonce)))ready.Set();
         } catch(WaitHandleCannotBeOpenedException) {}
     }
+    internal static bool TryClaimStartupUpdate(string root,Version installed,bool fullyPaired,bool receiverStarted,bool updateRelaunch,out Version claimed) {
+        claimed=null;
+        if(!fullyPaired||receiverStarted||updateRelaunch)return false;
+        try {
+            root=WindowsReleaseUpdates.RequireNormalTree(root);
+            string updates=Path.Combine(root,"Updates");
+            if(!SafeExistingDirectory(updates))return false;
+            Version selected=null;
+            foreach(string ready in Directory.EnumerateDirectories(updates,"Ready-*",SearchOption.TopDirectoryOnly)) {
+                if(!SafeExistingDirectory(ready))continue;
+                string name=Path.GetFileName(ready);
+                var version=WindowsReleaseUpdates.StableVersion("windows-presence-v"+name.Substring(6));
+                if(version==null||version.CompareTo(installed)<=0)continue;
+                string zip=Path.Combine(ready,"EF-Limited-Presence-"+version+"-windows-x64.zip");
+                if(!SafeExistingFile(zip))continue;
+                var size=new FileInfo(zip).Length;
+                if(size<=0||size>16*1024*1024)continue;
+                if(selected==null||version.CompareTo(selected)>0)selected=version;
+            }
+            if(selected==null)return false;
+            // The marker only schedules one attempt. Presence doesn't stop based on local metadata:
+            // the helper independently fetches GitHub's trusted digest before commit.
+            string attempt=Path.Combine(updates,"auto-attempt-"+selected+".marker");
+            using(var file=new FileStream(attempt,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                file.WriteByte(1);
+                file.Flush(true);
+            }
+            claimed=selected;
+            return true;
+        } catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
+    }
     internal static bool TryPrepareHelper(string appRoot,Version version,Func<bool> canCommit,Action beginQuit) {
         string temp=null;
         try {
@@ -52,7 +83,16 @@ internal static class WindowsUpdateInstall {
             using(var helper=Process.Start(new ProcessStartInfo(temp,"--apply-worker "+Arg(root)+" "+
                 Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+nonce+" "+version)
                 {UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=updates})) {
-                if(helper==null||!prepared.WaitOne(TimeSpan.FromSeconds(55))||!canCommit())return false;
+                if(helper==null)return false;
+                using(var failed=new ManualResetEvent(false)) {
+                    helper.EnableRaisingEvents=true;
+                    EventHandler notice=(s,e)=>{try{failed.Set();}catch(ObjectDisposedException){}};
+                    helper.Exited+=notice;
+                    try {
+                        if(helper.HasExited||WaitHandle.WaitAny(new WaitHandle[]{prepared,failed},TimeSpan.FromSeconds(55))!=0||
+                            helper.HasExited||!canCommit())return false;
+                    } finally{helper.Exited-=notice;}
+                }
                 commit.Set();
                 beginQuit();
                 return true;
@@ -76,7 +116,8 @@ internal static class WindowsUpdateInstall {
             using(var parent=Process.GetProcessById(pid))
             using(var prepared=EventWaitHandle.OpenExisting(Name("prepared",nonce)))
             using(var commit=EventWaitHandle.OpenExisting(Name("commit",nonce))) {
-                if(!String.Equals(parent.MainModule.FileName,target,StringComparison.OrdinalIgnoreCase))return 2;
+                if(!String.Equals(parent.MainModule.FileName,target,StringComparison.OrdinalIgnoreCase)||!SafeExistingFile(target))return 2;
+                string oldDigest=WindowsReleaseUpdates.FileDigest(target);
                 var fresh=WindowsReleaseUpdates.CheckAndStage(root,AppVersion());
                 if(fresh.Release==null||!fresh.Release.Version.Equals(expected))return 3;
                 string transaction=Path.Combine(root,"Updates","Transaction-"+nonce);
@@ -97,8 +138,10 @@ internal static class WindowsUpdateInstall {
                     bool owned=false;
                     try {
                         try{owned=mutex.WaitOne(4000);}catch(AbandonedMutexException){owned=true;}
-                        if(!owned||!SafeExistingFile(target)||!SafeExistingDirectory(workingRuntime)||Directory.Exists(runtime))return 3;
-                        outcome=InstallAtomic(target,runtime,workingExe,workingRuntime,transaction,
+                        if(!owned)return 3; // Another instance holds the app lock; do not touch its files.
+                        if(!SafeExistingFile(target)||WindowsReleaseUpdates.FileDigest(target)!=oldDigest)outcome=Outcome.RecoveryRequired;
+                        else if(!SafeExistingDirectory(workingRuntime)||Directory.Exists(runtime))outcome=Outcome.Restored;
+                        else outcome=InstallAtomic(target,runtime,workingExe,workingRuntime,transaction,
                             () => {
                                 // The new instance needs to take the normal tray mutex itself.
                                 mutex.ReleaseMutex();owned=false;
@@ -121,12 +164,12 @@ internal static class WindowsUpdateInstall {
             return 3; // Running app not modified if failure happened before commit.
         }
     }
-    static bool LaunchAndWait(string target,string nonce) {
+    static bool LaunchAndWait(string target,string nonce,bool? fixture=null) {
         using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,Name("launched",nonce)))
-        using(var next=Process.Start(new ProcessStartInfo(target,"--tray --update-ready "+nonce)
+        using(var next=Process.Start(new ProcessStartInfo(target,fixture.HasValue?"--self-test-update-ready "+nonce+" "+(fixture.Value?"true":"false"):"--tray --update-ready "+nonce)
             {UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target)})) {
             if(next==null)return false;
-            if(ready.WaitOne(TimeSpan.FromSeconds(12))&&!next.HasExited)return true;
+            if(ready.WaitOne(TimeSpan.FromSeconds(fixture.HasValue?1:12))&&!next.HasExited)return true;
             if(!next.HasExited){try{next.Kill();next.WaitForExit(5000);}catch(InvalidOperationException){}}
             return false;
         }
@@ -170,6 +213,43 @@ internal static class WindowsUpdateInstall {
         }
         if(runtimePublished)try{Directory.Move(destinationRuntime,sourceRuntime);}catch(IOException){}
         return Outcome.Restored;
+    }
+    internal static bool TestStartupGate(string isolatedRoot) {
+        string fixture=Path.Combine(isolatedRoot,"update-gate-"+Guid.NewGuid().ToString("N"));
+        string updates=Path.Combine(fixture,"Updates");
+        Directory.CreateDirectory(updates);
+        foreach(string version in new[]{"1.0.0","1.2.0","1.3.0","1.4.0-beta"}) {
+            string ready=Path.Combine(updates,"Ready-"+version);
+            Directory.CreateDirectory(ready);
+            File.WriteAllText(Path.Combine(ready,"EF-Limited-Presence-"+version+"-windows-x64.zip"),"offline pending fixture");
+        }
+        var current=new Version(1,2,0);
+        Version claimed;
+        if(TryClaimStartupUpdate(fixture,current,false,false,false,out claimed)||
+           TryClaimStartupUpdate(fixture,current,true,true,false,out claimed)||
+           TryClaimStartupUpdate(fixture,current,true,false,true,out claimed)||
+           TryClaimStartupUpdate(fixture,new Version(1,3,0),true,false,false,out claimed))return false;
+        if(!TryClaimStartupUpdate(fixture,current,true,false,false,out claimed)||claimed.ToString()!="1.3.0")return false;
+        if(TryClaimStartupUpdate(fixture,current,true,false,false,out claimed))return false;
+        string next=Path.Combine(updates,"Ready-1.4.0");
+        Directory.CreateDirectory(next);
+        File.WriteAllText(Path.Combine(next,"EF-Limited-Presence-1.4.0-windows-x64.zip"),"different offline pending fixture");
+        return TryClaimStartupUpdate(fixture,current,true,false,false,out claimed)&&claimed.ToString()=="1.4.0";
+    }
+    internal static int SelfTestReadyHelper(string[] args) {
+        if(args.Length!=3||!ValidNonce(args[1])||Path.GetFileName(Assembly.GetExecutingAssembly().Location)!="UpdateFixture.exe")return 2;
+        if(args[2]=="false")return 1;
+        using(var started=EventWaitHandle.OpenExisting(Name("launched",args[1])))started.Set();
+        Thread.Sleep(2500);
+        return 0;
+    }
+    internal static bool TestProcessHandshake(string isolatedRoot) {
+        string fixture=Path.Combine(isolatedRoot,"update-probe-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fixture);
+        string app=Path.Combine(fixture,"UpdateFixture.exe");
+        File.Copy(Assembly.GetExecutingAssembly().Location,app);
+        return LaunchAndWait(app,Guid.NewGuid().ToString("N"),true)&&
+               !LaunchAndWait(app,Guid.NewGuid().ToString("N"),false);
     }
     internal static bool TestTransaction(string isolatedRoot) {
         foreach(bool launchSuccess in new[]{true,false}) {
