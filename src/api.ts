@@ -509,10 +509,13 @@ export async function handleApiRequest(
   }
 
   // Return only the final Discord packet. No settings or Discord token leave this Worker.
-  if (method === "GET" && url.pathname === "/api/bot/discord-activity") {
-    if (!await authorizePresenceRelay(request.headers.get("Authorization"), env.DISCORD_BOT_TOKEN)) {
-      return json({ ok: false, error: "Unauthorized." }, 401);
+  if ((method === "GET" || method === "HEAD") && url.pathname === "/api/bot/discord-activity") {
+    const authorized = await authorizePresenceRelay(request.headers.get("Authorization"), method, env);
+    if (method === "HEAD") {
+      // Pairing only: no database, Durable Object, or Discord requests.
+      return new Response(null, { status: authorized ? 204 : 401, headers: { "Cache-Control": "no-store" } });
     }
+    if (!authorized) return json({ ok: false, error: "Unauthorized." }, 401);
     try {
       const db = getD1Database(env);
       if (!db) return json({ ok: false, error: "Discord activity is temporarily unavailable." }, 503);

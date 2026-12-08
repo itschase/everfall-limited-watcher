@@ -1,0 +1,34 @@
+# EF Limited Presence for Windows
+
+This optional app keeps the EF Limited bot's **profile activity** in sync with the website. It does not receive shop events, send channel alerts, change guild settings, or affect store checks. The website still decides the text and when to show activity. When it is available, the app checks for changes every two minutes; it uses no Cloudflare Gateway Durable Object.
+
+## Build and open
+
+Requires Windows with .NET Framework 4.x and Node.js 22+ installed under Program Files. From this repository, run:
+
+```powershell
+.\desktop\windows\Build-PresenceTray.ps1 -OutputDirectory 'D:\Platforms\Windows Applications\EF Limited Presence'
+```
+
+Quit the running tray app before upgrading. Open `EF Limited Presence.exe` from the top-level directory. Its supporting files go under `Runtime`; Windows-encrypted credentials and local status go under `Data`. Keep the `Data` directory across upgrades. Do not add it, credentials, executables, or status files to Git. Windows login startup is optional: add a shortcut to the executable with the `--tray` argument to your Startup folder, or use your normal Windows startup manager. The startup argument hides the window without opening the setup prompt. Closing/minimizing hides the window; **Quit** in the tray stops only presence. While the app is open it asks Windows not to idle-sleep without keeping the display on; manual sleep, system policies and shutdown can still interrupt it.
+
+## Package a standalone release
+
+Run `.\desktop\windows\Package-PresenceTray.ps1 -OutputDirectory <directory>` from the checkout. The script uses a fresh staging folder, audits the five allowed ZIP entries, and writes a SHA-256 checksum file beside the archive. Upload only the ZIP and checksum to GitHub Releases; do not upload the staging folder or an already configured installation.
+
+## Using the tray app
+
+The main window shows only Discord connection status, website activity, and recent changes. The history view retains the latest 60 changes on this PC. It stores timestamps and a fixed event label, not credentials, activity text, IDs, or duplicate website polls.
+
+On first launch, an unconfigured installation opens guided setup. Existing legacy installs can keep working while you choose **Finish setup**. After successful pairing, use **Settings** for connection checks, rotation, and reset. Settings never displays saved keys or bot tokens.
+
+## Pair this website
+
+1. Open **Setup** in the app or tray menu. In a new installation, provide the existing EF Limited **Discord bot token** from your secure store. In an upgraded installation, leave the field blank to reuse the saved bot token. The bot token is only sent to Discord.
+2. Choose **Generate gateway key** to make a random 256-bit pairing key. In [Cloudflare Workers & Pages](https://dash.cloudflare.com/), open the **Everfall Limited Watcher** Worker → **Settings** → **Variables and Secrets**, and add it as a **Secret** named `EF_PRESENCE_RELAY_KEY`. Do not use a plain variable or reuse the Discord bot token or an Intendant key. Apply the Worker setting before pairing; never paste the key into GitHub or chat.
+3. Choose **Verify and save**. The app proves control of the new key to the Watcher endpoint (no database access), and verifies the bot identity at Discord, before replacing the Windows-encrypted settings. A failed check leaves the prior local credentials intact. On startup it checks the website proof again; every activity read is authenticated. If a paired key is denied, the app never retries with the Discord bot token.
+4. After verifying the app shows the website was read, set `EF_PRESENCE_RELAY_LEGACY=false` on the Worker (a non-secret setting). This disables compatibility for older installations that sign with the bot token. Deploying the code alone does not disable existing applications.
+
+To rotate, reopen **Setup**, generate a replacement, update the Worker Secret, and verify/save. To avoid an interruption between the Worker update and the local switch, stage the current (old) key from your secure store as `EF_PRESENCE_RELAY_PREVIOUS_KEY` while changing the current primary secret, then remove the previous secret immediately after the new app confirms a read. If the old key is compromised, skip the overlap and rotate immediately.
+
+Use **Settings → Reset pairing** to remove only this PC’s encrypted website key. The app preserves the Discord bot token, stops the relay, and requires another verified pairing rather than falling back to legacy authentication. Reset does not revoke the Worker Secret; rotate or remove it in Cloudflare if necessary. Losing a website key does not require resetting the Discord bot token.
