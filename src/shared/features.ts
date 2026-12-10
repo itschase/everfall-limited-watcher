@@ -120,6 +120,42 @@ export function normalizeWhitespace(text: string): string {
     .trim();
 }
 
+const PLACEHOLDER_DESCRIPTION = /^(?:a new limited edition vehicle is now available on the everfall store!|limited-edition vehicle listing on everfall store\.)$/i;
+
+export function isMissingListingDescription(value: unknown): boolean {
+  return typeof value !== "string" || !value.trim() || PLACEHOLDER_DESCRIPTION.test(value.trim());
+}
+
+// Recognize new concrete capabilities only in an explicitly labelled list. Do not turn
+// ordinary marketing prose, policy, purchase terms, or speculative language into badges.
+function collectListedFeatures(description: string, existing: VehicleFeature[]): VehicleFeature[] {
+  let featureList = false;
+  const keys = new Set(existing.map(feature => feature.key));
+  const learned: VehicleFeature[] = [];
+  for (const raw of description.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^(?:vehicle\s+|key\s+|included\s+|custom\s+)?features\s*:?$/i.test(line)) {
+      featureList = true;
+      continue;
+    }
+    if (!featureList) continue;
+    const label = line.match(/^[-•*]\s+((?:custom|working|functional|adjustable|exclusive)\s+[a-z][a-z0-9 -]{2,38})$/i)?.[1]?.trim();
+    if (!label) {
+      if (/^[-•*]\s+/.test(line)) continue;
+      featureList = false;
+      continue;
+    }
+    if (/\b(?:no|not|none|without|optional|planned|soon|only|may|might|could|preview|options?|customi[sz]ations?|limited|sound|handling|effects?|upgrades?|appearance|liver(?:y|ies)|prices?|credits?|discount|refund|delivery|purchase|trading)\b/i.test(label)) continue;
+    const key = "listed_" + label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/_$/, "");
+    if (keys.has(key)) continue;
+    keys.add(key);
+    learned.push({ key, label: label[0].toUpperCase() + label.slice(1), icon: "tag", priority: 90 + learned.length, source: "extracted" });
+    if (learned.length >= 3) break;
+  }
+  return learned;
+}
+
 export function extractVehicleMetadata(
   _name: string,
   description: string,
@@ -132,7 +168,7 @@ export function extractVehicleMetadata(
   // 1. Quantity Limited (Priority 10)
   const quantityLimited =
     /\bquantity[\s-]+limited\b/i.test(cleanDesc) ||
-    /\blimited[\s-]+quantity\b/i.test(cleanDesc);
+    /\blimited[\s-]+(?:in[\s-]+)?quantity\b/i.test(cleanDesc);
   if (quantityLimited) {
     features.push({
       key: "quantity_limited",
@@ -145,11 +181,10 @@ export function extractVehicleMetadata(
   }
 
   // 2. Custom Sound (Priority 20)
-  const customSound =
-    /\bcustom\s+sound\b/i.test(cleanDesc) ||
-    /\bunique\s+(?:vehicle\s+|engine\s+)?sound\b/i.test(cleanDesc) ||
-    /\bsound\s+profile\b/i.test(cleanDesc) ||
-    /\bengine\s+sound\b/i.test(cleanDesc);
+  const customSound = cleanDesc.split(/[\n.;!?]+/).some(clause =>
+    !/\b(?:no|not|without|stock|default|standard|planned|soon|optional)\b/i.test(clause) &&
+    /\b(?:custom|unique|bespoke|tuned)\s+(?:(?:vehicle|engine|exhaust|motor)\s+)?(?:sound(?:s|\s+profile)?|audio)\b/i.test(clause)
+  );
   if (customSound) {
     features.push({
       key: "custom_sound",
@@ -167,10 +202,10 @@ export function extractVehicleMetadata(
   let customOptionsLabel: string | null = null;
 
   const overMatch = cleanDesc.match(
-    /(?:(over|more\s+than|at\s+least)\s+)(\d+)\s*(?:\+\s*)?(?:cosmetic\s+)?(?:customization|custom)\s+options?/i
+    /(?:(over|more\s+than|at\s+least)\s+)(\d+)\s*(?:\+\s*)?(?:cosmetic\s+)?(?:(?:customi[sz]ation|custom)\s+options?|customi[sz]ations?|cosmetics?)/i
   );
   const plusOrExactMatch = cleanDesc.match(
-    /(\d+)(\+)?\s*(?:cosmetic\s+)?(?:customization|custom)\s+options?/i
+    /(\d+)(\+)?\s*(?:cosmetic\s+)?(?:(?:customi[sz]ation|custom)\s+options?|customi[sz]ations?|cosmetics?)/i
   );
 
   if (overMatch) {
@@ -206,7 +241,7 @@ export function extractVehicleMetadata(
         source: "extracted",
       });
     }
-  } else if (/\b(?:cosmetic\s+)?customi[sz]ation\b/i.test(lower)) {
+  } else if (/\b(?:cosmetic\s+)?customi[sz]ations?\b/i.test(lower)) {
     customOptionsLabel = "Custom Options";
     features.push({
       key: "custom_options",
@@ -235,7 +270,10 @@ export function extractVehicleMetadata(
     });
   }
 
-  if (/\b(?:custom|unique|bespoke)\s+handling\b/i.test(cleanDesc)) {
+  const hasPresentFeature = (pattern: RegExp) => cleanDesc.split(/[\n.;!?]+/).some(clause =>
+    pattern.test(clause) && !/\b(?:coming soon|planned|not included|no|without|might|may be added|optional)\b/i.test(clause)
+  );
+  if (hasPresentFeature(/\b(?:custom|unique|bespoke)\s+handling\b/i)) {
     features.push({
       key: "custom_handling",
       label: "Custom Handling",
@@ -246,7 +284,7 @@ export function extractVehicleMetadata(
     });
   }
 
-  if (/\bspecial\s+effects?\b|\bparticle\s+effects?\b|\bexhaust\s+flames?\b/i.test(cleanDesc)) {
+  if (hasPresentFeature(/\bspecial\s+effects?\b|\bparticle\s+effects?\b|\bexhaust\s+flames?\b/i)) {
     features.push({
       key: "special_effects",
       label: "Special Effects",
@@ -257,7 +295,7 @@ export function extractVehicleMetadata(
     });
   }
 
-  if (/\bexclusive\s+upgrades?\b/i.test(cleanDesc)) {
+  if (hasPresentFeature(/\bexclusive\s+upgrades?\b/i)) {
     features.push({
       key: "exclusive_upgrades",
       label: "Exclusive Upgrades",
@@ -268,7 +306,7 @@ export function extractVehicleMetadata(
     });
   }
 
-  if (/\bunique\s+appearance\b|\bexclusive\s+livery\b/i.test(cleanDesc)) {
+  if (hasPresentFeature(/\bunique\s+appearance\b|\bexclusive\s+livery\b/i)) {
     features.push({
       key: "unique_appearance",
       label: "Unique Appearance",
@@ -299,6 +337,7 @@ export function extractVehicleMetadata(
     deliveryInfo = "Automatically delivered to your garage.";
   }
 
+  features.push(...collectListedFeatures(cleanDesc, features));
   features.sort((a, b) => a.priority - b.priority);
 
   const shortSummary = buildConciseSummary({
@@ -458,9 +497,15 @@ export function resolveListingPresentation(
   const hasFeaturesOverride = Array.isArray(override?.featuresOverride);
   const hiddenSet = new Set(override?.hiddenFeatureKeys || []);
 
+  const fullDescription = hasFullDescOverride
+    ? normalizeWhitespace(override!.fullDescription!)
+    : sourceDescription;
+  const effectiveExtraction = hasFullDescOverride
+    ? extractVehicleMetadata(sourceName, fullDescription, sourceUrl)
+    : extracted;
   const rawFeatures = hasFeaturesOverride
     ? (override!.featuresOverride || [])
-    : extracted.features;
+    : effectiveExtraction.features;
 
   const normalizedFeatures: VehicleFeature[] = rawFeatures
     .filter((f) => f && f.key && f.label && !hiddenSet.has(f.key))
@@ -474,10 +519,6 @@ export function resolveListingPresentation(
     normalizedFeatures.sort((a, b) => a.priority - b.priority);
   }
 
-  const fullDescription = hasFullDescOverride
-    ? normalizeWhitespace(override!.fullDescription!)
-    : sourceDescription;
-
   const shortDescription = hasShortDescOverride
     ? normalizeWhitespace(override!.shortDescription!)
     : hasFeaturesOverride
@@ -490,7 +531,7 @@ export function resolveListingPresentation(
           features: normalizedFeatures,
           fallbackDescription: fullDescription,
         })
-      : extracted.shortSummary;
+      : effectiveExtraction.shortSummary;
 
   const hasOverrides = Boolean(
     override &&
@@ -516,8 +557,8 @@ export function resolveListingPresentation(
       shortDescription,
       fullDescription,
       features: normalizedFeatures,
-      tradingRestriction: extracted.tradingRestriction,
-      deliveryInfo: extracted.deliveryInfo,
+      tradingRestriction: effectiveExtraction.tradingRestriction,
+      deliveryInfo: effectiveExtraction.deliveryInfo,
       hasOverrides,
     },
   };

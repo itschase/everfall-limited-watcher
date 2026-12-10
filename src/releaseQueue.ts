@@ -1,3 +1,4 @@
+import { isMissingListingDescription } from "./shared/features";
 import { getD1Database } from "./d1";
 import { getGuildConfig, getTrackedListingMessage, markListingSentToGuild } from "./kv";
 import { refreshPresenceAfterCheck } from "./presenceEvents";
@@ -25,8 +26,11 @@ function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan) {
   const listings = new Map(previous.map(listing => [listing.id, listing]));
   for (const listing of scan.result.listings) {
     if (!/^\d{1,64}$/.test(listing.id)) continue;
+    const previousDescription = listings.get(listing.id)?.description;
+    const description = previousDescription && !isMissingListingDescription(previousDescription) && isMissingListingDescription(listing.description)
+      ? previousDescription : listing.description;
     listings.set(listing.id, {
-      id: listing.id, name: listing.name.slice(0, 140), description: listing.description.slice(0, 2500),
+      id: listing.id, name: listing.name.slice(0, 140), description: description.slice(0, 2500),
       images: [...new Set(listing.images.filter(url => url.length <= 2048 && /^https:\/\//i.test(url)))].slice(0, 10),
       detectedAt: listings.get(listing.id)?.detectedAt ?? scan.observedAt,
       verifiedAt: scan.observedAt,
