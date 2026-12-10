@@ -36,6 +36,39 @@ class ScraperPricingTests(unittest.TestCase):
                 self.assertEqual(listing["name"], "Store vehicle")
                 self.assertEqual(listing["price"], {"amount": 65.5, "currency": "USD"})
 
+    def test_full_description_and_visible_package_price_take_useful_paths(self):
+        html = """
+        <meta content="A short share preview" property="og:description">
+        <h1>Fixture vehicle</h1>
+        <section class="package-description">
+          <p>Limited in quantity &amp; available for collectors.</p>
+          <p>Custom engine sound profile and 12 cosmetic customizations.</p>
+          <h3>Features:</h3><ul><li>Working retractable spoiler</li><li>Functional dash display</li></ul>
+          <script>Should never become listing prose.</script>
+        </section>
+        <div class="package-price"><del>USD 59.99</del><strong>$44.99</strong> USD</div>
+        <footer>Basket total: USD 88.00</footer>
+        """
+        with patch.object(monitor, "fetch_page", return_value=(200, html, "https://store.everfallcommunity.com")):
+            listing = monitor.parse_package_details("800001")
+        self.assertIn("Limited in quantity & available for collectors.", listing["description"])
+        self.assertIn("Custom engine sound profile and 12 cosmetic customizations.", listing["description"])
+        self.assertIn("- Functional dash display", listing["description"])
+        self.assertNotIn("share preview", listing["description"])
+        self.assertNotIn("Should never", listing["description"])
+        self.assertNotIn("Basket total", listing["description"])
+        self.assertEqual(listing["price"], {"amount": 44.99, "currency": "USD"})
+
+    def test_visible_amount_without_currency_or_conflicting_amounts_stays_unknown(self):
+        for html in [
+            '<div class="package-price">$44.99</div>',
+            '<div class="package-price">USD 44.99</div><div class="package-price">USD 50</div>',
+            '<div class="package-price">USD 44.99 CAD</div>',
+            '<aside><span class="price">USD 44.99</span></aside>',
+        ]:
+            with self.subTest(html=html), patch.object(monitor, "fetch_page", return_value=(200, html, "fixture")):
+                self.assertNotIn("price", monitor.parse_package_details("800001"))
+
     def test_missing_and_blocked_prices_are_omitted(self):
         for status, html in [(200, "<h1>No price</h1>"), (403, "Just a moment...")]:
             with patch.object(monitor, "fetch_page", return_value=(status, html, "https://store.everfallcommunity.com")):

@@ -19,7 +19,7 @@ import uuid
 from typing import Any
 
 from scrapling.fetchers import StealthyFetcher
-from listing_price import extract_listing_price
+from listing_content import extract_package_content
 
 PUBLIC_ORIGIN = os.environ.get(
     "PUBLIC_ORIGIN", "https://everfall-limited-watcher.itschase.workers.dev"
@@ -119,21 +119,7 @@ def parse_package_details(pkg_id: str) -> dict[str, Any]:
         if not name:
             name = fallback["name"]
 
-        og_desc = re.search(
-            r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
-            pkg_html,
-            re.IGNORECASE,
-        )
-        meta_desc = re.search(
-            r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
-            pkg_html,
-            re.IGNORECASE,
-        )
-        description = decode_text(
-            og_desc.group(1)
-            if og_desc
-            else (meta_desc.group(1) if meta_desc else fallback["description"])
-        )
+        description, price = extract_package_content(pkg_html)
 
         images: list[str] = []
         seen_imgs: set[str] = set()
@@ -157,7 +143,6 @@ def parse_package_details(pkg_id: str) -> dict[str, Any]:
                 if len(images) >= 10:
                     break
 
-        price = extract_listing_price(pkg_html)
         return {
             "id": pkg_id,
             "name": name,

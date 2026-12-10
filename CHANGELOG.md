@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 - Restore full listing metadata from store package pages
+
+- Read store description bodies and explicit package prices, retain meaningful archived text when a later scan contains only a placeholder, and derive automatic badges from the displayed full description without replacing manual badge edits.
+
 ## 2026-12-08 - Pair the Windows presence app with a separate key
 
 - Publish reproducible Windows tray source with encrypted, verified setup and independent website-key rotation. Leave the old signer available until the operator completes migration, and keep release alerts independent.
@@ -449,6 +453,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.10.1 | 2026-12-10 | More complete vehicle listings
+
+New vehicle cards and alerts can pick up more of the store's listing details automatically.
+
+### Fixes
+
+- Read full vehicle descriptions and show a price when the store provides one with a clear currency.
+- Recognize more ways the store describes custom sound, customization counts, and other listed features. Manual edits still take priority.
 
 ## 2026.12.08.1 | 2026-12-08 | Easier Windows presence setup
 

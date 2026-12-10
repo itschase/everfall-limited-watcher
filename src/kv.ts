@@ -13,7 +13,7 @@ import {
   PresentationConfigBundle,
   WidgetTemplateConfig,
 } from "./shared/presentation";
-import { VehicleMetadataOverride } from "./shared/features";
+import { isMissingListingDescription, type VehicleMetadataOverride } from "./shared/features";
 import {
   ensureD1Schema,
   ensureDomainMigrated,
@@ -938,6 +938,9 @@ export async function upsertListingRecord(
         ? existing.payload
         : { ...(existing?.payload || {}), ...payload };
 
+    if (isMissingListingDescription(mergedPayload.description) && !isMissingListingDescription(existing?.payload?.description)) {
+      mergedPayload.description = existing!.payload.description;
+    }
     const existingImages: string[] = Array.isArray(existing?.payload?.images)
       ? existing.payload.images
       : [];
@@ -1046,6 +1049,9 @@ export async function upsertListingRecord(
       ? existing.payload
       : { ...(existing?.payload || {}), ...payload };
 
+  if (isMissingListingDescription(mergedPayload.description) && !isMissingListingDescription(existing?.payload?.description)) {
+    mergedPayload.description = existing!.payload.description;
+  }
   const existingImages: string[] = Array.isArray(existing?.payload?.images)
     ? existing.payload.images
     : [];

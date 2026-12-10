@@ -24,6 +24,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify store package parsing offline
+        run: python3 -m unittest discover -s scripts -p 'test_scraper_pricing.py'
+
       - name: Typecheck
         run: npm run lint
 
