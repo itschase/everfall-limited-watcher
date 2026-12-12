@@ -86,7 +86,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="w-full min-w-0 border-t border-border bg-background">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mx-auto grid max-w-7xl items-start gap-4 px-4 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6 lg:px-8">
+          <div className="min-w-0 space-y-2">
           <div className="text-sm font-semibold">Everfall Limited Watcher</div>
           {site.footerText && (
             <p className="max-w-prose text-xs text-muted-foreground">
@@ -97,10 +98,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             links={site.navigation}
             placement="footer"
             user={user}
-            className="flex flex-wrap items-center gap-1"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1"
           />
+          </div>
           {site.showCreatorFooter && creator && (
-            <CreatorProfileCard creator={creator} />
+            <CreatorProfileCard creator={creator} className="justify-self-start sm:justify-self-end" />
           )}
         </div>
       </footer>
