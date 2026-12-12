@@ -13,6 +13,8 @@ run_worker_first = true
 # Production environment (deployed on push to master / main)
 # NOTE: Never place secret values (DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, CRON_SECRET) in this file.
 [vars]
+EF_BOT_BANNER_ENABLED = "true"
+EF_BOT_BANNER_INITIAL_IDS = "7872442,7872444"
 DISCORD_PROFILE_ACTIVITY_PAUSED = "true"
 DISCORD_APPLICATION_ID = "1571958001928245378"
 DISCORD_CLIENT_ID = "1571958001928245378"

@@ -131,7 +131,8 @@ import { getPresenceSnapshot } from "./presenceSnapshot";
 import { authorizePresenceRelay } from "./presenceRelayAuth";
 import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
-import { readQueuedPublicStock, readReleaseQueueStatus, verifiedQueueDropCount } from "./releaseQueueClient";
+import type { PublishedBotBanner } from "./botBanner";
+import { readQueuedPublicStock, readReleaseQueueStatus, releaseQueueRequest, verifiedQueueDropCount } from "./releaseQueueClient";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -500,6 +501,11 @@ export async function handleApiRequest(
       scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
       publicOrigin: resolvePublicOrigin(env, origin),
     });
+  }
+
+  if (method === "GET" && url.pathname === "/api/public/bot-banner") {
+    const banner = await releaseQueueRequest<PublishedBotBanner | null>(env, "/bot-banner").catch(() => null);
+    return banner ? json(banner) : json({ error: "No bot drop banner has been confirmed." }, 404);
   }
 
   if (method === "GET" && url.pathname === "/api/public/current-vehicle-ids") {

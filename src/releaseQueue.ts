@@ -1,3 +1,4 @@
+import { botBannerEnabled, initialBotBannerJob, publishBotBanner, selectBotBannerListings, type BotBannerJob, type PublishedBotBanner } from "./botBanner";
 import { isMissingListingDescription } from "./shared/features";
 import { getD1Database } from "./d1";
 import { getGuildConfig, getTrackedListingMessage, markListingSentToGuild } from "./kv";
@@ -21,6 +22,10 @@ const TIMING = "timing";
 const PUBLIC_STOCK = "public-stock:v3";
 const PRIOR_PUBLIC_STOCK = "public-stock:v2";
 const PUBLIC_LIMIT = 10;
+const BOT_BANNER_JOB = "bot-banner:job";
+const BOT_BANNER_PUBLISHED = "bot-banner:published";
+const BOT_BANNER_RETRY_MS = 120_000;
+const BOT_BANNER_MAX_ATTEMPTS = 4;
 
 function mergePublicStock(previous: QueuedPublicListing[], scan: StoreScan) {
   const listings = new Map(previous.map(listing => [listing.id, listing]));
@@ -293,7 +298,38 @@ export class ReleaseQueue {
         if (destination) job.deliveries.push({ destination, guildId: routeKey.slice(DESTINATION.length), listingId: listing.id });
       }
     }
-    await this.storage.put({ [KNOWN]: [...known], [key]: job });
+    const changes: Record<string, unknown> = { [KNOWN]: [...known], [key]: job };
+    if (botBannerEnabled(this.env) && newListings.length) {
+      const listings = selectBotBannerListings(newListings);
+      const previous = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
+      if (listings.length && (!previous || job.scan.observedAt > previous.observedAt)) {
+        changes[BOT_BANNER_JOB] = { listings, observedAt: job.scan.observedAt, attempts: 0, nextAttemptAt: 0 } satisfies BotBannerJob;
+      }
+    }
+    await this.storage.put(changes);
+  }
+
+  private async updateBotBanner() {
+    if (!botBannerEnabled(this.env)) return;
+    let job = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
+    if (!job) {
+      const rows = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK) ?? [];
+      job = initialBotBannerJob(this.env.EF_BOT_BANNER_INITIAL_IDS, rows, Date.now()) ?? undefined;
+      if (!job) return;
+    }
+    if (job.done || job.nextAttemptAt > Date.now()) return;
+    // Claim a bounded attempt before rendering. An isolate restart cannot drive an unbounded upload loop.
+    const attempts = job.attempts + 1;
+    job = { ...job, attempts, nextAttemptAt: Date.now() + BOT_BANNER_RETRY_MS, done: attempts >= BOT_BANNER_MAX_ATTEMPTS };
+    await this.storage.put(BOT_BANNER_JOB, job);
+    if (!job.done) await this.wake(BOT_BANNER_RETRY_MS);
+    try {
+      const published = await publishBotBanner(this.env, job.listings);
+      await this.storage.put({ [BOT_BANNER_PUBLISHED]: published, [BOT_BANNER_JOB]: { ...job, done: true, listings: [] } });
+      console.info("Bot drop banner updated", { listingIds: published.listingIds });
+    } catch {
+      console.warn("Bot drop banner was not confirmed", { attempts, willRetry: !job.done });
+    }
   }
 
   private async publishReleasePhase(scanKey: string, job: PendingScan) {
@@ -636,6 +672,7 @@ export class ReleaseQueue {
         await this.refreshDiscordWithoutArchive(continuityPresentation).catch(() => console.warn("Discord continuity refresh will retry"));
       }
     } finally {
+      await this.updateBotBanner().catch(() => console.warn("Bot drop banner processing unavailable"));
       const work = await this.status();
       if (!work.ready || work.historyPending || await this.storage.get(UPDATES) ||
         (await this.storage.list({ prefix: SUSPENDED, limit: 1 })).size) {
@@ -661,6 +698,9 @@ export class ReleaseQueue {
           item.detectedAt <= status.timing!.lastCheckedAt!).map(item => [item.id, item.detectedAt]));
         return { ...status, firstDetectedAt: dates.size === available.size ? Math.min(...dates.values()) : null };
       }));
+    }
+    if (request.method === "GET" && path === "/bot-banner") {
+      return Response.json(await this.storage.get<PublishedBotBanner>(BOT_BANNER_PUBLISHED) ?? null);
     }
     if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock(true)));
     if (request.method !== "POST") return new Response(null, { status: 404 });
