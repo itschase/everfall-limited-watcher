@@ -19,6 +19,22 @@ async function readPersonalLayout() {
   } finally { await handle.close(); }
 }
 
+async function readPersonalSellout() {
+  const folder = process.env.EF_PRESENCE_STATE_DIR;
+  if (!folder) return null;
+  const handle = await open(joinPath(folder, "personal-sellout.json"), "r");
+  try {
+    const bytes = Buffer.alloc(257);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+    return bytesRead <= 256 ? JSON.parse(bytes.toString("utf8", 0, bytesRead)) : null;
+  } finally { await handle.close(); }
+}
+
+function savePersonalSellout(sellout) {
+  const folder = process.env.EF_PRESENCE_STATE_DIR;
+  if (folder) writeFileSync(joinPath(folder, "personal-sellout.json"), JSON.stringify(sellout));
+}
+
 export const BOT_ID = "1571958001928245378";
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
 const activity = { since: null, activities: [{ name: "Everfall Limiteds", type: 3 }], status: "online", afk: false };
@@ -230,7 +246,8 @@ async function main() {
   }, notify: console.log });
   const syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
   const personal = process.env.EF_PRESENCE_PERSONAL === "1"
-    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, layout: readPersonalLayout, report: data => report("personal-drop", data) }).catch(() => {})
+    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, layout: readPersonalLayout, initialSellout: await readPersonalSellout().catch(() => null),
+      saveSellout: savePersonalSellout, report: data => report("personal-drop", data) }).catch(() => {})
     : Promise.resolve();
   try {
   let resume = null, attempts = 0;
