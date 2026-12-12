@@ -3,7 +3,7 @@ import test from "node:test";
 import { composeEventImage, decodeListingImage } from "../../eventImage";
 import { readAutomaticWidgetSlot, saveWidgetArtworkChoice, saveWidgetArtworkDefault, rememberDropWidgetSlots } from "../../widgetArtworkSource";
 import { widgetCompositeUrl } from "../../widgetArtwork";
-import { buildWidgetPayload, computeWidgetContentHash, DEFAULT_WIDGET_TEMPLATE } from "../presentation";
+import { buildCarDropPayload, buildWidgetPayload, computeWidgetContentHash, DEFAULT_IN_STOCK_TEMPLATE, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE, pickExactAnnouncementSlot } from "../presentation";
 
 function memoryMedia() {
   type Row = { bytes: Uint8Array; etag: string; customMetadata?: Record<string,string> };
@@ -61,4 +61,24 @@ test("future default does not change earlier listings or a recorded slot", async
   assert.equal(await readAutomaticWidgetSlot(env,"11"),undefined);
   assert.equal(await readAutomaticWidgetSlot(env,"12"),1);
   assert.equal(await readAutomaticWidgetSlot(env,"13"),2);
+});
+
+test("primary, custom and widget gallery modes select different photos on sold-out edits", () => {
+  const site = "https://watcher.example.test";
+  const zero = site+"/media/listings/11/0";
+  const three = site+"/media/listings/11/3";
+  const widget = site+"/media/widget-artwork/"+ "a".repeat(64) +".png";
+  const car = {id:"11",name:"Test",description:"Test",url:"https://store.everfallcommunity.com/package/11",images:[three,zero],isAvailable:false};
+  function image(mode: typeof DEFAULT_SOLD_OUT_TEMPLATE.galleryMode, soldOut = true) {
+    const payload = buildCarDropPayload({car:{...car,isAvailable:!soldOut},portalOrigin:site,
+      template:{...(soldOut?DEFAULT_SOLD_OUT_TEMPLATE:DEFAULT_IN_STOCK_TEMPLATE),galleryMode:mode,primaryImageSlot:3},
+      soldOutFeaturedArtworkUrl:widget});
+    return payload.components.find(node=>node.type===17)?.components.find((node:{type:number})=>node.type===12)?.items[0].media.url;
+  }
+  assert.equal(image("primary_only"),zero);
+  assert.equal(image("custom_slot"),three);
+  assert.equal(image("widget_slot"),widget);
+  assert.equal(image("widget_slot",false),widget);
+  assert.equal(image("none"),undefined);
+  assert.equal(pickExactAnnouncementSlot([three],"11",0),undefined);
 });

@@ -1,6 +1,6 @@
 import { generateEventPreview, type EventArtworkListing } from "./eventImage";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice, widgetArtworkDigest, widgetHeroKey } from "./widgetArtworkSource";
-import { selectOrderedWidgetRecords, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import { pickExactAnnouncementSlot, pickValidListingImage, selectOrderedWidgetRecords, usesAnnouncementWidgetArtwork, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 
 type MediaEnv = { MEDIA_BUCKET?: R2Bucket };
 
@@ -40,6 +40,16 @@ export async function widgetCompositeUrl(env: MediaEnv, records: BuildWidgetPayl
   return renderedWidgetImage(env, widgetArtworkRecords(records, template).map(record=>({
     id:record.id,images:record.payload?.images ?? [],widgetFallbackSlot:template.featuredImageSlot ?? 3,
   })), origin);
+}
+
+export async function announcementGalleryImage(env: MediaEnv, car: { id: string; images: string[]; isAvailable?: boolean }, template: AnnouncementTemplate | undefined, fallbackSlot: number, origin: string) {
+  if (template?.galleryMode === "none") return null;
+  const usesWidget = usesAnnouncementWidgetArtwork(template, car.isAvailable === false);
+  if (!usesWidget && car.isAvailable !== false) return undefined;
+  const slot = usesWidget ? fallbackSlot : template?.galleryMode === "custom_slot" ? template.primaryImageSlot || 0 : 0;
+  if (!usesWidget) return pickExactAnnouncementSlot(car.images, car.id, slot) ?? null;
+  return (await singleSoldOutArtworkUrl(env, car.id, car.images, slot, origin)) ??
+    pickValidListingImage(car.images, slot, { listingId: car.id });
 }
 
 export async function singleSoldOutArtworkUrl(env: MediaEnv, id: string, images: string[], slot: number, origin: string) {

@@ -107,7 +107,7 @@ export interface AnnouncementTemplate {
   soldOutLabel?: string;
   sectionOrder?: AnnouncementSectionKey[];
   customSections?: TemplateCustomSection[];
-  galleryMode: "all_gallery" | "primary_only" | "custom_slot" | "none";
+  galleryMode: "all_gallery" | "primary_only" | "custom_slot" | "widget_slot" | "none";
   primaryImageSlot: number;
   footerText: string;
   footerEmoji?: DiscordEmojiRef | null;
@@ -1355,6 +1355,19 @@ export function announcementEditFooter(editedAt = Date.now()): string {
   return "-# <t:" + Math.floor(editedAt / 1000) + ":f>";
 }
 
+export function pickExactAnnouncementSlot(images: string[] | undefined, listingId: string, slot: number): string | undefined {
+  const list = images || [];
+  const marker = "/media/listings/" + listingId + "/";
+  const exact = list.find(url => typeof url === "string" && /^https?:\/\//i.test(url) && url.split(/[?#]/, 1)[0].endsWith(marker + slot));
+  if (exact) return exact;
+  const positional = list[slot];
+  return typeof positional === "string" && /^https?:\/\//i.test(positional) && !positional.includes(marker) ? positional : undefined;
+}
+
+export function usesAnnouncementWidgetArtwork(template: AnnouncementTemplate | undefined, soldOut: boolean) {
+  return template?.galleryMode === "widget_slot" || (soldOut && (!template?.galleryMode || template.galleryMode === "all_gallery"));
+}
+
 export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   const { car, override, isTest = false, isUpdate = false } = params;
   const isSoldOut = car.isAvailable === false;
@@ -1559,16 +1572,16 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   const validImages = (car.images || []).filter(
     (img) => typeof img === "string" && /^https?:\/\//i.test(img)
   );
-  if (validImages.length > 0 && tpl.galleryMode !== "none") {
+  if ((validImages.length > 0 || params.soldOutFeaturedArtworkUrl) && tpl.galleryMode !== "none") {
     let selectedImages = validImages.slice(0, 10);
-    if (isSoldOut) {
+    if (usesAnnouncementWidgetArtwork(tpl, isSoldOut)) {
       const picked = params.soldOutFeaturedArtworkUrl ?? pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
       selectedImages = picked ? [picked] : [];
     } else if (tpl.galleryMode === "primary_only") {
-      const picked = pickValidListingImage(validImages, 0);
+      const picked = pickExactAnnouncementSlot(car.images, car.id, 0);
       selectedImages = picked ? [picked] : [];
     } else if (tpl.galleryMode === "custom_slot") {
-      const picked = pickValidListingImage(validImages, tpl.primaryImageSlot || 0);
+      const picked = pickExactAnnouncementSlot(car.images, car.id, tpl.primaryImageSlot || 0);
       selectedImages = picked ? [picked] : [];
     }
     if (selectedImages.length > 0) {

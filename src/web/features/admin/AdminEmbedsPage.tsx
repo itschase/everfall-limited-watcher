@@ -371,18 +371,19 @@ function AnnouncementEditorForm({
               onChange({
                 ...normalized,
                 galleryMode:
-                  v === "primary_only" || v === "custom_slot" || v === "none"
+                  v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
                     ? v
                     : "all_gallery",
               })
             }
           >
-            <SelectTrigger className="h-9 text-xs">
+            <SelectTrigger className="h-9 text-xs" aria-label="Gallery Mode">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all_gallery">All R2 / Archived Gallery Images</SelectItem>
-              <SelectItem value="primary_only">Primary Slot 0 Only</SelectItem>
+              <SelectItem value="all_gallery">{mode === "sold_out" ? "Default (Widget Slot)" : "All R2 / Archived Gallery Images"}</SelectItem>
+              <SelectItem value="widget_slot">Widget Slot</SelectItem>
+              <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
               <SelectItem value="none">Text Only (No Images)</SelectItem>
             </SelectContent>
@@ -396,13 +397,13 @@ function AnnouncementEditorForm({
               value={String(normalized.primaryImageSlot)}
               onValueChange={(v) => onChange({ ...normalized, primaryImageSlot: Number(v) })}
             >
-              <SelectTrigger className="h-9 text-xs">
+              <SelectTrigger className="h-9 text-xs" aria-label="Target Image Slot">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 10 }, (_, idx) => (
                   <SelectItem key={idx} value={String(idx)}>
-                    Slot {idx} {idx === 0 ? "(Primary)" : idx === 3 ? "(Widget)" : ""}
+                    Slot {idx}
                   </SelectItem>
                 ))}
               </SelectContent>

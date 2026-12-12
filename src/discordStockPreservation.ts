@@ -142,7 +142,7 @@ function replaceVerifiedTime(text: string, verifiedAt?: number, label?: string):
 }
 
 export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string,
-  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string, configuredButtons?: Node[]): Node | null {
+  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string | null, configuredButtons?: Node[]): Node | null {
   const style = stockStyle(styleTemplate, true);
   if ((Number(message.flags || 0) & 32768) !== 0 && Array.isArray(message.components)) {
     const components = configuredButtons === undefined ? rewriteButtons(message.components, id, portalOrigin) : message.components.map(cleanComponent);
@@ -155,7 +155,9 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
     if (content.length > 4000) return null;
     primary.content = content;
     if (style.accent !== undefined) containers[0].accent_color = style.accent;
-    if (featuredImage) {
+    if (featuredImage === null) {
+      containers[0].components = containers[0].components.filter((node: Node) => node.type !== 12);
+    } else if (featuredImage) {
       let kept = false;
       containers[0].components = containers[0].components.flatMap((node: Node) => {
         if (node.type !== 12) return [node];
@@ -164,6 +166,10 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
         const original = node.items?.find((item: Node) => item.media?.url === featuredImage);
         return [{ ...node, items: [original ?? { media: { url: featuredImage } }] }];
       });
+      if (!kept) {
+        const index = containers[0].components.indexOf(primary);
+        containers[0].components.splice(index + 1, 0, { type: 12, items: [{ media: { url: featuredImage } }] });
+      }
     }
     if (configuredButtons !== undefined) containers[0].components = applyListingLinkButtons(containers[0].components, configuredButtons);
     return { components, allowed_mentions: NO_MENTIONS };
@@ -182,7 +188,8 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
   }
   if (style.accent !== undefined) embed.color = style.accent;
   if (typeof embed.url === "string" && listingLink(embed.url, id, portalOrigin, true)) embed.url = portalOrigin + "/history/" + id;
-  if (featuredImage && (embed.image || embed.thumbnail)) {
+  if (featuredImage === null) { delete embed.image; delete embed.thumbnail; }
+  else if (featuredImage) {
     embed.image = { url: featuredImage };
     delete embed.thumbnail;
   }
