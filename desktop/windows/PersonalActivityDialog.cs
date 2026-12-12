@@ -9,10 +9,10 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 internal static class PersonalActivityDialog {
-    internal const string DefaultDetails="{fire} {count} NEW LIMITED", DefaultState="{store}";
+    internal const string DefaultDetails="{fire} {count} NEW {limited_word}", DefaultState="{store}";
     static readonly string[] Types={"Playing","Listening","Watching","Competing"};
     static readonly int[] TypeIds={0,2,3,5};
-    static readonly string[] Tokens={"{quantity}","{count}","{fire}","{store}","{website}","{watcher}",
+    static readonly string[] Tokens={"{quantity}","{count}","{fire}","{store}","{website}","{watcher}","{limited_word}",
         "{first_detected}","{first_detected_time}","{first_detected_utc}","{last_checked}","{last_checked_time}","{last_checked_utc}"};
     static readonly string[] TimerKeys={"none","first","last"};
     static readonly Regex Token=new Regex(@"\{([a-z_]+)\}",RegexOptions.CultureInvariant);
@@ -40,8 +40,9 @@ internal static class PersonalActivityDialog {
         return date.ToLocalTime().ToString(format=="clock"?"h:mm tt":"MMM d, h:mm tt",CultureInfo.InvariantCulture);
     }
     static string Expand(string template,int count,long? first=null,long? last=null) {
-        return Token.Replace(template??"",m=>{
+        return Token.Replace(Regex.Replace(template??"",@"(\{(?:count|quantity)\}[ \t]+NEW[ \t]+)LIMITEDS?\b","$1{limited_word}"),m=>{
             switch(m.Groups[1].Value) {
+                case "limited_word":return count==1?"LIMITED":"LIMITEDS";
                 case "quantity":
                 case "count":return count.ToString(CultureInfo.InvariantCulture);
                 case "fire":return "\U0001F525";

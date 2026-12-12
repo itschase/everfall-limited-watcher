@@ -104,12 +104,12 @@ export async function readPersonalDropCount(fetcher = fetch, signal) {
 }
 
 const PERSONAL_LAYOUT = Object.freeze({
-  type: 3, details: "{fire} {count} NEW LIMITED", state: "{store}",
+  type: 3, details: "{fire} {count} NEW {limited_word}", state: "{store}",
   watcherButton: true, watcherLabel: "EF Limited Watcher", watcherUrl: "https://everfall-limited-watcher.itschase.workers.dev/",
   storeButton: true, storeLabel: "Everfall Store", storeUrl: "https://store.everfallcommunity.com/category/limited-cars",
 });
 
-const PERSONAL_TOKENS = /\{(count|quantity|fire|store|website|watcher|first_detected|first_detected_time|first_detected_utc|last_checked|last_checked_time|last_checked_utc)\}/g;
+const PERSONAL_TOKENS = /\{(count|quantity|fire|store|website|watcher|limited_word|first_detected|first_detected_time|first_detected_utc|last_checked|last_checked_time|last_checked_utc)\}/g;
 const validUnixMs = value => Number.isSafeInteger(value) && value > 0 && value <= 8_640_000_000_000_000;
 function formatPersonalTime(timestamp, format) {
   if (!validUnixMs(timestamp)) return "Unavailable";
@@ -126,9 +126,9 @@ function formatPersonalTime(timestamp, format) {
 }
 
 function expandPersonalTemplate(template, count, timing = {}) {
-  const variables = { count, quantity: count, fire: "\u{1F525}", store: "store.everfallcommunity.com",
+  const variables = { count, quantity: count, limited_word: count === 1 ? "LIMITED" : "LIMITEDS", fire: "\u{1F525}", store: "store.everfallcommunity.com",
     website: "everfall-limited-watcher.itschase.workers.dev", watcher: "EF Limited Watcher" };
-  return template.replace(PERSONAL_TOKENS, (_, key) => {
+  return template.replace(/(\{(?:count|quantity)\}[ \t]+NEW[ \t]+)LIMITEDS?\b/g, "$1{limited_word}").replace(PERSONAL_TOKENS, (_, key) => {
     if (key.startsWith("first_") || key.startsWith("last_")) {
       const source = key.startsWith("first_") ? timing.firstDetectedAt : timing.checkedAt;
       return formatPersonalTime(source, key.endsWith("_utc") ? "utc" : key.endsWith("_time") ? "clock" : "date");

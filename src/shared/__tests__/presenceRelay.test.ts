@@ -102,7 +102,7 @@ test("the Windows bot relay sends the verified drop count, then restores its mon
     assert.equal(result?.status, 200);
     return (await result!.json() as { presence: { status:string; activities:Array<{ name:string; type:number; state?:string }> } }).presence;
   }
-  assert.deepEqual((await getPresence()).activities, [{type:3,name:"🔥 2 NEW LIMITED",state:"store.everfallcommunity.com"}]);
+  assert.deepEqual((await getPresence()).activities, [{type:3,name:"🔥 2 NEW LIMITEDS",state:"store.everfallcommunity.com"}]);
   availableIds=["7872442"];
   assert.equal((await getPresence()).activities[0].name, "🔥 1 NEW LIMITED");
   queueTiming={...timing,lastCheckedAt:checkedAt-1000};
