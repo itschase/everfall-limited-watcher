@@ -188,8 +188,9 @@ async function renderEventPreview(
       if (chosen && chosen.size <= 8_000_000) {
         try { const decoded = await decodeListingImage(await chosen.arrayBuffer());
           paintColumn(decoded, canvas, width, height, column, selected.length); return true; }
-        catch { /* Keep the last suitable source if a chosen file could not be decoded. */ }
+        catch { /* Do not substitute another photo under this selection’s cache key. */ }
       }
+      if (choice) return false;
       const preferred = await readAutomaticWidgetSlot(env, listing.id).catch(() => undefined);
       const slots = [
         preferred ?? listing.widgetFallbackSlot ?? 2,

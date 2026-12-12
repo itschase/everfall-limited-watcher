@@ -29,7 +29,7 @@ import { EF_LOGO_BASE64 } from "./assets";
 import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
-import { widgetHeroKey } from "./widgetArtworkSource";
+import { openVersionedWidgetArtwork, widgetHeroKey } from "./widgetArtworkSource";
 import { getListingCover } from "./listingCover";
 import { databaseUnavailableReason } from "./databaseAvailability";
 import { readReleaseQueueStatus, releaseQueueRequest, type StoreScan } from "./releaseQueueClient";
@@ -95,6 +95,16 @@ export default {
   async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = getRequestOrigin(request, env);
+
+    const widgetSelectionMatch = url.pathname.match(/^\/media\/widget-selection\/(\d{1,20})\/([a-f0-9]{64})$/);
+    if (widgetSelectionMatch && (request.method === "GET" || request.method === "HEAD")) {
+      const image = await openVersionedWidgetArtwork(env, widgetSelectionMatch[1], widgetSelectionMatch[2]);
+      const type = image?.httpMetadata?.contentType?.toLowerCase();
+      if (!image || !type || !["image/jpeg","image/jpg","image/png","image/webp"].includes(type)) return new Response("Not found", { status: 404 });
+      return new Response(request.method === "HEAD" ? null : image.body, {headers:{
+        "Content-Type": type, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+      }});
+    }
 
     const widgetArtworkMatch = url.pathname.match(/^\/media\/widget-artwork\/([a-f0-9]{64})\.png$/);
     if (widgetArtworkMatch && (request.method === "GET" || request.method === "HEAD")) {
