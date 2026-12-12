@@ -4,7 +4,7 @@ import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildCo
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
 import { fetchDiscordChannelMessage, fetchDiscordWithRetry } from "./discord";
 import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "./discordStockPreservation";
-import { DEFAULT_WIDGET_TEMPLATE, buildWidgetPayload, pickValidListingImage, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import { DEFAULT_WIDGET_TEMPLATE, buildListingLinkButtons, buildWidgetPayload, pickValidListingImage, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 import type { QueuedPublicListing, ReleaseReceipt } from "./releaseQueueClient";
 import type { VehicleMetadataOverride } from "./shared/features";
 
@@ -89,7 +89,8 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
   const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified,
     (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
-    pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
+    pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }),
+    template ? buildListingLinkButtons({ car, template, portalOrigin: origin, monitorStatus }) : undefined)
     : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
   return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));

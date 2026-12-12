@@ -1342,6 +1342,7 @@ export interface BuildCarDropPayloadParams {
   editedAt?: number;
   fallbackStoreEmojiId?: string;
   soldOutFeaturedImageSlot?: number;
+  soldOutFeaturedArtworkUrl?: string;
   monitorStatus?: {
     checkedAt?: number;
     lastSuccessAt?: number;
@@ -1430,7 +1431,7 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
     sold_out_at: soldOutSec ? `<t:${soldOutSec}:f> (<t:${soldOutSec}:R>)` : "",
     store_url: STORE_CATEGORY_URL,
     listing_url: listingUrl,
-    website_url: websiteUrl,
+    website_url: websiteUrl.replace(/\/+$/, ""),
     check_interval: formatScheduledCadence(params.scheduledIntervalMs, false),
     last_store_check: monitorCheckedSec ? `<t:${monitorCheckedSec}:R>` : "",
     last_successful_check: monitorVerifiedSec ? `<t:${monitorVerifiedSec}:R>` : "",
@@ -1561,7 +1562,7 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   if (validImages.length > 0 && tpl.galleryMode !== "none") {
     let selectedImages = validImages.slice(0, 10);
     if (isSoldOut) {
-      const picked = pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
+      const picked = params.soldOutFeaturedArtworkUrl ?? pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
       selectedImages = picked ? [picked] : [];
     } else if (tpl.galleryMode === "primary_only") {
       const picked = pickValidListingImage(validImages, 0);
@@ -1682,6 +1683,12 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
     },
     components,
   };
+}
+
+export function buildListingLinkButtons(params: BuildCarDropPayloadParams): Record<string, any>[] {
+  const payload = buildCarDropPayload(params);
+  const container = payload.components.find(component => component.type === 17);
+  return container?.components.find((component: any) => component.type === 1)?.components ?? [];
 }
 
 export interface WidgetBuildInputListing {
