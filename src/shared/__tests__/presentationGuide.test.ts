@@ -25,7 +25,8 @@ test("Operator vehicle guide renders the published Discord announcement for each
     assert.match(html, isAvailable ? /Server drop announcement/ : /Server sold-out update/);
     assert.match(html, /data-preview-region="announcement-0"/);
     assert.doesNotMatch(html, /Preview explanations|data-highlight|<style|Discord image gallery|Member action links|From store to members|follow its data|Read-only Discord embed preview/);
-    assert.match(html, /vehicle-6.webp/);
+    assert.match(html, isAvailable ? /vehicle-6.webp/ : /vehicle-3.webp/);
+    if (!isAvailable) assert.doesNotMatch(html, /vehicle-6.webp/);
     assert.doesNotMatch(html, /View Metadata &amp; Specs|First Recorded:|vehicle-title|vehicle-price/);
   }
   const missing = renderToStaticMarkup(createElement(VehicleCardsGuide, { listings: [listing], monitorStatus: null }));
