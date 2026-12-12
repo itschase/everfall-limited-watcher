@@ -1,3 +1,4 @@
+import { advanceDropCycle, inferLatestCompleteSellout, type DropCycle } from "./dropCycle";
 import { botBannerEnabled, initialBotBannerJob, publishBotBanner, selectBotBannerListings, type BotBannerJob, type PublishedBotBanner } from "./botBanner";
 import { isMissingListingDescription } from "./shared/features";
 import { getD1Database } from "./d1";
@@ -87,6 +88,7 @@ interface Timing {
   availableIds: string[];
   observedIds: string[];
   confirmedSoldOutIds?: string[];
+  dropCycle?: DropCycle;
 }
 
 interface Presentation {
@@ -213,11 +215,13 @@ export class ReleaseQueue {
           : previous?.availableIds ?? [],
         observedIds: scan.result.authoritative ? observedIds : previous?.observedIds ?? [],
         confirmedSoldOutIds: [...soldOut],
+        dropCycle: previous?.dropCycle,
       } satisfies Timing;
       changes[TIMING] = timing;
       if (scan.result.authoritative) {
         const existing = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK)
           ?? (await this.publicStock())?.listings ?? [];
+        timing.dropCycle = advanceDropCycle(previous?.availableIds ?? [], timing.availableIds, previous?.dropCycle, existing, scan.observedAt);
         changes[PUBLIC_STOCK] = mergePublicStock(existing, scan);
       }
     }
@@ -558,7 +562,10 @@ export class ReleaseQueue {
           url: "https://store.everfallcommunity.com/package/" + ref.listingId,
           images: source.images || [], isAvailable: !soldOut, lastVerifiedAt: at,
           detectedAt: record?.firstSeenAt, ...(soldOut ? { soldOutAt: record?.soldOutAt || at } : {}),
-        }, stamp, soldOut ? soldOutTemplate : published?.announcements.inStock ?? presentation.template);
+        }, stamp, soldOut ? soldOutTemplate : published?.announcements.inStock ?? presentation.template,
+          saved?.widgets.find(widget => widget.guildId === ref.guildId && widget.channelId === ref.channelId)?.template.featuredImageSlot ??
+            saved?.widgets.find(widget => widget.guildId === ref.guildId)?.template.featuredImageSlot ??
+            published?.widgetDefault?.featuredImageSlot ?? 3);
         if (soldOutKey && result !== "retry") await this.storage.put(soldOutKey, true);
         if (!soldOut && result === "edited") {
           console.info("Discord in-stock verification applied", { listingId: ref.listingId, verifiedAt: at });
@@ -688,11 +695,15 @@ export class ReleaseQueue {
       if (url.searchParams.get("dropTiming") !== "1") return Response.json(await this.status());
       return Response.json(await this.serialize(async () => {
         const status = await this.status();
-        if (!status.ready || !status.timing?.lastCheckedAt || !status.availableIds.length) {
-          return { ...status, firstDetectedAt: null };
+        if (!status.ready || !status.timing?.lastCheckedAt) return { ...status, firstDetectedAt: null, soldOut: null };
+        const rows = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK) ?? [];
+        if (!status.availableIds.length) {
+          const timing = await this.storage.get<Timing>(TIMING);
+          return { ...status, firstDetectedAt: null,
+            soldOut: timing?.dropCycle?.soldOut ?? inferLatestCompleteSellout(rows, status.timing.lastCheckedAt),
+          };
         }
         const available = new Set(status.availableIds);
-        const rows = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK) ?? [];
         const dates = new Map(rows.filter(item => available.has(item.id) && !item.soldOutAt &&
           Number.isSafeInteger(item.detectedAt) && item.detectedAt > 0 &&
           item.detectedAt <= status.timing!.lastCheckedAt!).map(item => [item.id, item.detectedAt]));

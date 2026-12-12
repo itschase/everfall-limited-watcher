@@ -18,6 +18,7 @@ import {
   getMonitorStatus,
   getPresentationConfig,
   getWidgetDeploymentById,
+  getWidgetsForGuild,
   purgePublicEdgeCaches,
   saveWidgetDeploymentsBatch,
   setListingAvailability,
@@ -48,6 +49,7 @@ import {
   buildWidgetPayload,
   computeWidgetContentHash,
   PresentationConfigBundle,
+  pickValidListingImage,
   resolveEffectiveWidgetTemplate,
   WIDGET_RENDER_VERSION,
   WidgetTemplateConfig,
@@ -1109,11 +1111,15 @@ export async function dispatchListingToGuild(
     }
   }
 
-  const [presentationBundle, overridesMap, monitorStatus] = await Promise.all([
+  const [presentationBundle, overridesMap, monitorStatus, widgets] = await Promise.all([
     getPresentationConfig(env),
     getListingOverridesMap(env),
     getMonitorStatus(env),
+    car.isAvailable === false ? getWidgetsForGuild(env, guildId).catch(() => []) : [],
   ]);
+  const widget = widgets.find(item => item.channelId === channelId) ?? widgets[0];
+  const soldOutFeaturedImageSlot = (widget?.customTemplate ??
+    resolveEffectiveWidgetTemplate(presentationBundle, widget?.templateId, config?.widgetTemplateId)).featuredImageSlot ?? 3;
   const template =
     car.isAvailable === false
       ? presentationBundle.announcements.soldOut
@@ -1135,6 +1141,7 @@ export async function dispatchListingToGuild(
     portalOrigin: resolvePublicOrigin(env),
     isTest: options.method === "test",
     isUpdate: false,
+    soldOutFeaturedImageSlot,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()
@@ -1225,11 +1232,15 @@ export async function updateSentListingEmbedForGuild(
     };
   }
 
-  const [presentationBundle, overridesMap, monitorStatus] = await Promise.all([
+  const [presentationBundle, overridesMap, monitorStatus, widgets] = await Promise.all([
     getPresentationConfig(env),
     getListingOverridesMap(env),
     getMonitorStatus(env),
+    car.isAvailable === false ? getWidgetsForGuild(env, guildId).catch(() => []) : [],
   ]);
+  const widget = widgets.find(item => item.channelId === ref!.channelId) ?? widgets[0];
+  const soldOutFeaturedImageSlot = (widget?.customTemplate ??
+    resolveEffectiveWidgetTemplate(presentationBundle, widget?.templateId, config?.widgetTemplateId)).featuredImageSlot ?? 3;
   const template =
     car.isAvailable === false
       ? presentationBundle.announcements.soldOut
@@ -1244,7 +1255,8 @@ export async function updateSentListingEmbedForGuild(
       if (botId && actual.message.author?.id !== botId) return { ...ref, ok: false, error: "Tracked announcement does not belong to this bot." };
       const origin = resolvePublicOrigin(env);
       const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
-      preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt)
+      preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
+        pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
         : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
     }
@@ -1261,6 +1273,7 @@ export async function updateSentListingEmbedForGuild(
     isTest: false,
     isUpdate: true,
     editedAt,
+    soldOutFeaturedImageSlot,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()
@@ -1386,14 +1399,14 @@ function soldOutListing(record: import("./kv").ListingRecord): CarListing {
 
 }
 
-export async function retryTrackedSoldOutEdit(env: any, listingId: string, guildId: string, method: "auto" | "manual" = "manual") {
+export async function retryTrackedSoldOutEdit(env: any, listingId: string, guildId: string, method: "auto" | "manual" = "manual", repairArtwork = false) {
   const [record, meta] = await Promise.all([
     getListingRecordById(env, listingId),
     getTrackedListingMessage(env, guildId, listingId),
   ]);
   if (!record || !meta?.messageId || !meta.channelId) return { status: 404, error: "No tracked announcement was found." };
   if (record.isAvailable) return { status: 409, error: "This vehicle is still recorded as in stock." };
-  if (meta.isSoldOutRendered) return { status: 200 };
+  if (meta.isSoldOutRendered && !repairArtwork) return { status: 200 };
   const edit = await updateSentListingEmbedForGuild(env, soldOutListing(record), guildId, {
     overrideChannelId: meta.channelId, overrideMessageId: meta.messageId, method, preservePublishedDetails: true,
   });

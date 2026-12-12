@@ -1,6 +1,7 @@
 import type { GuildConfig, MonitorStatus } from "./kv";
 import type { StoreFetchResult } from "./scraper";
 import { getStoreMonitoringHealth, type StoreCheckTiming } from "./shared/storeMonitoring";
+import type { DropSellout } from "./dropCycle";
 import type { PresenceRelease } from "./shared/richPresence";
 
 export interface ReleaseDestination {
@@ -27,6 +28,7 @@ export interface ReleaseQueueStatus {
   timing: StoreCheckTiming | null;
   availableIds: string[];
   firstDetectedAt?: number | null;
+  soldOut?: DropSellout | null;
   historyPending: boolean;
   deliveriesPending: boolean;
   release?: PresenceRelease;

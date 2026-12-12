@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { personalDropActivity, readPersonalDropSnapshot, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+import { personalDropActivity, personalSoldOutActivity, SOLD_OUT_HOLD_MS, readPersonalDropSnapshot, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -286,4 +286,38 @@ test("saved stock labels switch between singular and plural without rewriting ot
   assert.equal(personalDropActivity(3, layout).state, "Limited stock");
   assert.equal(personalDropActivity(1, { ...layout, details:"{quantity} NEW LIMITEDS" }).details, "1 NEW LIMITED");
   assert.equal(personalDropActivity(3, { ...layout, details:"Stock: {quantity} {limited_word}" }).details, "Stock: 3 LIMITEDS");
+});
+
+
+test("the sold-out card lasts five hours, using the last confirmed batch count", async () => {
+  const at = 1797040000000;
+  const soldOut = { at, count: 2 };
+  const snapshot = await readPersonalDropSnapshot(async () => Response.json({ verified:true, checkedAt:at, ids:[], soldOut }));
+  assert.deepEqual(snapshot?.soldOut, soldOut);
+  const activity = personalSoldOutActivity(soldOut, null, at + SOLD_OUT_HOLD_MS - 1);
+  assert.equal(activity.details, "Limiteds Sold Out!");
+  assert.equal(activity.state, "Get notified when the next limiteds release!");
+  assert.equal(personalSoldOutActivity({ at, count:1 }, null, at).details, "Limited Sold Out!");
+  assert.equal(personalSoldOutActivity(soldOut, null, at + SOLD_OUT_HOLD_MS), null);
+  const old = await readPersonalDropSnapshot(async () => Response.json({ verified:true, checkedAt:at, ids:["1"], soldOut }));
+  assert.equal(old.soldOut, undefined);
+});
+
+test("a confirmed sellout survives startup and failed checks, then expires or yields to a new drop", async () => {
+  const at = 1797040000000;
+  for (const newDrop of [true, false]) {
+    const abort = new AbortController();
+    const samples = [{ count:0, checkedAt:at, soldOut:{ at, count:2 } }, null,
+      ...(newDrop ? [{ count:1, checkedAt:at+120000 }] : [null])];
+    const calls = [], sleeps = [];
+    let now = at + SOLD_OUT_HOLD_MS - 120001;
+    await runPersonalDropPresence(abort.signal, BOT_ID, {
+      reader:async()=>samples.shift(),
+      connector:async()=>({ setActivity:async value=>calls.push(value?.details ?? null), close:()=>{} }),
+      now:()=>now,
+      pause:async ms=>{sleeps.push(ms);now+=ms;if(!samples.length)abort.abort();},
+    });
+    assert.deepEqual(calls,newDrop?["Limiteds Sold Out!","\u{1F525} 1 NEW LIMITED"]:["Limiteds Sold Out!",null]);
+    assert.equal(sleeps[1],1);
+  }
 });

@@ -1341,6 +1341,7 @@ export interface BuildCarDropPayloadParams {
   isUpdate?: boolean;
   editedAt?: number;
   fallbackStoreEmojiId?: string;
+  soldOutFeaturedImageSlot?: number;
   monitorStatus?: {
     checkedAt?: number;
     lastSuccessAt?: number;
@@ -1559,7 +1560,10 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   );
   if (validImages.length > 0 && tpl.galleryMode !== "none") {
     let selectedImages = validImages.slice(0, 10);
-    if (tpl.galleryMode === "primary_only") {
+    if (isSoldOut) {
+      const picked = pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
+      selectedImages = picked ? [picked] : [];
+    } else if (tpl.galleryMode === "primary_only") {
       const picked = pickValidListingImage(validImages, 0);
       selectedImages = picked ? [picked] : [];
     } else if (tpl.galleryMode === "custom_slot") {
