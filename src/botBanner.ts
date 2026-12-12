@@ -38,7 +38,7 @@ export function selectBotBannerListings(listings: readonly BotBannerListing[]): 
   return [...result.values()];
 }
 
-export function initialBotBannerJob(ids: unknown, stock: QueuedPublicListing[], now: number): BotBannerJob | null {
+export function initialBotBannerJob(ids: unknown, stock: Pick<QueuedPublicListing, "id" | "images" | "detectedAt">[], now: number): BotBannerJob | null {
   if (typeof ids !== "string" || !/^\d{1,20}(,\d{1,20}){0,2}$/.test(ids)) return null;
   const requested = ids.split(",");
   if (new Set(requested).size !== requested.length) return null;

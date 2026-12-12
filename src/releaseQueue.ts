@@ -325,7 +325,7 @@ export class ReleaseQueue {
       if (!job && typeof this.env.EF_BOT_BANNER_INITIAL_IDS === "string" && /^\d{1,20}(,\d{1,20}){0,2}$/.test(this.env.EF_BOT_BANNER_INITIAL_IDS)) {
         const ids = this.env.EF_BOT_BANNER_INITIAL_IDS.split(",") as string[];
         const records = await Promise.all(ids.map(id => getListingRecordById(this.env, id).catch(() => null)));
-        const archived = records.flatMap(record => record ? [{ id: record.id, images: record.payload?.images ?? [], name: record.payload?.name ?? "", description: "", detectedAt: record.firstSeenAt, verifiedAt: record.lastVerifiedAt }] : []);
+        const archived = records.flatMap(record => record ? [{ id: record.id, images: record.payload?.images ?? [], detectedAt: record.firstSeenAt }] : []);
         job = initialBotBannerJob(this.env.EF_BOT_BANNER_INITIAL_IDS, archived, Date.now()) ?? undefined;
       }
       if (!job) return;
