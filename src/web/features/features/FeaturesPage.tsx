@@ -8,6 +8,7 @@ import {
   fetchPublicHeartbeat,
 } from "@/lib/api";
 import {
+  getWidgetGalleryMode, usesAnnouncementWidgetArtwork,
   DEFAULT_IN_STOCK_TEMPLATE,
   DEFAULT_SITE_PAGES_CONFIG,
   DEFAULT_SOLD_OUT_TEMPLATE,
@@ -83,6 +84,15 @@ export function FeaturesPage() {
     presentationData?.announcements?.soldOut || DEFAULT_SOLD_OUT_TEMPLATE;
   const widgetTemplate =
     presentationData?.widgetDefault || DEFAULT_WIDGET_TEMPLATE;
+  const needsBanner = [inStockTemplate.galleryMode, soldOutTemplate.galleryMode, getWidgetGalleryMode(widgetTemplate)].includes("generated_banner");
+  const needsWidget = usesAnnouncementWidgetArtwork(inStockTemplate,false) || usesAnnouncementWidgetArtwork(soldOutTemplate,true) || getWidgetGalleryMode(widgetTemplate) === "widget_slot";
+  const newestFirst = [...listings].sort((a,b)=>b.detectedAt-a.detectedAt);
+  const showcaseIds = needsWidget ? [...new Set([newestFirst[0]?.id,newestFirst.find(item=>item.isAvailable)?.id].filter(Boolean))].join(",") : "";
+  const { data: galleryArtwork } = useQuery({
+    queryKey:["public-gallery-artwork",showcaseIds,needsBanner,listingsData?.catalogVersion,presentationData?.version],
+    queryFn: ({signal})=>apiFetch<{widget:Record<string,{url:string | null;slot:number | null}>;banner:string | null}>(`/api/public/gallery-artwork?ids=${encodeURIComponent(showcaseIds)}&banner=${needsBanner ? 1 : 0}`,{signal}),
+    enabled: Boolean(showcaseIds || needsBanner), staleTime: 30_000, retry:false,
+  });
   const featuresCopy =
     presentationData?.pages?.features ||
     statusHeartbeat?.pages?.features ||
@@ -127,6 +137,7 @@ export function FeaturesPage() {
         inStockTemplate={inStockTemplate}
         soldOutTemplate={soldOutTemplate}
         widgetTemplate={widgetTemplate}
+        galleryArtwork={galleryArtwork}
         monitorStatus={monitorStatus}
         publicOrigin={publicOrigin}
         inviteUrl={inviteUrl}

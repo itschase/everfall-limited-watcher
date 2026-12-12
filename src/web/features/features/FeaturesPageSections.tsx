@@ -43,6 +43,7 @@ import {
   DEFAULT_SITE_PAGES_CONFIG,
   DEFAULT_SOLD_OUT_TEMPLATE,
   DEFAULT_WIDGET_TEMPLATE,
+  getWidgetGalleryMode, pickValidListingImage, usesAnnouncementWidgetArtwork,
 } from "../../../shared/presentation";
 import { formatScheduledCadence, SCHEDULED_CRON_INTERVAL_MS, refreshStoreMonitorCadenceCopy } from "../../../shared/appConfig";
 import { cn, formatLocalDateTime, safeExternalUrl } from "@/lib/utils";
@@ -65,6 +66,11 @@ import {
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const GALLERY_LABELS: Record<AnnouncementTemplate["galleryMode"], string> = {
+  all_gallery: "All Gallery Images", full_gallery: "All Gallery Images", primary_only: "Primary Image",
+  widget_slot: "Widget Slot", generated_banner: "Generated Banner", custom_slot: "Custom Slot", none: "Text Only",
+};
 
 const SERVER_CONTROL_FEATURES = [
   {
@@ -104,6 +110,7 @@ export function FeaturesPageSections({
   publicOrigin = "https://everfall-limited-watcher.itschase.workers.dev",
   inviteUrl = buildGuildInstallUrl(),
   isPreviewLoading = false,
+  galleryArtwork,
   previewMode = false,
 }: {
   featuresCopy: FeaturesPageContentConfig;
@@ -116,6 +123,7 @@ export function FeaturesPageSections({
   publicOrigin?: string;
   inviteUrl?: string;
   isPreviewLoading?: boolean;
+  galleryArtwork?: {widget:Record<string,{url:string | null;slot:number | null}>;banner:string | null};
   previewMode?: boolean;
 }) {
   const [previewTab, setPreviewTab] = useState<"in_stock" | "sold_out" | "widget">("in_stock");
@@ -154,6 +162,16 @@ export function FeaturesPageSections({
     return sortAndFilterFeatures(latestPresentation.effective.features, "card");
   }, [latestPresentation]);
 
+  const widgetSample = [...listings].sort((a,b)=>b.detectedAt-a.detectedAt).find(item=>item.isAvailable) ?? latestListing;
+  const resolveWidget = (listing: ListingItem | null, slot: number) => {
+    if (!listing || !galleryArtwork) return null;
+    const selected = galleryArtwork.widget[listing.id];
+    return selected?.url ?? pickValidListingImage(listing.images, selected?.slot ?? slot, {listingId:listing.id}) ?? null;
+  };
+  const announcementArtwork = (template: AnnouncementTemplate, soldOut: boolean) => template.galleryMode === "generated_banner" ? galleryArtwork?.banner ?? null :
+    usesAnnouncementWidgetArtwork(template,soldOut) ? resolveWidget(latestListing,3) : undefined;
+  const widgetArtwork = getWidgetGalleryMode(widgetTemplate) === "generated_banner" ? galleryArtwork?.banner ?? null :
+    getWidgetGalleryMode(widgetTemplate) === "widget_slot" ? resolveWidget(widgetSample,widgetTemplate.featuredImageSlot ?? 3) : undefined;
   const galleryImages = latestListing?.images || [];
   const safeGalleryIdx =
     galleryImages.length > 0 ? Math.min(galleryIdx, galleryImages.length - 1) : 0;
@@ -332,6 +350,7 @@ export function FeaturesPageSections({
                                 <AnnouncementPreviewCard
                                   mode="in_stock"
                                   template={inStockTemplate}
+                                  widgetArtworkUrl={announcementArtwork(inStockTemplate,false)}
                                   listing={latestListing}
                                   portalOrigin={publicOrigin}
                                 />
@@ -362,6 +381,7 @@ export function FeaturesPageSections({
                                 <AnnouncementPreviewCard
                                   mode="sold_out"
                                   template={soldOutTemplate}
+                                  widgetArtworkUrl={announcementArtwork(soldOutTemplate,true)}
                                   listing={latestListing}
                                   portalOrigin={publicOrigin}
                                 />
@@ -383,7 +403,8 @@ export function FeaturesPageSections({
                             )}
                             <WidgetPreviewCard
                               template={widgetTemplate}
-                              listings={listings.slice(0, widgetTemplate.vehicleCount || 3)}
+                              featuredArtworkUrl={widgetArtwork}
+                              listings={listings}
                               monitorStatus={monitorStatus}
                               portalOrigin={publicOrigin}
                             />
@@ -419,9 +440,9 @@ export function FeaturesPageSections({
                                 </dd>
                               </div>
                               <div className="flex items-start justify-between gap-4">
-                                <dt className="text-muted-foreground">Featured Angle</dt>
+                                <dt className="text-muted-foreground">Gallery Mode</dt>
                                 <dd className="text-right font-medium text-white">
-                                  Image Slot {widgetTemplate.featuredImageSlot ?? 3} (fallback Slot 0)
+                                  {GALLERY_LABELS[getWidgetGalleryMode(widgetTemplate)]}
                                 </dd>
                               </div>
                               <div className="flex items-start justify-between gap-4">
@@ -476,8 +497,8 @@ export function FeaturesPageSections({
                                 <dt className="text-muted-foreground">Gallery Mode</dt>
                                 <dd className="text-right font-medium text-white">
                                   {previewTab === "in_stock"
-                                    ? inStockTemplate.galleryMode.replace(/_/g, " ")
-                                    : soldOutTemplate.galleryMode.replace(/_/g, " ")}
+                                    ? GALLERY_LABELS[inStockTemplate.galleryMode]
+                                    : usesAnnouncementWidgetArtwork(soldOutTemplate,true) ? "Widget Slot" : GALLERY_LABELS[soldOutTemplate.galleryMode]}
                                 </dd>
                               </div>
                             </>
@@ -715,16 +736,20 @@ export function FeaturesPageSections({
                       <li className="flex items-start gap-2">
                         <Layers className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
                         <span>
-                          <strong className="text-white">Slot-ordered angles:</strong>{" "}
-                          Announcements show full galleries (up to Discord&apos;s 10-image Components V2 limit), while widgets prefer Slot 3 with automatic fallback to Slot 0.
+                          <strong className="text-white">Gallery modes:</strong>{" "}
+                          In Stock, Sold Out, and Live Status support All Gallery Images (up to 10), Primary Image, Widget Slot, Custom Slot, Generated Banner, and Text Only.
                         </span>
                       </li>
                       <li className="flex items-start gap-2">
                         <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
                         <span>
-                          <strong className="text-white">Persistent R2 storage:</strong>{" "}
-                          Historical galleries load instantaneously across web cards, Discord messages, and status boards.
+                          <strong className="text-white">Set Widget:</strong>{" "}
+                          Choose one saved photo without moving it or changing the primary image.
                         </span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <Images className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
+                        <span><strong className="text-white">Generated Banner:</strong> combines up to three vehicles detected in the same release. The event cover and bot profile banner use that batch until the next release, even when vehicles sell out.</span>
                       </li>
                     </ul>
                   </div>
@@ -742,11 +767,7 @@ export function FeaturesPageSections({
                             />
                             <div className="absolute left-3 top-3 rounded-md border border-white/15 bg-black/75 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200 backdrop-blur-sm">
                               Slot {safeGalleryIdx}
-                              {safeGalleryIdx === 0
-                                ? " • Primary"
-                                : safeGalleryIdx === (widgetTemplate.featuredImageSlot ?? 3)
-                                  ? " • Widget Featured"
-                                  : ""}
+                              {safeGalleryIdx === 0 ? " · Primary" : ""}
                             </div>
 
                             {galleryImages.length > 1 && (
@@ -838,7 +859,8 @@ export function FeaturesPageSections({
                   <div className="min-w-0 lg:col-span-7">
                     <WidgetPreviewCard
                       template={widgetTemplate}
-                      listings={listings.slice(0, widgetTemplate.vehicleCount || 3)}
+                      featuredArtworkUrl={widgetArtwork}
+                      listings={listings}
                       monitorStatus={monitorStatus}
                       portalOrigin={publicOrigin}
                     />

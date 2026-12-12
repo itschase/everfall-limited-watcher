@@ -691,6 +691,20 @@ export async function handleApiRequest(
     return response;
   }
 
+  // Public artwork URLs only. Archive bytes use their own immutable media endpoints.
+  if (method === "GET" && url.pathname === "/api/public/gallery-artwork") {
+    const ids = [...new Set((url.searchParams.get("ids") || "").split(",").filter(Boolean))];
+    if (ids.length > 2 || ids.some(id => !/^\d{1,20}$/.test(id))) return json({ error: "Invalid gallery selection." }, 400);
+    const publicOrigin = resolvePublicOrigin(env, origin) || origin;
+    const entries = await Promise.all(ids.map(async id => {
+      const choice = await readWidgetArtworkChoice(env,id).catch(() => null);
+      const automatic = choice ? undefined : await readAutomaticWidgetSlot(env,id).catch(() => undefined);
+      return [id, {url:choice ? publicOrigin.replace(/\/$/,"") + "/media/widget-selection/" + id + "/" + choice.revision : null, slot:choice?.slot ?? automatic ?? null}];
+    }));
+    const banner = url.searchParams.get("banner") === "1" ? await generatedBannerUrl(env, publicOrigin).catch(() => undefined) : undefined;
+    return publicCachedJson({ widget: Object.fromEntries(entries), banner: banner ?? null }, 30);
+  }
+
   // 1c. Sanitized Public Presentation Templates (edge-cached & busted on /api/admin/presentation save)
   if (method === "GET" && url.pathname === "/api/public/presentation") {
     const edgeCache = getEdgeCache();
