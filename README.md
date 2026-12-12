@@ -1,10 +1,10 @@
 # EF Limited
 
-**Know when [Everfall](https://everfallcommunity.com/)'s limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
+**Know when Everfall's limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
 
 [Live site](https://everfall-limited-watcher.itschase.workers.dev/) · [Features](https://everfall-limited-watcher.itschase.workers.dev/features) · [Vehicle archive](https://everfall-limited-watcher.itschase.workers.dev/history) · [Windows downloads](https://github.com/itschase/ef-limited/releases) · [Changelog](CHANGELOG.md)
 
-EF Limited, also known as Everfall Limited Watcher, follows the [Everfall Community](https://everfallcommunity.com/) Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with [Everfall](https://everfallcommunity.com/) or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
+EF Limited, also known as Everfall Limited Watcher, follows the Everfall Community Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with Everfall or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
 
 ## Start here
 
