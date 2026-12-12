@@ -97,21 +97,21 @@ export default {
     const url = new URL(request.url);
     const origin = getRequestOrigin(request, env);
 
-    const photo = url.pathname.match(/^\/media\/widget-photo\/(\d{1,20})\/(?:(slot)\/([0-9])\/)?([a-f0-9]{32,64})\.png$/);
+    const photo = url.pathname.match(/^\/media\/widget-photo(-v2)?\/(\d{1,20})\/(?:(slot)\/([0-9])\/)?([a-f0-9]{32,64})\.png$/);
     if (photo && (request.method === "GET" || request.method === "HEAD")) {
-      const [,id,slotMode,slotValue,revision] = photo;
+      const [,photoV2,id,slotMode,slotValue,revision] = photo;
       if (!slotMode && revision.length !== 64) return new Response("Not found", {status:404});
       const slot = slotMode ? Number(slotValue) : undefined;
       const bucket = env.MEDIA_BUCKET as R2Bucket | undefined;
       if (!bucket) return new Response("Not found", {status:404});
-      const key = widgetPhotoRenderKey(id,revision,slot);
+      const key = widgetPhotoRenderKey(id,revision,slot,photoV2 ? 2 : 1);
       const headers = {"Content-Type":"image/png","Cache-Control":"public, max-age=31536000, immutable","X-Content-Type-Options":"nosniff"};
       const hit = await bucket.get(key);
       if (hit) return new Response(request.method === "HEAD" ? null : hit.body,{headers});
       const original = slot === undefined ? await openVersionedWidgetArtwork(env,id,revision) : await bucket.get("media:" + id + ":" + slot);
       if (!original || original.size > 8_000_000 || (slot !== undefined && original.etag !== revision)) return new Response("Not found",{status:404});
       try {
-        const cropped = Uint8Array.from(await renderWidgetPhoto(await original.arrayBuffer())).buffer;
+        const cropped = Uint8Array.from(await renderWidgetPhoto(await original.arrayBuffer(), photoV2 ? 1.4 : 1.2)).buffer;
         // Delivery doesn’t depend on a successful cache write.
         ctx.waitUntil(bucket.put(key,cropped,{httpMetadata:{contentType:"image/png"},onlyIf:{etagDoesNotMatch:"*"}}).catch(() => null));
         return new Response(request.method === "HEAD" ? null : cropped,{headers});
