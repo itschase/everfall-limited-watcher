@@ -133,6 +133,6 @@ test("homepage renders only the three newest vehicle cards and links to the full
   }));
   client.clear();
   for (const n of [5, 4, 3]) assert.equal((html.match(new RegExp(">Vehicle fixture " + n + "<","g")) || []).length, 1);
-  assert.doesNotMatch(html, /Vehicle fixture [12]|Load More|Open Full Drop History/);
+  assert.doesNotMatch(html, /Vehicle fixture [12]|Load More|Open Full Drop History|role="tablist"|role="tab"/);
   assert.match(html, /href="\/history"[^>]*>[\s\S]*?View All Vehicles/);
 });

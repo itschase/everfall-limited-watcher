@@ -1,4 +1,5 @@
 import { ListingPrice } from "./ListingPrice";
+import { useNewDropBadge } from "./useNewDropBadge";
 import { VehicleTechnicalDetails } from "./VehicleTechnicalDetails";
 import { useEffect, useState } from "react";
 import {
@@ -41,6 +42,7 @@ export function VehicleDetailCard({
   isAdmin = false,
   className,
 }: VehicleDetailCardProps) {
+  const showNewDrop = useNewDropBadge(listing.detectedAt);
   const images = Array.isArray(listing.images) ? listing.images : [];
   const [activeIdx, setActiveIdx] = useState(0);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
@@ -101,7 +103,7 @@ export function VehicleDetailCard({
               </h2>
 
               <StockStatusPill isAvailable={listing.isAvailable} />
-              {listing.isAvailable && (
+              {showNewDrop && (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-200">
                   NEW LIMITED DROP
                 </span>

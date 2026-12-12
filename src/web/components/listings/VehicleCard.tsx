@@ -1,4 +1,5 @@
 import { ListingPrice } from "./ListingPrice";
+import { useNewDropBadge } from "./useNewDropBadge";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -163,6 +164,7 @@ export function VehicleCard({
   editMetadataHref,
   className,
 }: VehicleCardProps) {
+  const showNewDrop = useNewDropBadge(listing.detectedAt);
   const images = Array.isArray(listing.images) ? listing.images : [];
   const [activeIdx, setActiveIdx] = useState(0);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
@@ -270,7 +272,7 @@ export function VehicleCard({
           </div>
         )}
 
-        {listing.isAvailable && (
+        {showNewDrop && (
           <div className="pointer-events-none absolute left-3 top-3">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-200 backdrop-blur-md shadow-[0_0_18px_rgba(245,158,11,0.35)]">
               <span className="relative flex h-1.5 w-1.5">
