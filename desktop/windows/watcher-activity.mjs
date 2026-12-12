@@ -83,6 +83,7 @@ export async function syncActivity(feed, signal) {
 const STOCK_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/public/current-vehicle-ids";
 const RPC_PAYLOAD_LIMIT = 64 * 1024;
 const PERSONAL_STALE_MS = 15 * 60_000;
+const PERSONAL_RECOVERY_DELAYS = [5_000, 15_000, 30_000];
 export const SOLD_OUT_HOLD_MS = 5 * 60 * 60_000;
 export const soldOutDurationMs = layout => Number.isFinite(layout?.soldOutHours) && layout.soldOutHours >= 0 && layout.soldOutHours <= 8760
   ? Math.round(layout.soldOutHours * 3600_000) : SOLD_OUT_HOLD_MS;
@@ -296,6 +297,52 @@ export function createPersonalCheckQueue(signal) {
   };
 }
 
+// Keep personal IPC independent from the longer-running bot relay. Closing a
+// generation before starting the next prevents an old Discord pipe from
+// clearing a new activity during a quick off/on toggle.
+export function createPersonalPresenceControl({
+  signal, clientId, run = runPersonalDropPresence, onError = () => {},
+}) {
+  let wanted = false, active = null, deferredCheck = null, stopping = null;
+  function start() {
+    if (!wanted || signal.aborted || active || stopping) return;
+    const controller = new AbortController();
+    const local = AbortSignal.any([signal, controller.signal]);
+    const checks = createPersonalCheckQueue(local);
+    const job = { controller, checks, completion: null };
+    active = job;
+    if (deferredCheck !== null) { checks.submit(deferredCheck); deferredCheck = null; }
+    job.completion = Promise.resolve().then(() => run(local, clientId, { checks })).catch(() => {
+      if (!local.aborted) onError();
+    }).finally(() => {
+      if (active === job) active = null;
+    });
+  }
+  function stop() {
+    if (!active) return stopping;
+    const job = active;
+    active = null;
+    job.controller.abort();
+    stopping = job.completion.finally(() => { stopping = null; start(); });
+    return stopping;
+  }
+  return {
+    setEnabled(enabled) {
+      if (signal.aborted || wanted === enabled) return;
+      wanted = enabled;
+      if (enabled) start();
+      else { deferredCheck = null; stop(); }
+    },
+    check(id) {
+      if (!wanted || signal.aborted || !/^[0-9a-f]{32}$/.test(id)) return false;
+      if (active) return active.checks.submit(id);
+      if (stopping && deferredCheck === null) { deferredCheck = id; return true; }
+      return false;
+    },
+    async close() { wanted = false; deferredCheck = null; await stop(); },
+  };
+}
+
 export async function runPersonalDropPresence(signal, clientId, {
   reader = () => readPersonalDropSnapshot(fetch, signal),
   layout = async () => null,
@@ -308,6 +355,7 @@ export async function runPersonalDropPresence(signal, clientId, {
   saveSellout = async () => {},
 } = {}) {
   let session = null, shown = null, count = 0, lastVerified = null, sale = initialSellout;
+  let stockFailures = 0, discordFailures = 0;
   try {
     while (!signal.aborted) {
       const request = checks?.take() ?? null;
@@ -352,11 +400,17 @@ export async function runPersonalDropPresence(signal, clientId, {
           shown = null;
         }
       }
-      if (session && count === 0 && !activity) { session.close(); session = null; }
+      if (session && count === 0 && !activity) { session.close(); session = null; shown = null; }
       if (!signal.aborted) {
         report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : activity ? "sold-out" : "clear", count, ...(verified && validUnixMs(timing.checkedAt) ? { checkedAt: timing.checkedAt, firstDetectedAt: timing.firstDetectedAt } : {}) });
       }
-      try { await pause(holding ? Math.max(1, Math.min(POLL_MS, sale.at + soldOutDurationMs(draft) - now())) : POLL_MS); }
+      const nextFailure = streak => Math.min(streak + 1, PERSONAL_RECOVERY_DELAYS.length + 1);
+      stockFailures = verified ? 0 : nextFailure(stockFailures);
+      // Don't increment or reset the Discord streak while stock itself is unknown.
+      if (verified) discordFailures = unavailable ? nextFailure(discordFailures) : 0;
+      const pollingDelay = PERSONAL_RECOVERY_DELAYS[(verified ? discordFailures : stockFailures) - 1] ?? POLL_MS;
+      const untilExpiry = holding ? sale.at + soldOutDurationMs(draft) - now() : Infinity;
+      try { await pause(Math.max(1, Math.min(pollingDelay, untilExpiry))); }
       catch (error) { if (error?.name !== "AbortError") throw error; }
     }
   } finally {
