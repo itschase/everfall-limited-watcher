@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { personalDropActivity, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+import { personalDropActivity, readPersonalDropSnapshot, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -126,7 +126,7 @@ test("checks a separate website key with a signed HEAD without reading activity"
 
 test("personal counts use only verified stock, and ignore duplicate package IDs", async () => {
   const response = data => async (u, options) => {
-    assert.match(u, /\/api\/public\/current-vehicle-ids$/);
+    assert.match(u, /\/api\/public\/current-vehicle-ids\?dropTiming=1$/);
     assert.equal(options.redirect, "error");
     assert.equal(options.headers.Authorization, undefined);
     return Response.json(data);
@@ -259,4 +259,21 @@ test("saving another layout refreshes the same positive count and sellout clears
     pause: async () => { if (!counts.length) abort.abort(); },
   });
   assert.deepEqual(sends.map(a => a?.details ?? null), ["\u{1F525} 2 NEW LIMITED", "2 available", null]);
+});
+
+
+test("first detected and last checked are independent Discord timers and date variables", async () => {
+  const timing = { firstDetectedAt: Date.UTC(2026,11,12,1,3), checkedAt: Date.UTC(2026,11,12,1,21) };
+  const layout = { type: 3, timer: "first", details: "{first_detected_utc}", state: "{last_checked_utc}", watcherButton: false, storeButton: false };
+  const first = personalDropActivity(2, layout, timing);
+  assert.equal(first.details, "Dec 12, 1:03 AM UTC");
+  assert.equal(first.state, "Dec 12, 1:21 AM UTC");
+  assert.deepEqual(first.timestamps, { start: timing.firstDetectedAt / 1000 });
+  assert.deepEqual(personalDropActivity(2, { ...layout, timer:"last" }, timing).timestamps, { start: timing.checkedAt / 1000 });
+  assert.equal(personalDropActivity(2, layout, { checkedAt:timing.checkedAt }).timestamps, undefined);
+  assert.equal(personalDropActivity(2, { ...layout, timer:"none" }, timing).timestamps, undefined);
+  assert.equal(personalDropActivity(0, layout, timing), null);
+  const decoded = await readPersonalDropSnapshot(async () => Response.json({ verified:true, checkedAt:timing.checkedAt,
+    firstDetectedAt:timing.checkedAt + 1000, ids:["101"] }));
+  assert.deepEqual(decoded, { count:1, checkedAt:timing.checkedAt, firstDetectedAt:null });
 });

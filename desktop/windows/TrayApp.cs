@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.6.0")]
-[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.3.7.0")]
+[assembly: AssemblyFileVersion("1.3.7.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -40,6 +40,7 @@ internal static class TrayApp {
     static Action<string> personalCheckResult;
     static string personalCheckId, personalActivityState="Waiting for the first confirmed check.", updateState="";
     static int personalLastCount;
+    static long? personalFirstDetected,personalLastChecked;
     static Action<Action<string,bool>> testUpdateCheck;
     static Action<Action<string>> testPersonalCheck;
     static bool launchCheckStarted, launchUpdatePending, manualUpdatePending, scheduledRestart, trayMenuOpen;
@@ -299,7 +300,7 @@ internal static class TrayApp {
     static void OpenPersonalEditor() {
         if(pairingDialog||testing||exiting||applyingUpdate)return;
         pairingDialog=true;
-        try {PersonalActivityDialog.Show(hwnd,Data,personalLastCount,RequestPersonalCheck);}
+        try {PersonalActivityDialog.Show(hwnd,Data,personalLastCount,RequestPersonalCheck,null,personalFirstDetected,personalLastChecked);}
         finally {pairingDialog=false;}
     }
     static void OpenSetup() {
@@ -578,7 +579,12 @@ internal static class TrayApp {
                 var personalState=Get(d,"state") as string;
                 int count;
                 if(!Int32.TryParse(Convert.ToString(Get(d,"count")),out count)||count<0||count>1000)break;
-                if(personalState=="active"||personalState=="clear")personalLastCount=count;
+                if(personalState=="active"||personalState=="clear"||personalState=="discord-unavailable"){
+                    personalLastCount=count;
+                    long first,last;
+                    personalFirstDetected=Int64.TryParse(Convert.ToString(Get(d,"firstDetectedAt")),out first)?(long?)first:null;
+                    personalLastChecked=Int64.TryParse(Convert.ToString(Get(d,"checkedAt")),out last)?(long?)last:null;
+                }
                 string message=personalState=="active"&&count>0?"Discord accepted the activity: "+count+" NEW LIMITED.":
                     personalState=="clear"?"No active drops. No personal activity is showing.":
                     personalState=="unverified"?"The store did not confirm stock. Keeping the last confirmed result for now.":
@@ -728,7 +734,11 @@ internal static class TrayApp {
             bool rejected=!save.Enabled;
             url.Text="https://example.com/";
             save.PerformClick();
-            editorOk=rejected&&actual=="2 from store.everfallcommunity.com"&&
+            var timer=(System.Windows.Forms.ComboBox)form.Controls.Find("ActivityTimer",true)[0];
+            timer.SelectedIndex=1;
+            bool hasTimer=form.Controls.Find("TimerPreview",true)[0].Text.Contains("(sample)");
+            save.PerformClick();
+            editorOk=hasTimer&&rejected&&actual=="2 from store.everfallcommunity.com"&&
                 File.Exists(Path.Combine(fixture,"personal-drop-layout.json"))&&
                 form.Controls.Find("ApplyResult",true)[0].Text.Contains("Fixture confirmed.");
             ((System.Windows.Forms.Button)form.Controls.Find("ResetLayout",true)[0]).PerformClick();

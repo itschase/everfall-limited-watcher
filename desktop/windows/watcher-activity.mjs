@@ -84,16 +84,23 @@ const STOCK_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/pub
 const RPC_PAYLOAD_LIMIT = 64 * 1024;
 const PERSONAL_STALE_MS = 15 * 60_000;
 
-export async function readPersonalDropCount(fetcher = fetch, signal) {
+export async function readPersonalDropSnapshot(fetcher = fetch, signal) {
   const timeout = AbortSignal.timeout(8000);
-  const response = await fetcher(STOCK_URL, { headers: { Accept: "application/json" },
+  const response = await fetcher(STOCK_URL + "?dropTiming=1", { headers: { Accept: "application/json" },
     redirect: "error", cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
   const data = await response.json();
   if (data?.verified !== true || !Number.isSafeInteger(data.checkedAt) || data.checkedAt <= 0 ||
       !Array.isArray(data.ids) || data.ids.length > 1000 ||
       !data.ids.every(id => typeof id === "string" && /^[0-9]{1,20}$/.test(id))) return null;
-  return new Set(data.ids).size;
+  const count = new Set(data.ids).size;
+  const firstDetectedAt = Number.isSafeInteger(data.firstDetectedAt) && data.firstDetectedAt > 0 &&
+    data.firstDetectedAt <= data.checkedAt && count > 0 ? data.firstDetectedAt : null;
+  return { count, checkedAt: data.checkedAt, firstDetectedAt };
+}
+
+export async function readPersonalDropCount(fetcher = fetch, signal) {
+  return (await readPersonalDropSnapshot(fetcher, signal))?.count ?? null;
 }
 
 const PERSONAL_LAYOUT = Object.freeze({
@@ -102,17 +109,40 @@ const PERSONAL_LAYOUT = Object.freeze({
   storeButton: true, storeLabel: "Everfall Store", storeUrl: "https://store.everfallcommunity.com/category/limited-cars",
 });
 
-function expandPersonalTemplate(template, count) {
+const PERSONAL_TOKENS = /\{(count|quantity|fire|store|website|watcher|first_detected|first_detected_time|first_detected_utc|last_checked|last_checked_time|last_checked_utc)\}/g;
+const validUnixMs = value => Number.isSafeInteger(value) && value > 0 && value <= 8_640_000_000_000_000;
+function formatPersonalTime(timestamp, format) {
+  if (!validUnixMs(timestamp)) return "Unavailable";
+  const date = new Date(timestamp);
+  const utc = format === "utc";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", hour12: true,
+    ...(format !== "clock" ? { month: "short", day: "numeric" } : {}),
+    ...(utc ? { timeZone: "UTC" } : {}),
+  }).formatToParts(date);
+  const p = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const clock = p.hour + ":" + p.minute + " " + p.dayPeriod;
+  return format === "clock" ? clock : p.month + " " + p.day + ", " + clock + (utc ? " UTC" : "");
+}
+
+function expandPersonalTemplate(template, count, timing = {}) {
   const variables = { count, quantity: count, fire: "\u{1F525}", store: "store.everfallcommunity.com",
     website: "everfall-limited-watcher.itschase.workers.dev", watcher: "EF Limited Watcher" };
-  return template.replace(/\{(count|quantity|fire|store|website|watcher)\}/g, (_, key) => variables[key]).trim();
+  return template.replace(PERSONAL_TOKENS, (_, key) => {
+    if (key.startsWith("first_") || key.startsWith("last_")) {
+      const source = key.startsWith("first_") ? timing.firstDetectedAt : timing.checkedAt;
+      return formatPersonalTime(source, key.endsWith("_utc") ? "utc" : key.endsWith("_time") ? "clock" : "date");
+    }
+    return variables[key];
+  }).trim();
+
 }
 
 function personalLayout(value) {
   function validText(text) {
     return typeof text === "string" && text.length <= 128 && !/[\x00-\x1f\x7f]/.test(text) &&
-      !/[{}]/.test(text.replace(/\{(count|quantity|fire|store|website|watcher)\}/g, "")) &&
-      expandPersonalTemplate(text, 1000).length <= 128;
+      !/[{}]/.test(text.replace(PERSONAL_TOKENS, "")) &&
+      expandPersonalTemplate(text, 1000, { checkedAt: 1797263940000, firstDetectedAt: 1797263940000 }).length <= 128;
   }
   function validLink(use, name, url) {
     if (use === false) return true;
@@ -128,16 +158,19 @@ function personalLayout(value) {
     validLink(value.storeButton, value.storeLabel, value.storeUrl) ? value : PERSONAL_LAYOUT;
 }
 
-export function personalDropActivity(count, layout) {
+export function personalDropActivity(count, layout, timing = {}) {
   if (!Number.isSafeInteger(count) || count <= 0 || count > 1000) return null;
   const value = personalLayout(layout);
-  const details = expandPersonalTemplate(value.details, count);
-  const state = expandPersonalTemplate(value.state, count);
+  const details = expandPersonalTemplate(value.details, count, timing);
+  const state = expandPersonalTemplate(value.state, count, timing);
   const buttons = [
     ...(value.watcherButton ? [{ label: value.watcherLabel, url: value.watcherUrl }] : []),
     ...(value.storeButton ? [{ label: value.storeLabel, url: value.storeUrl }] : []),
   ];
-  return { type: value.type, details, ...(state ? { state } : {}), status_display_type: 2, ...(buttons.length ? { buttons } : {}) };
+  const anchor = value.timer === "first" ? timing.firstDetectedAt : value.timer === "last" ? timing.checkedAt : null;
+  return { type: value.type, details, ...(state ? { state } : {}), status_display_type: 2, ...(buttons.length ? { buttons } : {}),
+    ...(validUnixMs(anchor) ? { timestamps: { start: Math.floor(anchor / 1000) } } : {}),
+  };
 }
 
 function frameRPC(op, data) {
@@ -247,7 +280,7 @@ export function createPersonalCheckQueue(signal) {
 }
 
 export async function runPersonalDropPresence(signal, clientId, {
-  reader = () => readPersonalDropCount(fetch, signal),
+  reader = () => readPersonalDropSnapshot(fetch, signal),
   layout = async () => null,
   connector = () => connectPersonalDiscord(clientId, signal),
   checks = null,
@@ -262,9 +295,11 @@ export async function runPersonalDropPresence(signal, clientId, {
       let next = null;
       try { next = await reader(); } catch {}
       if (signal.aborted) break;
-      const verified = Number.isSafeInteger(next) && next >= 0 && next <= 1000;
+      const timing = next && typeof next === "object" ? next : {};
+      const currentCount = typeof next === "number" ? next : timing.count;
+      const verified = Number.isSafeInteger(currentCount) && currentCount >= 0 && currentCount <= 1000;
       if (verified) {
-        count = next;
+        count = currentCount;
         lastVerified = now();
       } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
         count = 0;
@@ -278,7 +313,7 @@ export async function runPersonalDropPresence(signal, clientId, {
       if (count > 0 && session && verified) {
         try { draft = await layout(); } catch {}
       }
-      const activity = count === 0 ? null : verified ? personalDropActivity(count, draft) : undefined;
+      const activity = count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
       const signature = activity ? JSON.stringify(activity) : null;
       if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && count > 0))) {
         try {
@@ -293,7 +328,7 @@ export async function runPersonalDropPresence(signal, clientId, {
       }
       if (session && count === 0) { session.close(); session = null; }
       if (!signal.aborted) {
-        report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : "clear", count });
+        report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : "clear", count, ...(verified && validUnixMs(timing.checkedAt) ? { checkedAt: timing.checkedAt, firstDetectedAt: timing.firstDetectedAt } : {}) });
       }
       try { await pause(POLL_MS); }
       catch (error) { if (error?.name !== "AbortError") throw error; }

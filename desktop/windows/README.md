@@ -12,6 +12,8 @@ This is a separate Discord activity, not a change to the user's custom status. D
 
 Open **Activity editor** from the main window. Pick a type, edit Details and State, or start from a preset. The preview changes as you type; its sample count never goes to Discord. Use `{quantity}` (or `{count}`), `{store}`, `{website}`, `{fire}`, and `{watcher}`. Store and website variables show bare domains. You can configure up to two buttons with an HTTPS URL and a label.
 
+Use **Elapsed timer** to start the Discord clock at the oldest still-in-stock drop’s first detection or at the most recent verified check. No timer is the default. For the card text, use `{first_detected}` or `{last_checked}` for a local date and time, add `_time` for time only, or use `_utc` for a UTC date and time. Missing verified times are never replaced with sample values on Discord.
+
 **Save and apply** stores the layout on this PC and refreshes personal Discord activity using verified stock. With no drops, it saves without showing an activity. **Reset to default** loads the original layout; save it to apply. The bot is unaffected.
 
 ## Build and open

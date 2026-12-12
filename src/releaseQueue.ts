@@ -645,8 +645,23 @@ export class ReleaseQueue {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const path = new URL(request.url).pathname;
-    if (request.method === "GET" && path === "/status") return Response.json(await this.status());
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (request.method === "GET" && path === "/status") {
+      if (url.searchParams.get("dropTiming") !== "1") return Response.json(await this.status());
+      return Response.json(await this.serialize(async () => {
+        const status = await this.status();
+        if (!status.ready || !status.timing?.lastCheckedAt || !status.availableIds.length) {
+          return { ...status, firstDetectedAt: null };
+        }
+        const available = new Set(status.availableIds);
+        const rows = await this.storage.get<QueuedPublicListing[]>(PUBLIC_STOCK) ?? [];
+        const dates = new Map(rows.filter(item => available.has(item.id) && !item.soldOutAt &&
+          Number.isSafeInteger(item.detectedAt) && item.detectedAt > 0 &&
+          item.detectedAt <= status.timing!.lastCheckedAt!).map(item => [item.id, item.detectedAt]));
+        return { ...status, firstDetectedAt: dates.size === available.size ? Math.min(...dates.values()) : null };
+      }));
+    }
     if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock(true)));
     if (request.method !== "POST") return new Response(null, { status: 404 });
     if (path === "/ensure") {

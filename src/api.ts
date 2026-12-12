@@ -503,10 +503,13 @@ export async function handleApiRequest(
   }
 
   if (method === "GET" && url.pathname === "/api/public/current-vehicle-ids") {
-    const release = await readReleaseQueueStatus(env);
+    const includeDropTiming = url.searchParams.get("dropTiming") === "1";
+    const release = await readReleaseQueueStatus(env, includeDropTiming);
     if (!release?.ready) return json({ error: "Verified vehicle IDs are temporarily unavailable." }, 503);
     const verified = Boolean(release.timing && getStoreMonitoringHealth(release.timing).state === "verification_successful");
-    return json({ ids: release.availableIds, verified, checkedAt: release.timing?.lastCheckedAt ?? null });
+    return json({ ids: release.availableIds, verified, checkedAt: release.timing?.lastCheckedAt ?? null,
+      ...(includeDropTiming ? { firstDetectedAt: verified ? release.firstDetectedAt ?? null : null } : {}),
+    });
   }
 
   // Return only the final Discord packet. No settings or Discord token leave this Worker.

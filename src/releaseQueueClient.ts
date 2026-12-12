@@ -26,6 +26,7 @@ export interface ReleaseQueueStatus {
   ready: boolean;
   timing: StoreCheckTiming | null;
   availableIds: string[];
+  firstDetectedAt?: number | null;
   historyPending: boolean;
   deliveriesPending: boolean;
   release?: PresenceRelease;
@@ -89,9 +90,9 @@ export async function releaseQueueRequest<T>(env: QueueBinding, path: string, bo
   throw new Error(`Release queue request failed with HTTP ${response.status}.`);
 }
 
-export async function readReleaseQueueStatus(env: QueueBinding): Promise<ReleaseQueueStatus | null> {
+export async function readReleaseQueueStatus(env: QueueBinding, includeDropTiming = false): Promise<ReleaseQueueStatus | null> {
   if (!env.RELEASE_QUEUE) return null;
-  return releaseQueueRequest<ReleaseQueueStatus>(env, "/status").catch(() => null);
+  return releaseQueueRequest<ReleaseQueueStatus>(env, includeDropTiming ? "/status?dropTiming=1" : "/status").catch(() => null);
 }
 
 export interface StoreScan {
