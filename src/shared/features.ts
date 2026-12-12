@@ -104,6 +104,7 @@ export const SUPPORTED_FEATURE_TEMPLATES: Array<{
   { key: "quantity_limited", label: "Quantity Limited", icon: "sparkles", priority: 10 },
   { key: "custom_sound", label: "Custom Sound", icon: "volume", priority: 20 },
   { key: "custom_options", label: "Custom Options", icon: "wrench", priority: 30 },
+  { key: "livery_options", label: "Livery Options", icon: "star", priority: 35 },
   { key: "time_limited", label: "Time Limited", icon: "clock", priority: 40 },
   { key: "custom_handling", label: "Custom Handling", icon: "gauge", priority: 45 },
   { key: "special_effects", label: "Special Effects", icon: "flame", priority: 50 },
@@ -317,6 +318,25 @@ export function extractVehicleMetadata(
     });
   }
 
+  const liveryCounts = new Set<number>();
+  for (const clause of cleanDesc.split(/[\n.;!?]+/)) {
+    if (/\b(?:no|not|without|planned|soon|optional|up to|over|at least)\b/i.test(clause)) continue;
+    for (const match of clause.matchAll(/(?<![\d.+-])\b([1-9]\d{0,2})\s+(?:distinct\s+)?(?:livery\s+options?|liveries)\b/gi)) {
+      liveryCounts.add(Number(match[1]));
+    }
+  }
+  if (liveryCounts.size === 1) {
+    const count = [...liveryCounts][0];
+    features.push({
+      key: "livery_options",
+      label: count + " Livery",
+      value: String(count),
+      icon: "star",
+      priority: 35,
+      source: "extracted",
+    });
+  }
+
   // 5. Trading restriction & delivery instructions (extracted cleanly, separate from main badges)
   let tradingRestriction: string | null = null;
   if (/can\s+only\s+be\s+traded\s+with\s+other\s+limiteds/i.test(cleanDesc)) {
@@ -403,7 +423,11 @@ export function buildConciseSummary(input: {
       f.key !== "time_limited"
   );
   for (const extra of extraFeatures.slice(0, 2)) {
-    parts.push(extra.label.toLowerCase());
+    if (extra.key === "livery_options" && /^[1-9][0-9]{0,2}$/.test(extra.value || "")) {
+      parts.push(extra.value + (extra.value === "1" ? " livery option" : " livery options"));
+    } else {
+      parts.push(extra.label.toLowerCase());
+    }
   }
 
   if (input.quantityLimited && input.timeLimited) {

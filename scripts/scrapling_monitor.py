@@ -119,7 +119,7 @@ def parse_package_details(pkg_id: str) -> dict[str, Any]:
         if not name:
             name = fallback["name"]
 
-        description, price = extract_package_content(pkg_html)
+        description, price = extract_package_content(pkg_html, pkg_id)
 
         images: list[str] = []
         seen_imgs: set[str] = set()

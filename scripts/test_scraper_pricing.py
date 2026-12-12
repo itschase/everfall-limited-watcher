@@ -59,6 +59,38 @@ class ScraperPricingTests(unittest.TestCase):
         self.assertNotIn("Basket total", listing["description"])
         self.assertEqual(listing["price"], {"amount": 44.99, "currency": "USD"})
 
+    def test_live_everfall_theme_uses_exact_package_not_featured_sidebar(self):
+        for package_id, name, livery in [("7872442", "Monalisa", 6), ("7872444", "LSR", 5)]:
+            html = f"""
+            <meta property="og:description" content="Share preview">
+            <main class="py-3 bg-dark-main"><section class="container"><div class="row">
+             <div class="col-12 col-lg-8 mb-3 mb-lg-0 pr-lg-5">
+              <div class="row align-items-start"><div class="col-12 col-md-6"><h1 class="mb-0">{name}</h1></div>
+               <div class="col-12 col-md-6 text-md-right"><h2 class="h2 mb-0 display-6 font-weight-normal">44.99 USD</h2></div>
+              </div>
+              <a href="/checkout/packages/add/{package_id}/single">Add to basket</a>
+              <div class="mt-5"><h4>Description</h4>
+               <p>Quantity-limited vehicle with a custom sound; limited-only trading.</p>
+               <p>Features 45 cosmetic customizations and {livery} livery options.</p>
+               <p>Automatically delivered to your garage.</p>
+               <p><img src="https://dunb17ur4ymx4.cloudfront.net/wysiwyg/example.jpg"></p>
+              </div>
+             </div><div class="col-12 col-lg-4 sidebar">
+              <h2>99.99 USD</h2><div class="mt-5"><h4>Description</h4><p>Unrelated content</p></div>
+             </div></div></section></main>
+            """
+            with self.subTest(package_id=package_id), patch.object(monitor, "fetch_page", return_value=(200, html, "fixture")):
+                listing = monitor.parse_package_details(package_id)
+                self.assertEqual(listing["name"], name)
+                self.assertEqual(listing["price"], {"amount": 44.99, "currency": "USD"})
+                self.assertIn(f"45 cosmetic customizations and {livery} livery options", listing["description"])
+                self.assertIn("Automatically delivered", listing["description"])
+                self.assertNotIn("Description", listing["description"])
+                self.assertNotIn("Unrelated content", listing["description"])
+                wrong = monitor.parse_package_details("123456")
+                self.assertNotIn("price", wrong)
+                self.assertEqual(wrong["description"], "Share preview")
+
     def test_visible_amount_without_currency_or_conflicting_amounts_stays_unknown(self):
         for html in [
             '<div class="package-price">$44.99</div>',
