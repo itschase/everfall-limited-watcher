@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { composeEventImage, decodeListingImage } from "../../eventImage";
+import { composeEventImage, decodeListingImage, renderWidgetPhoto } from "../../eventImage";
 import { openVersionedWidgetArtwork, readAutomaticWidgetSlot, saveWidgetArtworkChoice, saveWidgetArtworkDefault, rememberDropWidgetSlots } from "../../widgetArtworkSource";
 import { announcementGalleryImage, generatedBannerUrl, widgetCompositeUrl } from "../../widgetArtwork";
 import { buildCarDropPayload, buildWidgetPayload, computeWidgetContentHash, DEFAULT_IN_STOCK_TEMPLATE, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE, pickExactAnnouncementSlot } from "../presentation";
@@ -39,7 +39,7 @@ test("Set Widget snapshots the chosen photo without touching slots or primary", 
   assert.equal(rows.get("media:11:0"), original0);
   assert.equal(rows.get("media:11:1"), original1);
   const after = await widgetCompositeUrl(env, records, template, portalOrigin);
-  assert.ok(after?.startsWith(portalOrigin + "/media/widget-selection/11/"));
+  assert.ok(after?.startsWith(portalOrigin + "/media/widget-photo/11/"));
   assert.notEqual(before, after);
   const banner = await generatedBannerUrl(env, portalOrigin, { observedAt: 1, listings: [{id:"11",images:records[0].payload.images}] });
   assert.ok(banner?.startsWith(portalOrigin + "/media/widget-artwork/"));
@@ -97,7 +97,7 @@ test("a cold or unavailable composite never falls back to slot 3 for a saved wid
   const tpl = {...DEFAULT_SOLD_OUT_TEMPLATE,galleryMode:"widget_slot" as const};
   const origin = "https://watcher.example.test";
   const url = await announcementGalleryImage(env,car,tpl,3,origin);
-  assert.equal(url,origin+"/media/widget-selection/11/"+choice.revision);
+  assert.equal(url,origin+"/media/widget-photo/11/"+choice.revision+".png");
   const archive = await openVersionedWidgetArtwork(env,"11",choice.revision);
   assert.deepEqual(new Uint8Array(await archive!.arrayBuffer()),selected);
   await saveWidgetArtworkChoice(env,"11",3,decodeListingImage);
@@ -126,4 +126,14 @@ test("live status and sold-out messages can both show the full gallery without c
   assert.equal(widget("widget_slot").embeds[0].image.url,base+"/render.png");
   assert.equal(widget("none").embeds[0].image,undefined);
   assert.equal(widget("none").embeds.length,1);
+});
+
+test("widget artwork is a separate 960x540 center crop at exactly 120% scale", async () => {
+  const width=96,height=54;
+  const rgba = Uint8Array.from({length:width*height*4},(_,i)=>i%4===0 ? Math.floor(i/4)%width : i%4===3 ? 255 : 0);
+  const original = await composeEventImage([{width,height,data:rgba}],width,height,1);
+  const crop = await decodeListingImage(Uint8Array.from(await renderWidgetPhoto(Uint8Array.from(original).buffer)).buffer);
+  assert.equal(crop.width,960);assert.equal(crop.height,540);
+  assert.equal(crop.data[0],8);
+  assert.equal(crop.data[(960-1)*4],87);
 });

@@ -18,11 +18,12 @@ function paintColumn(
   height: number,
   column: number,
   count: number,
+  zoom = 2,
 ) {
   const left = Math.floor((column * width) / count);
   const right = Math.floor(((column + 1) * width) / count);
   const slotWidth = right - left;
-  const scale = Math.max(slotWidth / image.width, height / image.height) * 2;
+  const scale = Math.max(slotWidth / image.width, height / image.height) * zoom;
   const sourceX = new Uint32Array(slotWidth);
   for (let x = 0; x < slotWidth; x++)
     sourceX[x] =
@@ -113,14 +114,19 @@ export async function composeEventImage(
   images: Raster[],
   width = 960,
   height = 540,
+  zoom = 2,
 ): Promise<Uint8Array> {
   if (images.length < 1 || images.length > 3)
     throw new Error("Expected one to three listing images.");
   const data = new Uint8Array(width * height * 4);
   images.forEach((image, column) =>
-    paintColumn(image, data, width, height, column, images.length),
+    paintColumn(image, data, width, height, column, images.length, zoom),
   );
   return encodeEventPng(data, width, height);
+}
+
+export async function renderWidgetPhoto(buffer: ArrayBuffer): Promise<Uint8Array> {
+  return composeEventImage([await decodeListingImage(buffer)], 960, 540, 1.2);
 }
 
 export async function decodeListingImage(buffer: ArrayBuffer): Promise<Raster> {

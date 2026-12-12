@@ -1,6 +1,6 @@
 import { readReleaseArtworkBatch, type ReleaseArtworkBatch } from "./releaseQueueClient";
 import { generateEventPreview, type EventArtworkListing } from "./eventImage";
-import { readAutomaticWidgetSlot, readWidgetArtworkChoice, widgetArtworkDigest, widgetHeroKey } from "./widgetArtworkSource";
+import { readAutomaticWidgetSlot, readWidgetArtworkChoice, widgetArtworkDigest, widgetHeroKey, widgetPhotoUrl } from "./widgetArtworkSource";
 import { getWidgetGalleryMode, pickExactAnnouncementSlot, pickValidListingImage, selectOrderedWidgetRecords, usesAnnouncementWidgetArtwork, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 
 type MediaEnv = { MEDIA_BUCKET?: R2Bucket } & Parameters<typeof readReleaseArtworkBatch>[0];
@@ -70,8 +70,15 @@ export async function singleSoldOutArtworkUrl(env: MediaEnv, id: string, images:
   const choice = await readWidgetArtworkChoice(env,id);
   if (choice) {
     if (!/^https:\/\//.test(origin)) throw new Error("A public origin is required for selected widget artwork.");
-    return origin.replace(/\/$/, "") + "/media/widget-selection/" + id + "/" + choice.revision;
+    return widgetPhotoUrl(origin, id, choice.revision);
   }
   const automaticSlot = await readAutomaticWidgetSlot(env,id);
-  return pickValidListingImage(images, automaticSlot ?? slot, { listingId:id });
+  const url = pickValidListingImage(images, automaticSlot ?? slot, { listingId:id });
+  const archived = url?.match(new RegExp("/media/listings/" + id + "/([0-9])(?:[?#]|$)"));
+  if (archived && /^\d{1,20}$/.test(id) && origin.startsWith("https://")) {
+    const index = Number(archived[1]);
+    const etag = (await env.MEDIA_BUCKET?.head?.("media:" + id + ":" + index).catch(() => null))?.etag;
+    if (etag && /^[a-f0-9]{32,64}$/.test(etag)) return widgetPhotoUrl(origin,id,etag,index);
+  }
+  return url;
 }

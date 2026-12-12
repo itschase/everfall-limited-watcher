@@ -29,7 +29,8 @@ import { EF_LOGO_BASE64 } from "./assets";
 import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
-import { openVersionedWidgetArtwork, widgetHeroKey } from "./widgetArtworkSource";
+import { renderWidgetPhoto } from "./eventImage";
+import { openVersionedWidgetArtwork, widgetHeroKey, widgetPhotoRenderKey } from "./widgetArtworkSource";
 import { getListingCover } from "./listingCover";
 import { databaseUnavailableReason } from "./databaseAvailability";
 import { readReleaseQueueStatus, releaseQueueRequest, type StoreScan } from "./releaseQueueClient";
@@ -95,6 +96,27 @@ export default {
   async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = getRequestOrigin(request, env);
+
+    const photo = url.pathname.match(/^\/media\/widget-photo\/(\d{1,20})\/(?:(slot)\/([0-9])\/)?([a-f0-9]{32,64})\.png$/);
+    if (photo && (request.method === "GET" || request.method === "HEAD")) {
+      const [,id,slotMode,slotValue,revision] = photo;
+      if (!slotMode && revision.length !== 64) return new Response("Not found", {status:404});
+      const slot = slotMode ? Number(slotValue) : undefined;
+      const bucket = env.MEDIA_BUCKET as R2Bucket | undefined;
+      if (!bucket) return new Response("Not found", {status:404});
+      const key = widgetPhotoRenderKey(id,revision,slot);
+      const headers = {"Content-Type":"image/png","Cache-Control":"public, max-age=31536000, immutable","X-Content-Type-Options":"nosniff"};
+      const hit = await bucket.get(key);
+      if (hit) return new Response(request.method === "HEAD" ? null : hit.body,{headers});
+      const original = slot === undefined ? await openVersionedWidgetArtwork(env,id,revision) : await bucket.get("media:" + id + ":" + slot);
+      if (!original || original.size > 8_000_000 || (slot !== undefined && original.etag !== revision)) return new Response("Not found",{status:404});
+      try {
+        const cropped = Uint8Array.from(await renderWidgetPhoto(await original.arrayBuffer())).buffer;
+        // Delivery doesn’t depend on a successful cache write.
+        ctx.waitUntil(bucket.put(key,cropped,{httpMetadata:{contentType:"image/png"},onlyIf:{etagDoesNotMatch:"*"}}).catch(() => null));
+        return new Response(request.method === "HEAD" ? null : cropped,{headers});
+      } catch { return new Response("Could not render widget artwork",{status:503,headers:{"Cache-Control":"no-store"}}); }
+    }
 
     const widgetSelectionMatch = url.pathname.match(/^\/media\/widget-selection\/(\d{1,20})\/([a-f0-9]{64})$/);
     if (widgetSelectionMatch && (request.method === "GET" || request.method === "HEAD")) {
