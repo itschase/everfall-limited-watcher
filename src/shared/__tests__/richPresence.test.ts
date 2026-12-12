@@ -1,3 +1,6 @@
+import { verifiedQueueDropCount } from "../../releaseQueueClient";
+import { buildDiscordPresencePacket as makePresencePacket } from "../richPresence";
+import { getStoreCheckTiming as dropTiming } from "../storeMonitoring";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalD1 } from "../../localD1";
@@ -527,4 +530,21 @@ test("admin presence API delegates to the Durable Object and queues webhook acti
   } finally {
     db.close();
   }
+});
+
+test("bot mirrors verified queue stock and clears the drop activity after sellout", () => {
+ const now = Date.UTC(2026, 11, 12);
+ const timing = dropTiming({ checkedAt: now, lastSuccessAt: now, authoritative: true }, 120_000);
+ const queue = { ready: true, timing, availableIds: ["7872442", "7872444", "7872444"], historyPending: false, deliveriesPending: false };
+ const config = normalizeRichPresenceConfig({ ...DEFAULT_RICH_PRESENCE_CONFIG, enabled: true });
+ const packet = (count: number | null, health = "verification_successful" as const) =>
+   makePresencePacket(config, { now, lastCheckedAt: now, storeMonitoringState: health, verifiedDropCount: count }).presence;
+ const two = verifiedQueueDropCount(queue, now, now);
+ assert.deepEqual(packet(two), { status: "online", activities: [{ type: 3, name: "🔥 2 NEW LIMITED", state: "store.everfallcommunity.com" }], since: null, afk: false });
+ assert.equal(packet(verifiedQueueDropCount({ ...queue, availableIds: ["7872444"] }, now, now)).activities[0].name, "🔥 1 NEW LIMITED");
+ assert.doesNotMatch(packet(verifiedQueueDropCount({ ...queue, availableIds: [] }, now, now)).activities[0].name, /NEW LIMITED/);
+ assert.equal(verifiedQueueDropCount(queue, now+1, now+1), null);
+ assert.equal(verifiedQueueDropCount(queue, now, now+3_600_000), null);
+ const noOverride = makePresencePacket({ ...config, automaticStoreStatus: false, activityName: "Manual" }, { now, storeMonitoringState: "verification_successful", verifiedDropCount: two });
+ assert.equal(noOverride.presence.activities[0].name, "Manual");
 });

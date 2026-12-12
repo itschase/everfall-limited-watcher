@@ -131,7 +131,7 @@ import { getPresenceSnapshot } from "./presenceSnapshot";
 import { authorizePresenceRelay } from "./presenceRelayAuth";
 import { getPresenceGateway, readSavedStoreMonitoring, refreshPresenceAfterCheck } from "./presenceEvents";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
-import { readQueuedPublicStock, readReleaseQueueStatus } from "./releaseQueueClient";
+import { readQueuedPublicStock, readReleaseQueueStatus, verifiedQueueDropCount } from "./releaseQueueClient";
 import {
   AnnouncementTemplate,
   DEFAULT_HERO_CONFIG,
@@ -533,7 +533,9 @@ export async function handleApiRequest(
         ...(release?.ready ? { historyPending: release.historyPending, release: release.release } : {}),
         ...(releaseTiming ? { ...releaseTiming, storeMonitoringState: getStoreMonitoringHealth(releaseTiming).state } : {}),
       };
-      const { presence, phase } = buildDiscordPresencePacket(config, current);
+      const { presence, phase } = buildDiscordPresencePacket(config, {
+        ...current, verifiedDropCount: verifiedQueueDropCount(release, current.lastCheckedAt),
+      });
       return json({ ok: true, presence, phase: phase ?? null, lastCheckedAt: current.lastCheckedAt ?? null });
     } catch {
       return json({ ok: false, error: "Discord activity is temporarily unavailable." }, 503);
