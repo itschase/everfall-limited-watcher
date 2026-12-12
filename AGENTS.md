@@ -29,3 +29,8 @@ Whenever modifying Discord OAuth scopes, collected user/server data, cookies, lo
 - Use the Bun version in `.bun-version`. After adding, removing, upgrading, or moving a dependency, run `bun install` and `npm install --package-lock-only`; commit every changed manifest/lockfile together. Never hand-edit generated lockfiles.
 - Before pushing dependency changes, run `npm run check:lockfiles`, `npm ci`, `npm run lint`, `npm test`, `bun run build`, and `npm run check:worker`. A passing npm install alone does not validate Cloudflare's Bun frozen install.
 - Preserve both CI verification jobs. GitHub Actions deployments require the npm and frozen-Bun checks; connected Cloudflare Builds runs independently and must receive synchronized lockfiles in the pushed commit.
+
+## Commit attribution
+
+- Use the maintainer’s configured `itschase` Git identity for maintainer-authored commits. Do not add Copilot or other automated tooling as a `Co-authored-by` trailer.
+- Do not rewrite published commits or move release tags to repair display names. Use `.mailmap` for maintainer identity aliases and preserve attribution for actual human contributors.
