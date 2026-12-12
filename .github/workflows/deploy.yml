@@ -27,6 +27,9 @@ jobs:
       - name: Verify store package parsing offline
         run: python3 -m unittest discover -s scripts -p 'test_scraper_pricing.py'
 
+      - name: Test the Windows Discord relay offline
+        run: node --test desktop/windows/presence.test.mjs
+
       - name: Typecheck
         run: npm run lint
 

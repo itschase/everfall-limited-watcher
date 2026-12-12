@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Globalization;
+using System.Threading;
 using System.Collections.Generic;
 
 internal sealed class PresenceHistory {
@@ -18,6 +19,10 @@ internal sealed class PresenceHistory {
     };
     readonly string path;
     readonly List<Entry> entries=new List<Entry>();
+    readonly object gate=new object();
+    readonly ManualResetEvent idle=new ManualResetEvent(true);
+    bool writing;
+    string[] queued;
     internal sealed class Entry {
         internal readonly long Time;
         internal readonly string Kind;
@@ -43,19 +48,36 @@ internal sealed class PresenceHistory {
         return true;
     }
     internal void Record(string kind,long at) {
-        if(!Append(at,kind))return;
-        try {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
+        lock(gate) {
+            if(!Append(at,kind))return;
             var serial=new List<string>();
             foreach(var entry in entries)serial.Add(entry.Time.ToString(CultureInfo.InvariantCulture)+"|"+entry.Kind);
-            string temp=path+".tmp";
-            File.WriteAllLines(temp,serial);
-            if(File.Exists(path))File.Replace(temp,path,null);
-            else File.Move(temp,path);
-        } catch(IOException){} catch(UnauthorizedAccessException){}
+            queued=serial.ToArray();
+            if(writing)return;
+            writing=true;idle.Reset();
+            ThreadPool.QueueUserWorkItem(_=>WriteQueued());
+        }
     }
+    void WriteQueued() {
+        for(;;) {
+            string[] next;
+            lock(gate) {
+                next=queued;queued=null;
+                if(next==null){writing=false;idle.Set();return;}
+            }
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temp=path+".tmp";
+                File.WriteAllLines(temp,next);
+                if(File.Exists(path))File.Replace(temp,path,null);
+                else File.Move(temp,path);
+            } catch(IOException){} catch(UnauthorizedAccessException){}
+        }
+    }
+    internal bool Flush(int timeoutMilliseconds) {return idle.WaitOne(timeoutMilliseconds);}
     internal Entry[] Recent() {
-        var result=entries.ToArray();
+        Entry[] result;
+        lock(gate)result=entries.ToArray();
         Array.Reverse(result);
         return result;
     }

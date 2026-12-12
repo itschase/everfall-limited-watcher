@@ -59,7 +59,7 @@ internal sealed class RelayProcess : IDisposable
         }
         throw new FileNotFoundException("Node.js is not installed in Program Files.");
     }
-    internal void Start(string script, string credentialPath, bool paired, Action<string> onLine, Action<int> exited) {
+    internal void Start(string script, string credentialPath, bool paired, bool personalPresence, Action<string> onLine, Action<int> exited) {
         job = CreateJobObject(IntPtr.Zero,null);
         var limits = new Limits();
         limits.Basic.Flags = 0x2000; // KILL_ON_JOB_CLOSE
@@ -76,6 +76,7 @@ internal sealed class RelayProcess : IDisposable
             Child.StartInfo.EnvironmentVariables.Remove("NODE_TLS_REJECT_UNAUTHORIZED");
             Child.StartInfo.EnvironmentVariables.Remove("NODE_EXTRA_CA_CERTS");
             Child.StartInfo.EnvironmentVariables["EF_PRESENCE_TRAY"]="1";
+            Child.StartInfo.EnvironmentVariables["EF_PRESENCE_PERSONAL"]=personalPresence?"1":"0";
             Child.StartInfo.EnvironmentVariables["EF_PRESENCE_STATE_DIR"]=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(script),"..","Data"));
             Child.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { if(args.Data != null) onLine(args.Data); };
             Child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) { };

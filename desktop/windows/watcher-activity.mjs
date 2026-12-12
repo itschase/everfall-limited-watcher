@@ -1,5 +1,6 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createConnection } from "node:net";
 
 export const RELAY_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/bot/discord-activity";
 export const POLL_MS = 120_000;
@@ -76,5 +77,153 @@ export async function syncActivity(feed, signal) {
     const delay = await feed.refresh();
     try { await sleep(delay, undefined, { signal }); }
     catch (e) { if (e?.name !== "AbortError") throw e; }
+  }
+}
+
+const STOCK_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/public/current-vehicle-ids";
+const RPC_PAYLOAD_LIMIT = 64 * 1024;
+const PERSONAL_STALE_MS = 15 * 60_000;
+
+export async function readPersonalDropCount(fetcher = fetch, signal) {
+  const timeout = AbortSignal.timeout(8000);
+  const response = await fetcher(STOCK_URL, { headers: { Accept: "application/json" },
+    redirect: "error", cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
+  const data = await response.json();
+  if (data?.verified !== true || !Number.isSafeInteger(data.checkedAt) || data.checkedAt <= 0 ||
+      !Array.isArray(data.ids) || data.ids.length > 1000 ||
+      !data.ids.every(id => typeof id === "string" && /^[0-9]{1,20}$/.test(id))) return null;
+  return new Set(data.ids).size;
+}
+
+export function personalDropActivity(count) {
+  return Number.isSafeInteger(count) && count > 0 && count <= 1000
+    ? { type: 3, details: "\u{1F525} " + count + " NEW LIMITED", status_display_type: 2 }
+    : null;
+}
+
+function frameRPC(op, data) {
+  const value = Buffer.isBuffer(data) ? data : Buffer.from(JSON.stringify(data));
+  const header = Buffer.alloc(8);
+  header.writeUInt32LE(op, 0);
+  header.writeUInt32LE(value.length, 4);
+  return Buffer.concat([header, value]);
+}
+
+// Documented Discord desktop IPC. No user token, browser, Gateway or OAuth.
+export function openPersonalDiscordPipe(path, clientId, signal, connect = createConnection) {
+  return new Promise((resolve, reject) => {
+    const socket = connect(path);
+    let buffer = Buffer.alloc(0), ready = false, closed = false, pending = null;
+    const timer = setTimeout(() => fail(), 900);
+    function fail() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", fail);
+      if (!ready) reject(new Error("Discord Desktop IPC unavailable."));
+      if (pending) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error("Discord activity was not confirmed."));
+        pending = null;
+      }
+      socket.destroy();
+    }
+    const api = {
+      get closed() { return closed; },
+      close: fail,
+      setActivity(activity) {
+        return new Promise((accept, decline) => {
+          if (closed || pending) return decline(new Error("Discord desktop is not ready."));
+          const nonce = randomUUID();
+          pending = { nonce, resolve: accept, reject: decline, timer: setTimeout(fail, 1800) };
+          socket.write(frameRPC(1, { cmd: "SET_ACTIVITY", args: { pid: process.pid, activity }, nonce }));
+        });
+      },
+    };
+    signal?.addEventListener("abort", fail, { once: true });
+    socket.once("connect", () => socket.write(frameRPC(0, { v: 1, client_id: clientId })));
+    socket.on("error", fail);
+    socket.once("close", fail);
+    socket.on("data", chunk => {
+      if (closed) return;
+      if (buffer.length + chunk.length > RPC_PAYLOAD_LIMIT * 2) return fail();
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.length >= 8) {
+        const op = buffer.readUInt32LE(0), length = buffer.readUInt32LE(4);
+        if (length > RPC_PAYLOAD_LIMIT) return fail();
+        if (buffer.length < length + 8) return;
+        const payload = buffer.subarray(8, length + 8);
+        buffer = buffer.subarray(length + 8);
+        if (op === 2) return fail();
+        if (op === 3) { socket.write(frameRPC(4, payload)); continue; }
+        if (op !== 1) continue;
+        let data;
+        try { data = JSON.parse(payload.toString("utf8")); } catch { return fail(); }
+        if (!ready && data?.cmd === "DISPATCH" && data.evt === "READY") {
+          ready = true;
+          clearTimeout(timer);
+          resolve(api);
+        } else if (!ready && data?.evt === "ERROR") return fail();
+        else if (pending && data?.nonce === pending.nonce && (data.cmd === "SET_ACTIVITY" || data.evt === "ERROR")) {
+          const current = pending;
+          pending = null;
+          clearTimeout(current.timer);
+          if (data.evt === "ERROR") current.reject(new Error("Discord did not accept the activity."));
+          else current.resolve();
+        }
+      }
+    });
+    if (signal?.aborted) fail();
+  });
+}
+
+async function connectPersonalDiscord(clientId, signal) {
+  for (let i = 0; i < 10 && !signal.aborted; i++) {
+    try { return await openPersonalDiscordPipe("\\\\?\\pipe\\discord-ipc-" + i, clientId, signal); }
+    catch {}
+  }
+  return null;
+}
+
+export async function runPersonalDropPresence(signal, clientId, {
+  reader = () => readPersonalDropCount(fetch, signal),
+  connector = () => connectPersonalDiscord(clientId, signal),
+  pause = ms => sleep(ms, undefined, { signal }),
+  now = Date.now,
+} = {}) {
+  let session = null, shown = 0, count = 0, lastVerified = null;
+  try {
+    while (!signal.aborted) {
+      let next = null;
+      try { next = await reader(); } catch {}
+      if (signal.aborted) break;
+      if (Number.isSafeInteger(next) && next >= 0 && next <= 1000) {
+        count = next;
+        lastVerified = now();
+      } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
+        count = 0;
+      }
+      if (session?.closed) { session = null; shown = 0; }
+      if (count > 0 && !session) {
+        try { session = await connector(); } catch {}
+      }
+      if (session && !signal.aborted && count !== shown) {
+        try {
+          await session.setActivity(personalDropActivity(count));
+          shown = count;
+        } catch {
+          session.close();
+          session = null;
+          shown = 0;
+        }
+      }
+      if (session && count === 0) { session.close(); session = null; }
+      try { await pause(POLL_MS); }
+      catch (error) { if (error?.name !== "AbortError") throw error; }
+    }
+  } finally {
+    // Discord clears this process's activity when its IPC connection closes.
+    session?.close();
   }
 }

@@ -150,7 +150,7 @@ test("verified releases arrive and notify Discord without D1, then replay histor
   assert.equal(health.historyPending, true);
   assert.equal(health.availableCount, undefined);
   const ids = await app.fetch(new Request(`${origin}/api/public/current-vehicle-ids`), env, state);
-  assert.deepEqual(await ids.json(), { ids: [listingId] });
+  assert.deepEqual(await ids.json(), { ids: [listingId], verified: true, checkedAt: observedAt });
 
   const homeUrl = new URL("/api/public/home-listings", origin);
   const readHome = () => app.fetch(new Request(homeUrl), env, state);

@@ -78,11 +78,13 @@ internal static class PairingDialog {
             HeaderStyle=ColumnHeaderStyle.Nonclickable,BackColor=Color.FromArgb(24,24,26),
             ForeColor=Color.FromArgb(241,241,244),AccessibleName="Recent activity and connection changes" }) {
             list.Columns.Add("Time",166); list.Columns.Add("Change",298);
+            list.BeginUpdate();
             foreach(var entry in entries) {
                 var row=new ListViewItem(DateTimeOffset.FromUnixTimeMilliseconds(entry.Time).ToLocalTime().ToString("MMM d, h:mm:ss tt"));
                 row.SubItems.Add(entry.Label); list.Items.Add(row);
             }
             if(entries.Length==0)list.Items.Add(new ListViewItem(new[]{"-","No connection or activity changes yet."}));
+            list.EndUpdate();
             dialog.Controls.Add(list);
             dialog.ShowDialog(new Owner(parent));
         }
