@@ -68,12 +68,12 @@ internal sealed class RelayProcess : IDisposable
         };
     }
     internal static bool TestUtf8Output(string workingDirectory) {
-        var info=CreateStartInfo("-e \"process.stdout.write(String.fromCodePoint(0x1F525)+' 2 NEW LIMITED')\"",workingDirectory);
+        var info=CreateStartInfo("-e \"process.stdout.write(String.fromCodePoint(0x1F525)+' 2 NEW LIMITEDS')\"",workingDirectory);
         info.EnvironmentVariables.Remove("NODE_OPTIONS");
         using(var p=Process.Start(info)) {
             if(p==null)return false;
             if(!p.WaitForExit(5000)){p.Kill();return false;}
-            return p.ExitCode==0&&p.StandardOutput.ReadToEnd()=="\U0001F525 2 NEW LIMITED";
+            return p.ExitCode==0&&p.StandardOutput.ReadToEnd()=="\U0001F525 2 NEW LIMITEDS";
         }
     }
     internal void Start(string script, string credentialPath, bool paired, bool personalPresence, Action<string> onLine, Action<int> exited) {

@@ -576,7 +576,7 @@ export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: 
   const count = snapshot.verifiedDropCount;
   if (!previewPhase && snapshot.storeMonitoringState === "verification_successful" &&
       !snapshot.monitoringUnavailable && typeof count === "number" && Number.isInteger(count) && count > 0 && count <= 1000) {
-    return { status: "online", phase, activity: { type: "watching", name: "🔥 " + count + " NEW LIMITED", state: "store.everfallcommunity.com" } };
+    return { status: "online", phase, activity: { type: "watching", name: "🔥 " + count + (count === 1 ? " NEW LIMITED" : " NEW LIMITEDS"), state: "store.everfallcommunity.com" } };
   }
   if (layout.mode === "default") layout = defaultPresencePhaseLayout(layoutPhase);
   const values = templateValues(snapshot, config, phase);

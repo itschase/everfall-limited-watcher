@@ -151,7 +151,7 @@ test("verified drops count down and clear only this app's activity, without reac
   assert.equal(opened, 1);
   assert.equal(closed, 1);
   assert.deepEqual(sent, [
-    { type: 3, details: "\u{1F525} 2 NEW LIMITED", state: "store.everfallcommunity.com", status_display_type: 2,
+    { type: 3, details: "\u{1F525} 2 NEW LIMITEDS", state: "store.everfallcommunity.com", status_display_type: 2,
       buttons: [
         { label: "EF Limited Watcher", url: "https://everfall-limited-watcher.itschase.workers.dev/" },
         { label: "Everfall Store", url: "https://store.everfallcommunity.com/category/limited-cars" },
@@ -258,7 +258,7 @@ test("saving another layout refreshes the same positive count and sellout clears
     connector: async () => ({ setActivity: async a => sends.push(a), close: () => {} }),
     pause: async () => { if (!counts.length) abort.abort(); },
   });
-  assert.deepEqual(sends.map(a => a?.details ?? null), ["\u{1F525} 2 NEW LIMITED", "2 available", null]);
+  assert.deepEqual(sends.map(a => a?.details ?? null), ["\u{1F525} 2 NEW LIMITEDS", "2 available", null]);
 });
 
 
@@ -276,4 +276,14 @@ test("first detected and last checked are independent Discord timers and date va
   const decoded = await readPersonalDropSnapshot(async () => Response.json({ verified:true, checkedAt:timing.checkedAt,
     firstDetectedAt:timing.checkedAt + 1000, ids:["101"] }));
   assert.deepEqual(decoded, { count:1, checkedAt:timing.checkedAt, firstDetectedAt:null });
+});
+
+
+test("saved stock labels switch between singular and plural without rewriting other wording", () => {
+  const layout = { type: 0, details: "🔥 {quantity} NEW LIMITED", state: "Limited stock", watcherButton: false, storeButton: false };
+  assert.equal(personalDropActivity(1, layout).details, "🔥 1 NEW LIMITED");
+  assert.equal(personalDropActivity(2, layout).details, "🔥 2 NEW LIMITEDS");
+  assert.equal(personalDropActivity(3, layout).state, "Limited stock");
+  assert.equal(personalDropActivity(1, { ...layout, details:"{quantity} NEW LIMITEDS" }).details, "1 NEW LIMITED");
+  assert.equal(personalDropActivity(3, { ...layout, details:"Stock: {quantity} {limited_word}" }).details, "Stock: 3 LIMITEDS");
 });

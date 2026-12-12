@@ -540,7 +540,7 @@ test("bot mirrors verified queue stock and clears the drop activity after sellou
  const packet = (count: number | null, health = "verification_successful" as const) =>
    makePresencePacket(config, { now, lastCheckedAt: now, storeMonitoringState: health, verifiedDropCount: count }).presence;
  const two = verifiedQueueDropCount(queue, now, now);
- assert.deepEqual(packet(two), { status: "online", activities: [{ type: 3, name: "🔥 2 NEW LIMITED", state: "store.everfallcommunity.com" }], since: null, afk: false });
+ assert.deepEqual(packet(two), { status: "online", activities: [{ type: 3, name: "🔥 2 NEW LIMITEDS", state: "store.everfallcommunity.com" }], since: null, afk: false });
  assert.equal(packet(verifiedQueueDropCount({ ...queue, availableIds: ["7872444"] }, now, now)).activities[0].name, "🔥 1 NEW LIMITED");
  assert.doesNotMatch(packet(verifiedQueueDropCount({ ...queue, availableIds: [] }, now, now)).activities[0].name, /NEW LIMITED/);
  assert.equal(verifiedQueueDropCount(queue, now+1, now+1), null);

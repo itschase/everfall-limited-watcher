@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.7.0")]
-[assembly: AssemblyFileVersion("1.3.7.0")]
+[assembly: AssemblyVersion("1.3.8.0")]
+[assembly: AssemblyFileVersion("1.3.8.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -585,7 +585,7 @@ internal static class TrayApp {
                     personalFirstDetected=Int64.TryParse(Convert.ToString(Get(d,"firstDetectedAt")),out first)?(long?)first:null;
                     personalLastChecked=Int64.TryParse(Convert.ToString(Get(d,"checkedAt")),out last)?(long?)last:null;
                 }
-                string message=personalState=="active"&&count>0?"Discord accepted the activity: "+count+" NEW LIMITED.":
+                string message=personalState=="active"&&count>0?"Discord accepted the activity: "+count+(count==1?" NEW LIMITED.":" NEW LIMITEDS.") :
                     personalState=="clear"?"No active drops. No personal activity is showing.":
                     personalState=="unverified"?"The store did not confirm stock. Keeping the last confirmed result for now.":
                     personalState=="discord-unavailable"?"Discord did not accept the activity. Check that Discord Desktop is open and activity sharing is on.":null;
@@ -715,12 +715,12 @@ internal static class TrayApp {
         personalPresenceEnabled=true;
         RefreshMainControls();
         testUpdateCheck=done=>done("You’re on the latest version.",false);
-        testPersonalCheck=done=>done("Discord accepted the activity: 2 NEW LIMITED.");
+        testPersonalCheck=done=>done("Discord accepted the activity: 2 NEW LIMITEDS.");
         SendMessage(updateButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         SendMessage(personalCheckButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         if(!updateState.StartsWith("You")||!personalActivityState.StartsWith("Discord accepted"))return 39;
-        Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\""+ "\U0001F525 2 NEW LIMITED" +"\",\"state\":\"store.everfallcommunity.com\"}}");
-        if(activity!="\U0001F525 2 NEW LIMITED")return 42;
+        Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\""+ "\U0001F525 2 NEW LIMITEDS" +"\",\"state\":\"store.everfallcommunity.com\"}}");
+        if(activity!="\U0001F525 2 NEW LIMITEDS")return 42;
         SavePreview(hwnd,"self-test-main.png");
         bool editorOk=false;
         PersonalActivityDialog.Show(hwnd,fixture,2,done=>done("Fixture confirmed."),form=>{
@@ -742,7 +742,13 @@ internal static class TrayApp {
                 File.Exists(Path.Combine(fixture,"personal-drop-layout.json"))&&
                 form.Controls.Find("ApplyResult",true)[0].Text.Contains("Fixture confirmed.");
             ((System.Windows.Forms.Button)form.Controls.Find("ResetLayout",true)[0]).PerformClick();
-            editorOk=editorOk&&details.Text==PersonalActivityDialog.DefaultDetails;
+            var count=(System.Windows.Forms.NumericUpDown)form.Controls.Find("PreviewCount",true)[0];
+            var label=form.Controls.Find("PreviewDetails",true)[0];
+            count.Value=1;
+            bool singular=label.Text.EndsWith("1 NEW LIMITED",StringComparison.Ordinal);
+            count.Value=2;
+            editorOk=editorOk&&details.Text==PersonalActivityDialog.DefaultDetails&&singular&&
+                label.Text.EndsWith("2 NEW LIMITEDS",StringComparison.Ordinal);
             form.Close();
         });
         if(!editorOk)return 41;
