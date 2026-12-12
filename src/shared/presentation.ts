@@ -1700,6 +1700,7 @@ export interface WidgetBuildInputListing {
 }
 
 export interface BuildWidgetPayloadParams {
+  featuredArtworkUrl?: string;
   scheduledIntervalMs?: number;
   records: WidgetBuildInputListing[];
   monitorStatus?: {
@@ -1717,7 +1718,7 @@ export interface BuildWidgetPayloadParams {
   widgetUpdatedAt?: number;
 }
 
-function selectOrderedWidgetRecords(
+export function selectOrderedWidgetRecords(
   records: WidgetBuildInputListing[],
   tpl: WidgetTemplateConfig
 ) {
@@ -2052,7 +2053,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
     fields.push(...inlineCustomFields);
   }
 
-  const featuredImageUrl = selectWidgetImage(selectedRecords, activeRecords, tpl, params);
+  const featuredImageUrl = tpl.showFeaturedImage ? params.featuredArtworkUrl || selectWidgetImage(selectedRecords, activeRecords, tpl, params) : undefined;
 
   const embedColor = tpl.useDynamicStockColor
     ? activeRecords.length > 0
@@ -2135,6 +2136,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
  * does not edit Discord again.
  */
 export function computeWidgetContentHash(params: {
+  featuredArtworkUrl?: string;
   records: WidgetBuildInputListing[];
   monitorStatus?: BuildWidgetPayloadParams["monitorStatus"];
   template?: WidgetTemplateConfig;
@@ -2203,7 +2205,7 @@ export function computeWidgetContentHash(params: {
     return { id: rec.id, name: pres.effective.name, url: pres.source.url };
   });
 
-  const featuredImageUrl = selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "";
+  const featuredImageUrl = tpl.showFeaturedImage ? params.featuredArtworkUrl || selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "" : "";
 
   return computeStableHash({
     renderVersion: WIDGET_RENDER_VERSION,

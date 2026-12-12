@@ -1,3 +1,5 @@
+import { decodeListingImage } from "./eventImage";
+import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault } from "./widgetArtworkSource";
 import { buildGuildInstallUrl } from "./shared/discordInstall";
 import { handlePlatformServer, readPlatformServer } from "./platformServer";
 import { legalContentErrors } from "./shared/legalContent";
@@ -3294,7 +3296,14 @@ export async function handleApiRequest(
         });
       }
 
+      const [choice, automaticSlot, rules] = await Promise.all([
+        readWidgetArtworkChoice(env, listingId), readAutomaticWidgetSlot(env, listingId), readWidgetArtworkRules(env),
+      ]);
+      const matchingSlot = choice ? slots.find(slot => slot.etag?.replaceAll(String.fromCharCode(34), "") === choice.sourceETag)?.index : undefined;
+      const automatic = automaticSlot ?? 3;
+      const widgetSourceSlot = choice ? matchingSlot ?? null : slots[automatic]?.exists ? automatic : slots[0]?.exists ? 0 : null;
       return {
+        widgetSourceSlot, widgetArtworkCustom: Boolean(choice), defaultWidgetSlot: rules.at(-1)?.slot ?? null,
         listingId,
         listingName: record.payload?.name || `Limited Vehicle #${listingId}`,
         isAvailable: record.isAvailable,
@@ -3344,6 +3353,46 @@ export async function handleApiRequest(
       const state = await buildListingImageState(imagesListMatch[1]);
       if (!state) return json({ error: "Listing not found." }, 404);
       return json({ ok: true, ...state });
+    }
+
+    if (url.pathname === "/api/admin/listing-artwork/default" && method === "PUT") {
+      const body = await request.json().catch(() => null) as { slot?: number } | null;
+      const slot = body?.slot;
+      if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot > 9) return json({ error: "Choose a slot from 0 to 9." }, 400);
+      if (!env.MEDIA_BUCKET) return json({ error: "Media storage is not configured." }, 503);
+      await saveWidgetArtworkDefault(env, slot);
+      return json({ ok: true, defaultWidgetSlot: slot });
+    }
+
+    const imagesWidgetMatch = url.pathname.match(/^\/api\/admin\/listings\/(\d{1,20})\/images\/widget$/);
+    if (imagesWidgetMatch && method === "PUT") {
+      const listingId = imagesWidgetMatch[1];
+      const record = await getListingRecordById(env, listingId);
+      if (!record) return json({ error: "Listing not found." }, 404);
+      const body = await request.json().catch(() => null) as { slot?: number } | null;
+      const slot = body?.slot;
+      if (typeof slot !== "number" || !Number.isInteger(slot) || slot < 0 || slot > 9) return json({ error: "Choose a slot from 0 to 9." }, 400);
+      if (!env.MEDIA_BUCKET) return json({ error: "Media storage is not configured." }, 503);
+      try {
+        await saveWidgetArtworkChoice(env, listingId, slot, decodeListingImage);
+      } catch {
+        return json({ error: "Choose an archived JPEG, PNG, or WebP image no larger than 8 MB." }, 422);
+      }
+      const refresh = await refreshAllWidgets(env, resolvePublicOrigin(env, origin) || origin, { trigger: "image-update", artworkListingId: listingId }).catch(() => ({ refreshed: 0, failed: 1 }));
+      let announcements = 0;
+      let failures = refresh.failed;
+      if (!record.isAvailable) {
+        const guilds = await getAllGuildIds(env).catch(() => { failures++; return []; });
+        for (const guildId of guilds) {
+          const result = await retryTrackedSoldOutEdit(env, listingId, guildId, "manual", true).catch(() => ({ status: 502 }));
+          if (result.status === 200) announcements++;
+          else if (result.status !== 404) failures++;
+        }
+      }
+      const eventSync = await runServerAutomations(env, await getCatalogSnapshot(env), undefined, listingId).catch(() => ({ updated: 0, failed: 1 }));
+      const bannerSync = env.RELEASE_QUEUE ? await releaseQueueRequest<{ queued: boolean }>(env, "/bot-banner/artwork", { listingId }).catch(() => { failures++; return null; }) : null;
+      const state = await buildListingImageState(listingId);
+      return json({ ok: true, ...state, artworkSync: { widgets: refresh.refreshed, announcements, events: eventSync?.updated ?? 0, bannerQueued: bannerSync?.queued ?? false, failures: failures + (eventSync?.failed ?? 0) } });
     }
 
     const imagesReorderMatch = url.pathname.match(/^\/api\/admin\/listings\/(\d+)\/images\/reorder$/);

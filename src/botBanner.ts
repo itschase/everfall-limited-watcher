@@ -1,3 +1,4 @@
+import { fetchDiscordWithRetry } from "./discord";
 import { generateEventPreview } from "./eventImage";
 import type { QueuedPublicListing } from "./releaseQueueClient";
 
@@ -19,6 +20,7 @@ export interface BotBannerJob {
   nextAttemptAt: number;
   done?: boolean;
   revision?: number;
+  artworkRefresh?: boolean;
   failure?: string;
 }
 
@@ -52,7 +54,9 @@ export function initialBotBannerJob(ids: unknown, stock: Pick<QueuedPublicListin
 export async function publishBotBanner(
   env: { EF_BOT_BANNER_ENABLED?: string; DISCORD_BOT_TOKEN?: string; DISCORD_APPLICATION_ID?: string },
   listings: BotBannerListing[],
-  { fetcher = fetch, render = generateEventPreview, now = Date.now } = {},
+  { fetcher = fetchDiscordWithRetry, render = generateEventPreview, now = Date.now, existingHash }: {
+    fetcher?: (url: string, init?: RequestInit) => Promise<Response>; render?: typeof generateEventPreview; now?: () => number; existingHash?: string;
+  } = {},
 ): Promise<PublishedBotBanner> {
   const id = env.DISCORD_APPLICATION_ID;
   const selected = selectBotBannerListings(listings);
@@ -60,17 +64,19 @@ export async function publishBotBanner(
     throw new Error("Invalid bot banner configuration.");
   const url = "https://discord.com/api/v10/users/@me";
   const headers = { Authorization: "Bot " + env.DISCORD_BOT_TOKEN };
-  const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) });
+  const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) }).catch(() => { throw new Error("Discord identity request failed."); });
   if (!read.ok) throw new Error("Discord identity check returned HTTP " + read.status + ".");
-  const current = await read.json() as { id?: string; bot?: boolean };
+  const current = await read.json() as { id?: string; bot?: boolean; banner?: string };
   if (current.id !== id || current.bot !== true) throw new Error("Unexpected Discord bot identity.");
-  const banner = await render(env, selected, "bot-banner");
-  if (!banner || banner.length > 2_000_000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(banner))
+  const result = (hash: string) => ({ imageUrl: "https://cdn.discordapp.com/banners/" + id + "/" + hash + ".png", listingIds: selected.map(item => item.id), updatedAt: now() });
+  if (existingHash && /^[0-9a-f]{32}$/.test(existingHash) && current.banner === existingHash) return result(existingHash);
+  const banner = await render(env, selected, "bot-banner").catch(() => { throw new Error("Bot banner renderer failed."); });
+  if (!banner || banner.length > 2_000_000 || !banner.startsWith("data:image/png;base64,iVBOR"))
     throw new Error("Could not generate a bot banner.");
   const write = await fetcher(url, {
     method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ banner }),
     redirect: "error", signal: AbortSignal.timeout(9000),
-  });
+  }).catch(() => { throw new Error("Discord banner upload request failed."); });
   if (!write.ok) {
     const rejected = await write.json().catch(() => null) as { code?: number } | null;
     throw new Error("Discord banner upload returned HTTP " + write.status + (Number.isSafeInteger(rejected?.code) ? " (code " + rejected?.code + ")" : "") + ".");
@@ -78,5 +84,5 @@ export async function publishBotBanner(
   const updated = await write.json() as { id?: string; banner?: string };
   if (updated.id !== id || !updated.banner || !/^[0-9a-f]{32}$/.test(updated.banner))
     throw new Error("Discord did not confirm the bot banner.");
-  return { imageUrl: "https://cdn.discordapp.com/banners/" + id + "/" + updated.banner + ".png", listingIds: selected.map(item => item.id), updatedAt: now() };
+  return result(updated.banner);
 }

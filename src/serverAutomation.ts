@@ -5,6 +5,7 @@ import {
   setMonitorStateValue,
 } from "./d1";
 import { fetchDiscordWithRetry } from "./discord";
+import { readAutomaticWidgetSlot, readWidgetArtworkChoice } from "./widgetArtworkSource";
 import { generateEventPreview } from "./eventImage";
 import {
   getAllGuildIds,
@@ -78,7 +79,9 @@ export async function runServerAutomations(
   env: any,
   snapshot: CatalogSnapshot,
   target?: { guildId: string; task: "event" | "widget"; widgetId?: string },
-): Promise<void> {
+  artworkListingId?: string,
+): Promise<{ updated: number; failed: number } | undefined> {
+  const artworkResult = { updated: 0, failed: 0 };
   const db = getD1Database(env);
   if (!db || !env.DISCORD_BOT_TOKEN) return;
   await ensureD1Schema(db);
@@ -94,16 +97,23 @@ export async function runServerAutomations(
     .bind(leaseKey, now, JSON.stringify(owner), now - 300_000)
     .run();
   if (!lease.meta.changes) {
-    if (target)
+    if (target || artworkListingId)
       throw new Error("Automation is already running. Wait briefly and retry.");
     return;
   }
   try {
     const guildIds = await getAllGuildIds(env);
-    const widgets = await getAllWidgetDeployments(env);
+    const widgets = artworkListingId ? [] : await getAllWidgetDeployments(env);
     const active = snapshot.records
       .filter((record) => record.isAvailable)
       .sort((a, b) => a.id.localeCompare(b.id));
+    const covers = active.slice(0, 3);
+    if (artworkListingId && !covers.some(record => record.id === artworkListingId)) return artworkResult;
+    const revisions = await Promise.all(covers.map(async ({ id }) => {
+      const choice = await readWidgetArtworkChoice(env, id);
+      return [id, choice?.revision ?? await readAutomaticWidgetSlot(env, id) ?? null];
+    }));
+    const hash = computeStableHash([active.map(record => ({ id: record.id, name: record.payload?.name, images: record.payload?.images })), revisions]);
     let preview: Promise<string | undefined> | undefined;
     for (const guildId of guildIds) {
       if (target && target.guildId !== guildId) continue;
@@ -120,6 +130,21 @@ export async function runServerAutomations(
       const key = `server-automation:${guildId}`;
       const state =
         (await getMonitorStateValue<AutomationState>(db, key)) || {};
+      if (artworkListingId) {
+        if (!state.eventId) continue;
+        try {
+          const path = `/guilds/${guildId}/scheduled-events/${state.eventId}`;
+          const event = await discord(env, path);
+          if (!event || ![1, 2].includes(event.status)) continue;
+          preview ||= generateEventPreview(env, covers.map(record => ({ id: record.id, images: record.payload?.images || [] })));
+          const image = await preview;
+          if (!image) throw new Error("Event artwork could not be rendered.");
+          await discord(env, path, "PATCH", { image });
+          await setMonitorStateValue(db, key, { ...state, eventHash: hash });
+          artworkResult.updated++;
+        } catch { artworkResult.failed++; }
+        continue;
+      }
       const before = JSON.stringify(state);
       state.failures ||= {};
       try {
@@ -144,13 +169,6 @@ export async function runServerAutomations(
             delete state.eventHash;
             delete state.eventEndsAt;
           } else if (active.length && options.autoCreateEvent) {
-            const hash = computeStableHash(
-              active.map((record) => ({
-                id: record.id,
-                name: record.payload?.name,
-                images: record.payload?.images,
-              })),
-            );
             const refreshEnd =
               !state.eventEndsAt || state.eventEndsAt - now < 12 * 3600_000;
             if (!event || state.eventHash !== hash || refreshEnd) {
@@ -403,6 +421,7 @@ export async function runServerAutomations(
       if (JSON.stringify(state) !== before)
         await setMonitorStateValue(db, key, state);
     }
+    if (artworkListingId) return artworkResult;
   } finally {
     await db
       .prepare("DELETE FROM monitor_state WHERE key = ? AND value_json = ?")

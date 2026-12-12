@@ -474,6 +474,10 @@ export interface ListingImagesResponse {
   listingName: string;
   isAvailable: boolean;
   slots: ListingImageSlot[];
+  widgetSourceSlot?: number | null;
+  widgetArtworkCustom?: boolean;
+  defaultWidgetSlot?: number | null;
+  artworkSync?: { widgets: number; announcements: number; failures: number };
   payloadUrls: string[];
   r2Bound: boolean;
 }
