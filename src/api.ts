@@ -504,8 +504,8 @@ export async function handleApiRequest(
   }
 
   if (method === "GET" && url.pathname === "/api/public/bot-banner") {
-    const banner = await releaseQueueRequest<PublishedBotBanner | null>(env, "/bot-banner").catch(() => null);
-    return banner ? json(banner) : json({ error: "No bot drop banner has been confirmed." }, 404);
+    const banner = await releaseQueueRequest<PublishedBotBanner | { state: string; reason?: string } | null>(env, "/bot-banner").catch(() => null);
+    return banner && "imageUrl" in banner ? json(banner) : json({ error: "No bot drop banner has been confirmed.", ...banner }, 404);
   }
 
   if (method === "GET" && url.pathname === "/api/public/current-vehicle-ids") {
