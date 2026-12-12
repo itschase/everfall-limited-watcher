@@ -1,6 +1,5 @@
 import { type ReactNode, useContext } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CommandSearch } from "./InterfaceTools";
 import { useSiteContent } from "@/lib/useSiteContent";
 import {
   useAuthActions,
@@ -50,8 +49,14 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <img src="/icon.webp" alt="" className="h-8 w-8 shrink-0" />
             <span>Everfall Limited Watcher</span>
           </Link>
-          <div className="flex items-center gap-2">
-            {!preview && <CommandSearch />}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <WebsiteNavigation
+              links={site.navigation}
+              placement="header"
+              user={user}
+              pills={site.appearance.navigation === "pills"}
+              className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+            />
             {isLoading ? (
               <span className="text-xs text-muted-foreground">
                 Loading account…
@@ -72,13 +77,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
-        <WebsiteNavigation
-          links={site.navigation}
-          placement="header"
-          user={user}
-          pills={site.appearance.navigation === "pills"}
-          className="mx-auto flex max-w-7xl flex-wrap items-center gap-1 px-4 pb-3 sm:px-6 lg:px-8"
-        />
       </header>
       <main
         id="public-content"
