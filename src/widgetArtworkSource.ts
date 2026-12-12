@@ -46,13 +46,13 @@ export async function rememberDropWidgetSlots(env: MediaEnv, ids: string[], dete
   const selected=widgetDefaultAt(await readWidgetArtworkRules(env),detectedAt);
   if (selected===undefined) return;
   await Promise.all(ids.filter(validId).map(id=>env.MEDIA_BUCKET!.put(autoKey(id),String(selected),{
-    onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"text/plain"},
+    onlyIf:{etagDoesNotMatch:"*"},httpMetadata:{contentType:"text/plain"},customMetadata:{slot:String(selected)},
   })));
 }
 
 export async function readWidgetArtworkChoice(env: MediaEnv,id: string): Promise<ArtworkChoice | null> {
   if (!validId(id)) return null;
-  const m=(await env.MEDIA_BUCKET?.head(sourceKey(id)))?.customMetadata;
+  const m=(await env.MEDIA_BUCKET?.head?.(sourceKey(id)))?.customMetadata;
   const slot=Number(m?.slot);
   return m&&slotValid(slot)&&/^[a-f0-9]{64}$/.test(m.revision||"") ?
     {slot,revision:m.revision,sourceETag:m.sourceETag||null} : null;
@@ -64,10 +64,8 @@ export async function openWidgetArtworkSource(env: MediaEnv,id:string) {
 
 export async function readAutomaticWidgetSlot(env: MediaEnv,id:string) {
   if (!validId(id)) return undefined;
-  const object=await env.MEDIA_BUCKET?.get(autoKey(id));
-  if (!object || object.size>2) return undefined;
-  const value=new TextDecoder().decode(await object.arrayBuffer());
-  return /^\d$/.test(value) ? Number(value) : undefined;
+  const value=(await env.MEDIA_BUCKET?.head?.(autoKey(id)))?.customMetadata?.slot;
+  return value && /^\d$/.test(value) ? Number(value) : undefined;
 }
 
 export async function saveWidgetArtworkChoice(env: MediaEnv,id:string,slot:number, validate:(bytes:ArrayBuffer)=>Promise<unknown>) {

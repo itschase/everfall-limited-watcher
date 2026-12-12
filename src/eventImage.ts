@@ -183,7 +183,8 @@ async function renderEventPreview(
     // Decode, paint, and release one full-resolution source at a time. Retain
     // only the final canvas, including for repeated archived test samples.
     const painted = await (async () => {
-      const chosen = await openWidgetArtworkSource(env, listing.id).catch(() => null);
+      const choice = await readWidgetArtworkChoice(env, listing.id).catch(() => null);
+      const chosen = choice ? await openWidgetArtworkSource(env, listing.id).catch(() => null) : null;
       if (chosen && chosen.size <= 8_000_000) {
         try { const decoded = await decodeListingImage(await chosen.arrayBuffer());
           paintColumn(decoded, canvas, width, height, column, selected.length); return true; }
@@ -198,6 +199,7 @@ async function renderEventPreview(
       ].filter((slot, i, all) => all.indexOf(slot) === i);
       let decoded: Raster | undefined;
       for (const slot of slots) {
+        if (!listing.images[slot] && preferred !== slot && listing.widgetFallbackSlot !== slot) continue;
         try {
           // Use existing R2 archives directly; never read legacy KV for composites.
           const archived = await env.MEDIA_BUCKET?.get(
