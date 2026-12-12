@@ -1,5 +1,5 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.3.10
+Version 1.3.11
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.
@@ -61,3 +61,5 @@ Launch and daily checks do the same. No tray action is required. Install
 waits for open dialogs to finish and never changes credentials or history.
 
 Source: https://github.com/itschase/everfall-limited-watcher
+
+The Activity editor has separate In stock and Sold out layouts. Save independent text and up to two HTTPS buttons for each state. The sold-out duration and existing in-stock layout are preserved.

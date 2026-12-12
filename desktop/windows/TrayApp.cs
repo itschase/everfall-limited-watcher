@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.10.0")]
-[assembly: AssemblyFileVersion("1.3.10.0")]
+[assembly: AssemblyVersion("1.3.11.0")]
+[assembly: AssemblyFileVersion("1.3.11.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -752,6 +752,16 @@ internal static class TrayApp {
             count.Value=2;
             editorOk=editorOk&&details.Text==PersonalActivityDialog.DefaultDetails&&singular&&
                 label.Text.EndsWith("2 NEW LIMITEDS",StringComparison.Ordinal);
+            var layoutMode=(System.Windows.Forms.ComboBox)form.Controls.Find("ActivityMode",true)[0];
+            layoutMode.SelectedIndex=1;
+            bool soldPreview=label.Text=="Limiteds Sold Out!";
+            details.Text="Back soon: {count}";
+            var button1=(System.Windows.Forms.TextBox)form.Controls.Find("Button1Label",true)[0];
+            button1.Text="Get Alerts";
+            save.PerformClick();
+            var saved=File.ReadAllText(Path.Combine(fixture,"personal-drop-layout.json"));
+            layoutMode.SelectedIndex=0;
+            editorOk=editorOk&&soldPreview&&saved.Contains("\"soldOut\"")&&saved.Contains("Get Alerts")&&saved.Contains("Back soon: {count}")&&button1.Text=="EF Limited Watcher"&&details.Text==PersonalActivityDialog.DefaultDetails;
             form.Close();
         });
         if(!editorOk)return 41;

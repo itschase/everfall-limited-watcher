@@ -13,16 +13,17 @@ internal static class PersonalActivityDialog {
     static readonly string[] Types={"Playing","Listening","Watching","Competing"};
     static readonly int[] TypeIds={0,2,3,5};
     static readonly string[] Tokens={"{quantity}","{count}","{fire}","{store}","{website}","{watcher}","{limited_word}",
-        "{first_detected}","{first_detected_time}","{first_detected_utc}","{last_checked}","{last_checked_time}","{last_checked_utc}"};
+        "{first_detected}","{first_detected_time}","{first_detected_utc}","{last_checked}","{last_checked_time}","{last_checked_utc}","{sold_out_word}","{sold_out_lower}","{release_verb}"};
     static readonly string[] TimerKeys={"none","first","last"};
     static readonly Regex Token=new Regex(@"\{([a-z_]+)\}",RegexOptions.CultureInvariant);
-    static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=4};
+    static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=6};
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
     internal sealed class Layout {
         public int type {get;set;}
         public string details {get;set;}
         public string timer {get;set;}
         public decimal? soldOutHours {get;set;}
+        public Layout soldOut {get;set;}
         public string state {get;set;}
         public bool watcherButton {get;set;}
         public bool storeButton {get;set;}
@@ -34,6 +35,13 @@ internal static class PersonalActivityDialog {
     static Layout Default(){return new Layout{type=3,details=DefaultDetails,state=DefaultState,timer="none",soldOutHours=5,watcherButton=true,storeButton=true,
         watcherLabel="EF Limited Watcher",watcherUrl="https://everfall-limited-watcher.itschase.workers.dev/",
         storeLabel="Everfall Store",storeUrl="https://store.everfallcommunity.com/category/limited-cars"};}
+    static Layout DefaultSoldOut(Layout legacy=null) {
+        var value=Default();
+        if(legacy!=null){value.type=legacy.type;value.watcherButton=legacy.watcherButton;value.storeButton=legacy.storeButton;value.watcherLabel=legacy.watcherLabel;value.watcherUrl=legacy.watcherUrl;value.storeLabel=legacy.storeLabel;value.storeUrl=legacy.storeUrl;}
+        value.details="{sold_out_word} Sold Out!";
+        value.state="Get notified when the next {sold_out_lower} {release_verb}!";
+        return value;
+    }
     static string FormatTime(long? timestamp,string format) {
         if(!timestamp.HasValue||timestamp.Value<=0||timestamp.Value>253402300799999L)return "Unavailable";
         var date=DateTimeOffset.FromUnixTimeMilliseconds(timestamp.Value);
@@ -43,6 +51,9 @@ internal static class PersonalActivityDialog {
     static string Expand(string template,int count,long? first=null,long? last=null) {
         return Token.Replace(Regex.Replace(template??"",@"(\{(?:count|quantity)\}[ \t]+NEW[ \t]+)LIMITEDS?\b","$1{limited_word}"),m=>{
             switch(m.Groups[1].Value) {
+                case "sold_out_word":return count==1?"Limited":"Limiteds";
+                case "sold_out_lower":return count==1?"limited":"limiteds";
+                case "release_verb":return count==1?"releases":"release";
                 case "limited_word":return count==1?"LIMITED":"LIMITEDS";
                 case "quantity":
                 case "count":return count.ToString(CultureInfo.InvariantCulture);
@@ -85,7 +96,7 @@ internal static class PersonalActivityDialog {
         } catch {return Default();}
     }
     static void Save(string path,Layout value) {
-        if(!Valid(value))throw new InvalidDataException();
+        if(!Valid(value)||(value.soldOut!=null&&!Valid(value.soldOut)))throw new InvalidDataException();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         var scratch=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
@@ -102,6 +113,8 @@ internal static class PersonalActivityDialog {
             StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,
             MaximizeBox=false,MinimizeBox=false,BackColor=bg,ForeColor=fg,Font=new Font("Segoe UI",10)}) {
             var title=new Label{Text="Personal Discord activity",Location=new Point(20,16),AutoSize=true,Font=new Font("Segoe UI Semibold",16)};
+            var mode=new ComboBox{Name="ActivityMode",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(549,17),Width=170,AccessibleName="Activity layout"};
+            mode.Items.AddRange(new[]{"In stock","Sold out"});mode.SelectedIndex=0;
             var intro=new Label{Text="Preview a layout here, then apply it to your Discord profile. The bot is unchanged.",
                 Location=new Point(20,50),Size=new Size(700,25),ForeColor=muted};
             var type=new ComboBox{Name="ActivityType",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,102),Width=160,AccessibleName="Activity type"};
@@ -137,7 +150,7 @@ internal static class PersonalActivityDialog {
             var save=new Button{Name="ApplyLayout",Text="Save and apply",Location=new Point(439,560),Size=new Size(156,32)};
             var close=new Button{Name="CloseEditor",Text="Close",Location=new Point(607,560),Size=new Size(112,32),DialogResult=DialogResult.Cancel};
             form.CancelButton=close;
-            form.Controls.AddRange(new Control[]{title,intro,LabelAt("Activity type",20,82),type,LabelAt("Starting layout",192,82),preset,
+            form.Controls.AddRange(new Control[]{title,mode,intro,LabelAt("Activity type",20,82),type,LabelAt("Starting layout",192,82),preset,
                 LabelAt("Details",20,141),details,LabelAt("State",20,201),state,variable,insert,LabelAt("Elapsed timer",20,299),timer,watcher,label1,url1,store,label2,url2,reset,hold,LabelAt("Sold-out hours (0 = off)",351,497),card,result,save,close});
             PresenceTheme.Apply(form);
             TextBox target=details;
@@ -148,49 +161,71 @@ internal static class PersonalActivityDialog {
             Func<Layout> readDraft=()=>new Layout{type=TypeIds[Math.Max(0,type.SelectedIndex)],details=details.Text,state=state.Text,timer=TimerKeys[Math.Max(0,timer.SelectedIndex)],soldOutHours=hold.Value,
                 watcherButton=watcher.Checked,storeButton=store.Checked,watcherLabel=label1.Text.Trim(),watcherUrl=url1.Text.Trim(),
                 storeLabel=label2.Text.Trim(),storeUrl=url2.Text.Trim()};
+            var drafts=new Layout[]{existing,Valid(existing.soldOut)?existing.soldOut:DefaultSoldOut(existing)};
+            int activeMode=0;
+            bool filling=false;
             Action repaint=()=>{
                 var draft=readDraft();int n=(int)sample.Value;
                 previewType.Text=Types[Math.Max(0,type.SelectedIndex)]+" EF Limited";
                 long checkedSample=last??DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                long firstSample=first??(checkedSample-27*60000);
+                long firstSample=activeMode==1?checkedSample-27*60000:first??(checkedSample-27*60000);
                 previewDetails.Text=Expand(draft.details,n,firstSample,checkedSample);
                 previewState.Text=Expand(draft.state,n,firstSample,checkedSample);
-                timePreview.Text=draft.timer=="none"?"":draft.timer=="first"?"Since "+FormatTime(firstSample,"date")+(first.HasValue?"":" (sample)"):
+                timePreview.Text=draft.timer=="none"?"":draft.timer=="first"?"Since "+FormatTime(firstSample,"date")+(activeMode==0&&first.HasValue?"":" (sample)"):
                     "Since "+FormatTime(checkedSample,"date")+(last.HasValue?"":" (sample)");
                 previewButtons.Text=(draft.watcherButton?draft.watcherLabel:"")+
                     (draft.watcherButton&&draft.storeButton?"    |    ":"")+(draft.storeButton?draft.storeLabel:"");
                 label1.Enabled=url1.Enabled=watcher.Checked;
                 label2.Enabled=url2.Enabled=store.Checked;
-                save.Enabled=Valid(draft)&&!saving;
+                save.Enabled=Valid(draft)&&Valid(drafts[1-activeMode])&&!saving;
                 if(!Valid(draft))result.Text="Check your variables, line lengths and button labels. Links must begin with https://.";
+                else if(!Valid(drafts[1-activeMode]))result.Text="Check the other layout before saving.";
             };
             Action<Layout> fill=value=>{
                 type.SelectedIndex=Array.IndexOf(TypeIds,value.type);
                 timer.SelectedIndex=Math.Max(0,Array.IndexOf(TimerKeys,value.timer));
-                hold.Value=Math.Max(0,Math.Min(8760,value.soldOutHours??5));
+
                 details.Text=value.details;state.Text=value.state;
                 label1.Text=value.watcherLabel;url1.Text=value.watcherUrl;
                 label2.Text=value.storeLabel;url2.Text=value.storeUrl;
                 watcher.Checked=value.watcherButton;store.Checked=value.storeButton;repaint();
             };
-            Action draftChanged=()=>{if(!saving)result.Text="Preview only. Save and apply when it looks right.";repaint();};
+            hold.Value=Math.Max(0,Math.Min(8760,existing.soldOutHours??5));
+            mode.SelectedIndexChanged+=(s,e)=>{
+                if(mode.SelectedIndex<0||mode.SelectedIndex==activeMode)return;
+                drafts[activeMode]=readDraft();
+                activeMode=mode.SelectedIndex;
+                filling=true;
+                preset.SelectedIndex=0;
+                preset.Enabled=activeMode==0&&!saving;
+                timer.Items[1]=activeMode==1?"Since sold out":"Since first detected";
+                fill(drafts[activeMode]);
+                filling=false;
+                result.Text=Valid(drafts[1-activeMode])?"Preview only. Save and apply when it looks right.":"Check the other layout before saving.";
+            };
+            Action draftChanged=()=>{if(filling)return;if(!saving)result.Text="Preview only. Save and apply when it looks right.";repaint();};
             type.SelectedIndexChanged+=(s,e)=>draftChanged();timer.SelectedIndexChanged+=(s,e)=>draftChanged();
             details.TextChanged+=(s,e)=>draftChanged();state.TextChanged+=(s,e)=>draftChanged();
             hold.ValueChanged+=(s,e)=>draftChanged();
             sample.ValueChanged+=(s,e)=>repaint();
             label1.TextChanged+=(s,e)=>draftChanged();url1.TextChanged+=(s,e)=>draftChanged();
             label2.TextChanged+=(s,e)=>draftChanged();url2.TextChanged+=(s,e)=>draftChanged();
-            reset.Click+=(s,e)=>{fill(Default());result.Text="Default preview restored. Save and apply to use it on Discord.";};
+            reset.Click+=(s,e)=>{fill(activeMode==1?DefaultSoldOut():Default());result.Text="Default preview restored. Save and apply to use it on Discord.";};
             watcher.CheckedChanged+=(s,e)=>draftChanged();store.CheckedChanged+=(s,e)=>draftChanged();
             preset.SelectedIndexChanged+=(s,e)=>{
+                if(filling||activeMode!=0)return;
                 var value=preset.SelectedIndex==0?existing:Default();
                 if(preset.SelectedIndex==2){value.details="{watcher}";value.state="{fire} {count} in stock";}
                 if(preset.SelectedIndex==3){value.details="{count} in stock";value.state="";value.watcherButton=false;}
                 fill(value);
             };
             save.Click+=(s,e)=>{
-                var draft=readDraft();if(!Valid(draft)||saving)return;
-                try{Save(path,draft);}
+                drafts[activeMode]=readDraft();
+                if(!Valid(drafts[0])||!Valid(drafts[1])||saving)return;
+                var draft=drafts[0];
+                draft.soldOut=drafts[1];
+                draft.soldOutHours=hold.Value;
+                try{Save(path,draft); }
                 catch{result.Text="Could not save this layout. Your previous layout is unchanged.";return;}
                 saving=true;repaint();result.Text="Saved. Checking Discord...";
                 apply(message=>{

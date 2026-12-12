@@ -343,3 +343,24 @@ test("configured hours and a saved sellout survive startup without restarting th
   assert.deepEqual(actions,["Limiteds Sold Out!","\u{1F525} 1 NEW LIMITED"]);
   assert.deepEqual(journal,[null]);
 });
+
+test("the sold-out layout has independent text, type and HTTPS buttons", () => {
+  const now = 1797263940000;
+  const layout = {
+    type:3, details:"{count} NEW {limited_word}", state:"{store}",
+    watcherButton:false, storeButton:true, storeLabel:"Store", storeUrl:"https://store.example.com/",
+    soldOutHours:7,
+    soldOut:{ type:5, details:"{sold_out_word} gone: {count}", state:"Watch for the next {sold_out_lower}", timer:"first",
+      watcherButton:true, watcherLabel:"Get alerts", watcherUrl:"https://alerts.example.com/", storeButton:false }
+  };
+  const active = personalDropActivity(2, layout);
+  assert.equal(active.type,3);
+  assert.deepEqual(active.buttons,[{label:"Store",url:"https://store.example.com/"}]);
+  const sold = personalSoldOutActivity({ at:now-60_000,count:2 },layout,now);
+  assert.equal(sold.type,5);
+  assert.equal(sold.details,"Limiteds gone: 2");
+  assert.deepEqual(sold.buttons,[{label:"Get alerts",url:"https://alerts.example.com/"}]);
+  assert.equal(sold.timestamps.start,Math.floor((now-60_000)/1000));
+  assert.equal(personalSoldOutActivity({at:now-1,count:1},{...layout,soldOut:{...layout.soldOut,watcherButton:false}},now).buttons,undefined);
+  assert.equal(personalSoldOutActivity({at:now-1,count:1},{...layout,soldOut:{...layout.soldOut,watcherUrl:"http://alerts.example.com/"}},now).details,"Limited Sold Out!");
+});
