@@ -477,6 +477,6 @@ test("manual Update Deployed Messages sends the same saved widget source as the 
   assert.equal(response?.status,200);
   assert.equal(patches.length,1);
   const gallery = patches[0].components.find((component:any)=>component.type===17).components.find((component:any)=>component.type===12);
-  assert.equal(gallery.items[0].media.url,origin+"/media/widget-photo/"+listingId+"/"+revision+".png");
+  assert.equal(gallery.items[0].media.url,origin+"/media/widget-photo-v2/"+listingId+"/"+revision+".png");
   assert.deepEqual(patches[0].allowed_mentions.roles,[]);
 });
