@@ -1,4 +1,4 @@
-import { patchPublishedListingCheck, patchPublishedListingSoldOut } from "./discordStockPreservation";
+import { patchPublishedListingCheck, stampPublishedListingEdit, patchPublishedListingSoldOut } from "./discordStockPreservation";
 import { extractListingPrice, normalizeListingPrice, type ListingPrice } from "./shared/listingPrice";
 import { listingNotificationToggle, notificationToggleRow, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
 import {
@@ -1249,7 +1249,8 @@ export async function updateSentListingEmbedForGuild(
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
     }
   }
-  const messagePayload = preserved ?? buildCarDropPayload({
+  const editedAt = Date.now();
+  const messagePayload = preserved ? stampPublishedListingEdit(preserved, editedAt) : buildCarDropPayload({
     notificationToggle: await listingNotificationToggle(env, guildId, config),
     scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site),
     car,
@@ -1259,6 +1260,7 @@ export async function updateSentListingEmbedForGuild(
     portalOrigin: resolvePublicOrigin(env),
     isTest: false,
     isUpdate: true,
+    editedAt,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()

@@ -83,7 +83,6 @@ export function HomePageSections({
   archiveSavedAt,
   isStatusFetching = false,
   hasListingsData = true,
-  hasMoreArchive = false,
   botStatus = "online",
   monitorHealth = { state: "monitoring_pending", label: "Awaiting first check" },
   historyPending = false,
@@ -113,7 +112,6 @@ export function HomePageSections({
   archiveSavedAt?: number;
   isStatusFetching?: boolean;
   hasListingsData?: boolean;
-  hasMoreArchive?: boolean;
   botStatus?: BotStatus;
   monitorHealth?: MonitorHealth;
   historyPending?: boolean;
@@ -133,7 +131,6 @@ export function HomePageSections({
   const site = siteContent;
   const joinUrl = homeCommunityInviteOverride(homePageCopy) || normalizeCommunityInvite(communityJoinUrl);
   const carouselRef = useRef<HTMLDivElement | null>(null);
-  const [desktopVisibleCount, setDesktopVisibleCount] = useState(3);
   const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "sold_out">("all");
 
   const spacing = getSpacingClasses(homePageCopy.spacingPreset);
@@ -141,7 +138,9 @@ export function HomePageSections({
   const surfaceCls = getSurfaceCardClass(homePageCopy.surfaceStyle);
 
   const displayedFilter = archiveFallback && statusFilter === "in_stock" ? "all" : statusFilter;
-  const filteredListings = listings.filter((car) => {
+  const recentListings = [...listings].sort((a, b) => b.detectedAt - a.detectedAt).slice(0, 3);
+  const recentInStockCount = recentListings.filter((car) => car.isAvailable).length;
+  const filteredListings = recentListings.filter((car) => {
     if (displayedFilter === "in_stock") return car.isAvailable;
     if (displayedFilter === "sold_out") return !car.isAvailable;
     return true;
@@ -150,7 +149,6 @@ export function HomePageSections({
   const soldOutCount = listings.filter((c) => !c.isAvailable).length;
   const displayValues = { site_title: "Everfall Limited Watcher", check_interval: `${Math.round(scheduledIntervalMs / 60_000)} minutes`, last_checked_at: websiteTime(lastCheckedAt, site.monitoring), last_verified_at: websiteTime(lastVerifiedSuccessAt, site.monitoring), total_count: listings.length, in_stock_count: archiveFallback ? null : inStockCount, sold_out_count: soldOutCount };
   const copy = Object.fromEntries(Object.entries(site.monitoring.copy).map(([key, value]) => [key, fillWebsiteValues(value, displayValues)])) as typeof site.monitoring.copy;
-  const desktopListings = filteredListings.slice(0, Math.min(desktopVisibleCount, 10));
 
   const featureCards = (
     homePageCopy.featureCards ?? DEFAULT_SITE_PAGES_CONFIG.home.featureCards ?? []
@@ -336,9 +334,9 @@ export function HomePageSections({
                     className="w-full max-w-full sm:w-auto"
                   >
                     <TabsList>
-                      <TabsTrigger value="all">{copy.all} ({listings.length})</TabsTrigger>
-                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `${copy.inStock} (${inStockCount})`}</TabsTrigger>
-                      <TabsTrigger value="sold_out">{copy.soldOut} ({soldOutCount})</TabsTrigger>
+                      <TabsTrigger value="all">{copy.all} ({recentListings.length})</TabsTrigger>
+                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `${copy.inStock} (${recentInStockCount})`}</TabsTrigger>
+                      <TabsTrigger value="sold_out">{copy.soldOut} ({recentListings.length - recentInStockCount})</TabsTrigger>
                     </TabsList>
                   </Tabs>
 
@@ -402,109 +400,44 @@ export function HomePageSections({
                 </Card>
               ) : (
                 <>
-                  <div className="mt-8 hidden gap-6 md:grid md:grid-cols-2 lg:grid-cols-3">
-                    {desktopListings.map((car) => (
-                      <VehicleCard
-                        key={car.id}
-                        listing={car}
-                        isRefreshing={false}
-                        onInspect={previewMode ? undefined : onInspectListing}
-                        editImagesHref={
-                          !previewMode && isAdmin
-                            ? `/admin/images?listingId=${encodeURIComponent(car.id)}`
-                            : undefined
-                        }
-                        editMetadataHref={
-                          !previewMode && isAdmin
-                            ? `/admin/metadata?listingId=${encodeURIComponent(car.id)}`
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </div>
-
-                  {filteredListings.length > desktopListings.length &&
-                    desktopVisibleCount < 10 &&
-                    !previewMode && (
-                      <div className="mt-8 hidden justify-center md:flex">
-                        <Button
-                          variant="secondary"
-                          onClick={() => setDesktopVisibleCount((c) => Math.min(10, c + 3))}
-                        >
-                          Load More ({filteredListings.length - desktopListings.length} remaining)
-                        </Button>
-                      </div>
-                    )}
-
-                  {!previewMode &&
-                    (hasMoreArchive ||
-                      (desktopVisibleCount >= 10 && filteredListings.length >= 10)) && (
-                      <div className="mt-6 hidden items-center justify-center gap-3 md:flex">
-                        <span className="text-xs text-muted-foreground">
-                          {copy.archiveLimit}
-                        </span>
-                        {isAuthenticated ? (
-                          <Link
-                            to="/history"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-200 underline decoration-zinc-600 underline-offset-4 hover:text-white hover:decoration-white"
-                          >
-                            Open Full Drop History
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onStartLogin?.("/history")}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-200 underline decoration-zinc-600 underline-offset-4 hover:text-white hover:decoration-white cursor-pointer"
-                          >
-                            Sign in to browse complete archive
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                  <div className="mt-6 w-full min-w-0 md:hidden">
-                    <div className="mb-3 flex items-center justify-between">
+                  {filteredListings.length > 1 && (
+                    <div className="mt-6 flex items-center justify-between md:hidden">
                       <span className="text-xs text-muted-foreground">
                         Swipe to browse ({filteredListings.length})
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          aria-label="Scroll left"
-                          onClick={() => scrollCarousel("left")}
-                          className="rounded-lg border border-border bg-card p-1.5 text-zinc-300"
-                        >
+                        <Button type="button" variant="outline" size="icon" aria-label="Scroll left" onClick={() => scrollCarousel("left")}>
                           <ChevronLeft className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Scroll right"
-                          onClick={() => scrollCarousel("right")}
-                          className="rounded-lg border border-border bg-card p-1.5 text-zinc-300"
-                        >
+                        </Button>
+                        <Button type="button" variant="outline" size="icon" aria-label="Scroll right" onClick={() => scrollCarousel("right")}>
                           <ChevronRight className="h-4 w-4" />
-                        </button>
+                        </Button>
                       </div>
                     </div>
-                    <div
-                      ref={carouselRef}
-                      className="thin-scrollbar relative flex w-full max-w-full snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-3"
-                    >
-                      {filteredListings.map((car) => (
-                        <div
-                          key={`mobile-${car.id}`}
-                          className="w-[82vw] max-w-[340px] min-w-0 shrink-0 snap-start"
-                        >
-                          <VehicleCard
-                            listing={car}
-                            isRefreshing={false}
-                            onInspect={previewMode ? undefined : onInspectListing}
-                          />
-                        </div>
-                      ))}
-                    </div>
+                  )}
+                  <div
+                    ref={carouselRef}
+                    className="thin-scrollbar mt-4 flex w-full min-w-0 snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-3 md:mt-8 md:grid md:snap-none md:grid-cols-3 md:gap-6 md:overflow-visible md:pb-0"
+                  >
+                    {filteredListings.map((car) => (
+                      <div key={car.id} className="w-[82vw] max-w-[340px] min-w-0 shrink-0 snap-start md:w-auto md:max-w-none">
+                        <VehicleCard
+                          listing={car}
+                          isRefreshing={false}
+                          onInspect={previewMode ? undefined : onInspectListing}
+                          editImagesHref={
+                            !previewMode && isAdmin
+                              ? "/admin/images?listingId=" + encodeURIComponent(car.id)
+                              : undefined
+                          }
+                          editMetadataHref={
+                            !previewMode && isAdmin
+                              ? "/admin/metadata?listingId=" + encodeURIComponent(car.id)
+                              : undefined
+                          }
+                        />
+                      </div>
+                    ))}
                   </div>
                 </>
               )}

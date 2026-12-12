@@ -466,6 +466,8 @@ New listings can show the full store description and separate livery badges.
 
 - Read the description and price from the store's current vehicle page layout.
 - Show livery counts separately from cosmetic options when the store lists both.
+- Show only the date and time of the edit in updated announcement footers.
+- Show only the three newest vehicles on the homepage; View All Vehicles opens the full archive.
 
 ## 2026.12.10.1 | 2026-12-10 | More complete vehicle listings
 

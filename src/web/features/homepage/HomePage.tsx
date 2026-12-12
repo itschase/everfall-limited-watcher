@@ -149,7 +149,6 @@ export function HomePage() {
         archiveSavedAt={listingsData?.archiveSavedAt}
         isStatusFetching={isStatusFetching}
         hasListingsData={Boolean(listingsData)}
-        hasMoreArchive={Boolean(listingsData?.hasMoreArchive)}
         botStatus={botStatus}
         monitorHealth={monitorHealth}
         historyPending={statusHeartbeat?.historyPending}

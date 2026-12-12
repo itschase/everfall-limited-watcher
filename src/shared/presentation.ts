@@ -1339,6 +1339,7 @@ export interface BuildCarDropPayloadParams {
   portalOrigin?: string;
   isTest?: boolean;
   isUpdate?: boolean;
+  editedAt?: number;
   fallbackStoreEmojiId?: string;
   monitorStatus?: {
     checkedAt?: number;
@@ -1346,6 +1347,10 @@ export interface BuildCarDropPayloadParams {
     lastSource?: string;
     authoritative?: boolean;
   } | null;
+}
+
+export function announcementEditFooter(editedAt = Date.now()): string {
+  return "-# <t:" + Math.floor(editedAt / 1000) + ":f>";
 }
 
 export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
@@ -1641,13 +1646,14 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   const footerParts = [
     [footerEmoji, resolvedFooterText?.trim()].filter(Boolean).join(" "),
     isTest ? "Test Dispatch" : "",
-    isUpdate ? (isSoldOut ? "Updated: Sold Out" : "Embed Refreshed") : "",
   ].filter(Boolean);
 
-  if (footerParts.length > 0) {
+  if (isUpdate) {
+    containerComponents.push({ type: 10, content: announcementEditFooter(params.editedAt) });
+  } else if (footerParts.length > 0) {
     containerComponents.push({
       type: 10,
-      content: `-# ${footerParts.join(" • ")}`.slice(0, 200),
+      content: ("-# " + footerParts.join(" • ")).slice(0, 200),
     });
   }
 

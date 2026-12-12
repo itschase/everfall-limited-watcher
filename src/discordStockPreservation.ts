@@ -1,4 +1,4 @@
-import { formatEmojiForDiscordText, hexToDiscordInt, pickValidListingImage, type AnnouncementTemplate, type WidgetTemplateConfig } from "./shared/presentation";
+import { announcementEditFooter, formatEmojiForDiscordText, hexToDiscordInt, pickValidListingImage, type AnnouncementTemplate, type WidgetTemplateConfig } from "./shared/presentation";
 
 
 const NO_MENTIONS = { parse: [], roles: [], users: [], replied_user: false };
@@ -205,6 +205,28 @@ export function patchPublishedListingCheck(message: Node, id: string, portalOrig
     if (style.accent !== undefined) embed.color = style.accent;
   }
   return current;
+}
+
+export function stampPublishedListingEdit(payload: Node, editedAt = Date.now()): Node {
+  if (Array.isArray(payload.embeds) && payload.embeds.length === 1) {
+    const { footer: _oldFooter, ...embed } = payload.embeds[0];
+    return { ...payload, embeds: [{ ...embed, timestamp: new Date(editedAt).toISOString() }] };
+  }
+  if (!Array.isArray(payload.components)) return payload;
+  const containers = payload.components.filter((node: Node) => node.type === 17);
+  if (containers.length !== 1 || !Array.isArray(containers[0].components)) return payload;
+  const container = containers[0];
+  const items = [...container.components];
+  const tail = items.at(-1);
+  const stamp = { type: 10, content: announcementEditFooter(editedAt) };
+  // The Watcher writes its footer as a standalone final subtext component.
+  if (tail?.type === 10 && typeof tail.content === "string" && /^-# [^\n]+$/.test(tail.content)) {
+    items[items.length - 1] = { ...tail, ...stamp };
+  } else {
+    items.push(stamp);
+  }
+  return { ...payload, components: payload.components.map((node: Node) =>
+    node === container ? { ...container, components: items } : node) };
 }
 
 export type WidgetStock = {

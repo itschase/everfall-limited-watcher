@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TooltipProvider } from "../../web/components/ui/tooltip";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { buildGuildInstallUrl } from "../discordInstall";
@@ -113,4 +115,24 @@ test("the home hero installs the bot even with an old community URL saved as its
   assert.ok(render().includes(joinUrl), "legacy published invite remains editable and usable");
   assert.ok(render(generated, "").includes(generated), "clearing the override uses the generated link");
   assert.ok(!render(undefined, "").includes(joinUrl), "clearing does not revive the legacy URL");
+});
+
+test("homepage renders only the three newest vehicle cards and links to the full history", async () => {
+  const root = createRootRoute();
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
+  await router.load();
+  const listings = [3, 1, 5, 2, 4].map(n => ({
+    id: String(n), name: "Vehicle fixture " + n, description: "Store description.", images: [],
+    url: "https://store.everfallcommunity.com/package/" + n, isAvailable: n % 2 === 0,
+    detectedAt: n, lastVerifiedAt: n, soldOutAt: null, lastHttpStatus: 200, readiness: "ready" as const,
+  }));
+  const homePageCopy = { ...DEFAULT_SITE_PAGES_CONFIG.home, sectionOrder: ["listings" as const] };
+  const client = new QueryClient();
+  const html = renderToStaticMarkup(createElement(RouterContextProvider, {
+    router, children: createElement(QueryClientProvider, { client, children: createElement(TooltipProvider, { children: createElement(HomePageSections, { homePageCopy, listings, isAuthenticated: true }) }) }),
+  }));
+  client.clear();
+  for (const n of [5, 4, 3]) assert.equal((html.match(new RegExp(">Vehicle fixture " + n + "<","g")) || []).length, 1);
+  assert.doesNotMatch(html, /Vehicle fixture [12]|Load More|Open Full Drop History/);
+  assert.match(html, /href="\/history"[^>]*>[\s\S]*?View All Vehicles/);
 });
