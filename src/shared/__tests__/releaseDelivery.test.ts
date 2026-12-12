@@ -7,7 +7,7 @@ import { handleApiRequest } from "../../api";
 import { setCachedUserGuilds } from "../../d1";
 import { decodeListingImage, initWebp } from "../../eventImage";
 import { encodeListingCover, getListingCover, initListingCoverEncoder, listingCoverKey } from "../../listingCover";
-import { appendDeliveryLog, getListingRecordById, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, setWidgetDeployment, upsertListingRecord } from "../../kv";
+import { appendDeliveryLog, getPresentationConfig, setPresentationConfig, getListingRecordById, getTrackedListingMessage, markListingSentToGuild, setGuildConfig, setListingAvailability, setListingOverride, setWidgetDeployment, upsertListingRecord } from "../../kv";
 import { createLocalD1 } from "../../localD1";
 import { ensureHistoricalKnownListingsPreserved, ingestVerifiedStoreScan } from "../../scraper";
 import app from "../../index";
@@ -444,4 +444,39 @@ test("a revisioned cover shrinks the source and refreshes when the original is r
   assert.equal(secondCover.headers.get("etag"), '"cover-v2-second"');
   files.delete(sourceKey);
   assert.equal((await getListingCover(bucket, id, 0, new Request(url))).status, 302);
+});
+
+test("manual Update Deployed Messages sends the same saved widget source as the embed preview", async (t) => {
+  const db = createLocalD1();
+  t.after(() => db.close());
+  const revision = "a".repeat(64);
+  const env = { DB: db, DISCORD_CLIENT_SECRET: secret, DISCORD_BOT_TOKEN: "fixture-bot", DISCORD_PRIMARY_ADMINISTRATOR: member, PUBLIC_ORIGIN: origin,
+    MEDIA_BUCKET: {head: async (key: string) => key === "widget-artwork:source:"+listingId ? {customMetadata:{slot:"2",revision}} : null} };
+  const images = [0,1,2,3].map(slot => origin+"/media/listings/"+listingId+"/"+slot);
+  await upsertListingRecord(env, listingId, {name:"Fixture", images}, true);
+  await setListingAvailability(env, listingId, false, 404);
+  await setGuildConfig(env, first, {channelId:channel, roleIds:[member]});
+  await markListingSentToGuild(env, first, listingId, {channelId:channel, messageId:message});
+  const bundle = await getPresentationConfig(env);
+  bundle.announcements.soldOut.galleryMode = "widget_slot";
+  await setPresentationConfig(env,bundle);
+  const cookie = "everfall_session="+await createSessionToken(member,"owner","",secret);
+  const patches: any[] = [];
+  t.mock.method(globalThis,"fetch",async (input: RequestInfo | URL,init?: RequestInit)=>{
+    if(init?.method==="PATCH") {
+      assert.equal(String(input),"https://discord.com/api/v10/channels/"+channel+"/messages/"+message);
+      patches.push(JSON.parse(String(init.body)));
+      return Response.json({id:message});
+    }
+    if(String(input).includes("discord.com")) return Response.json([]);
+    throw new Error("Unexpected external request");
+  });
+  const endpoint = new URL("/api/admin/dispatch/edit",origin);
+  const response = await handleApiRequest(new Request(endpoint,{method:"POST",headers:{Cookie:cookie,Origin:origin,"Content-Type":"application/json"},
+    body:JSON.stringify({scope:"listing",listingId,guildIds:[first]})}),env,endpoint);
+  assert.equal(response?.status,200);
+  assert.equal(patches.length,1);
+  const gallery = patches[0].components.find((component:any)=>component.type===17).components.find((component:any)=>component.type===12);
+  assert.equal(gallery.items[0].media.url,origin+"/media/widget-selection/"+listingId+"/"+revision);
+  assert.deepEqual(patches[0].allowed_mentions.roles,[]);
 });
