@@ -7,7 +7,7 @@ import { DEFAULT_SITE_CONTENT, type SiteContentConfig } from "../../../shared/si
 import { MonitoringDisplay, websiteTime } from "@/components/common/MonitoringDisplay";
 import { orderedPageSections } from "../../../shared/pageSections";
 import { PublicExtraSections } from "@/components/common/PublicExtraSections";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Activity,
@@ -50,7 +50,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 function BotHealthBadge({ status, online, offline }: { status: BotStatus; online: string; offline: string }) {
   if (status === "offline") {
@@ -131,20 +130,12 @@ export function HomePageSections({
   const site = siteContent;
   const joinUrl = homeCommunityInviteOverride(homePageCopy) || normalizeCommunityInvite(communityJoinUrl);
   const carouselRef = useRef<HTMLDivElement | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "sold_out">("all");
 
   const spacing = getSpacingClasses(homePageCopy.spacingPreset);
   const alignment = getHeaderAlignmentClasses(homePageCopy.sectionAlignment);
   const surfaceCls = getSurfaceCardClass(homePageCopy.surfaceStyle);
 
-  const displayedFilter = archiveFallback && statusFilter === "in_stock" ? "all" : statusFilter;
   const recentListings = [...listings].sort((a, b) => b.detectedAt - a.detectedAt).slice(0, 3);
-  const recentInStockCount = recentListings.filter((car) => car.isAvailable).length;
-  const filteredListings = recentListings.filter((car) => {
-    if (displayedFilter === "in_stock") return car.isAvailable;
-    if (displayedFilter === "sold_out") return !car.isAvailable;
-    return true;
-  });
   const inStockCount = listings.filter((c) => c.isAvailable).length;
   const soldOutCount = listings.filter((c) => !c.isAvailable).length;
   const displayValues = { site_title: "Everfall Limited Watcher", check_interval: `${Math.round(scheduledIntervalMs / 60_000)} minutes`, last_checked_at: websiteTime(lastCheckedAt, site.monitoring), last_verified_at: websiteTime(lastVerifiedSuccessAt, site.monitoring), total_count: listings.length, in_stock_count: archiveFallback ? null : inStockCount, sold_out_count: soldOutCount };
@@ -328,18 +319,6 @@ export function HomePageSections({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <Tabs
-                    value={displayedFilter}
-                    onValueChange={(val) => setStatusFilter(val as any)}
-                    className="w-full max-w-full sm:w-auto"
-                  >
-                    <TabsList>
-                      <TabsTrigger value="all">{copy.all} ({recentListings.length})</TabsTrigger>
-                      <TabsTrigger value="in_stock" disabled={archiveFallback}>{archiveFallback ? "Live stock unavailable" : `${copy.inStock} (${recentInStockCount})`}</TabsTrigger>
-                      <TabsTrigger value="sold_out">{copy.soldOut} ({recentListings.length - recentInStockCount})</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-
                   {previewMode ? (
                     <Button variant="outline" size="sm" type="button">
                       <History className="h-4 w-4" />
@@ -385,25 +364,21 @@ export function HomePageSections({
                     <Skeleton key={skeleton} className="h-[420px] w-full rounded-xl" />
                   ))}
                 </div>
-              ) : listingsFailed && !hasListingsData ? null : filteredListings.length === 0 ? (
+              ) : listingsFailed && !hasListingsData ? null : recentListings.length === 0 ? (
                 <Card className={cn("mt-8 p-10 text-center", surfaceCls)}>
                   <p className="text-sm font-semibold text-white">
-                    {statusFilter === "all" ? homePageCopy.archiveEmptyTitle : copy.noMatches}
+                    {homePageCopy.archiveEmptyTitle}
                   </p>
                   <p className="mt-1.5 text-sm text-muted-foreground">
-                    {statusFilter === "in_stock"
-                      ? copy.noStock
-                      : statusFilter === "all"
-                        ? homePageCopy.archiveEmptyDescription
-                        : copy.noSoldOut}
+                    {homePageCopy.archiveEmptyDescription}
                   </p>
                 </Card>
               ) : (
                 <>
-                  {filteredListings.length > 1 && (
+                  {recentListings.length > 1 && (
                     <div className="mt-6 flex items-center justify-between md:hidden">
                       <span className="text-xs text-muted-foreground">
-                        Swipe to browse ({filteredListings.length})
+                        Swipe to browse ({recentListings.length})
                       </span>
                       <div className="flex items-center gap-1.5">
                         <Button type="button" variant="outline" size="icon" aria-label="Scroll left" onClick={() => scrollCarousel("left")}>
@@ -419,7 +394,7 @@ export function HomePageSections({
                     ref={carouselRef}
                     className="thin-scrollbar mt-4 flex w-full min-w-0 snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-3 md:mt-8 md:grid md:snap-none md:grid-cols-3 md:gap-6 md:overflow-visible md:pb-0"
                   >
-                    {filteredListings.map((car) => (
+                    {recentListings.map((car) => (
                       <div key={car.id} className="w-[82vw] max-w-[340px] min-w-0 shrink-0 snap-start md:w-auto md:max-w-none">
                         <VehicleCard
                           listing={car}
