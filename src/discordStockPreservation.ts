@@ -345,6 +345,7 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
   const candidates = activeCount > 0 ? active : recent.filter(listing => listing.soldOutAt);
   const gallery = mode === "all_gallery" ? [...new Set((candidates[0]?.images || []).filter(url => /^https?:\/\//i.test(url)))].slice(0,10) : [];
   if (mode === "none") delete embed.image;
+  else if (mode === "generated_banner") { if (featuredArtworkUrl) embed.image = {url:featuredArtworkUrl}; else delete embed.image; }
   else if (mode === "all_gallery") { if (gallery.length) embed.image = {url:gallery[0]}; else delete embed.image; }
   else if (mode === "primary_only" || mode === "custom_slot") {
     const url = candidates.map(listing => pickExactAnnouncementSlot(listing.images, listing.id, mode === "primary_only" ? 0 : template?.featuredImageSlot ?? 0)).find(Boolean);

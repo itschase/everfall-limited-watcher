@@ -24,6 +24,7 @@ const TIMING = "timing";
 const PUBLIC_STOCK = "public-stock:v3";
 const PRIOR_PUBLIC_STOCK = "public-stock:v2";
 const PUBLIC_LIMIT = 10;
+const ARTWORK_BATCH = "release-artwork:latest";
 const BOT_BANNER_JOB = "bot-banner:job";
 const BOT_BANNER_PUBLISHED = "bot-banner:published";
 const BOT_BANNER_RETRY_MS = 120_000;
@@ -309,8 +310,12 @@ export class ReleaseQueue {
     }
     const changes: Record<string, unknown> = { [KNOWN]: [...known], [key]: job };
     await this.serialize(async () => {
-      if (botBannerEnabled(this.env) && newListings.length) {
-        const listings = selectBotBannerListings(newListings);
+      const listings = selectBotBannerListings(newListings);
+      if (listings.length) {
+        const batch = await this.storage.get<{ observedAt: number }>(ARTWORK_BATCH);
+        if (!batch || job.scan.observedAt > batch.observedAt) changes[ARTWORK_BATCH] = { observedAt: job.scan.observedAt, listings };
+      }
+      if (botBannerEnabled(this.env) && listings.length) {
         const previous = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
         if (listings.length && (!previous || job.scan.observedAt > previous.observedAt)) {
           changes[BOT_BANNER_JOB] = { listings, observedAt: job.scan.observedAt, attempts: 0, nextAttemptAt: 0 } satisfies BotBannerJob;
@@ -727,6 +732,12 @@ export class ReleaseQueue {
           item.detectedAt <= status.timing!.lastCheckedAt!).map(item => [item.id, item.detectedAt]));
         return { ...status, firstDetectedAt: dates.size === available.size ? Math.min(...dates.values()) : null };
       }));
+    }
+    if (request.method === "GET" && path === "/artwork-batch") {
+      const batch = await this.storage.get(ARTWORK_BATCH);
+      if (batch) return Response.json(batch);
+      const legacy = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
+      return Response.json(legacy?.listings.length ? { observedAt: legacy.observedAt, listings: legacy.listings } : null);
     }
     if (request.method === "GET" && path === "/bot-banner") {
       const live = await this.storage.get<PublishedBotBanner>(BOT_BANNER_PUBLISHED);

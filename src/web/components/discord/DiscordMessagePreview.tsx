@@ -160,7 +160,7 @@ export function buildAnnouncementPreviewPayload({
   listing: ListingItem;
   portalOrigin?: string;
   monitorStatus?: MonitorStatus | null;
-  widgetArtworkUrl?: string;
+  widgetArtworkUrl?: string | null;
 }) {
   return buildCarDropPayload({
     car: {
@@ -197,7 +197,7 @@ export function AnnouncementPreviewCard({
   listing: ListingItem;
   portalOrigin?: string;
   monitorStatus?: MonitorStatus | null;
-  widgetArtworkUrl?: string;
+  widgetArtworkUrl?: string | null;
 }) {
   const payload = buildAnnouncementPreviewPayload({ mode, template, listing, portalOrigin, monitorStatus, widgetArtworkUrl });
 
@@ -297,7 +297,7 @@ export function buildWidgetPreviewPayload({
   monitorStatus: MonitorStatus | null;
   portalOrigin?: string;
   lastSyncedAt?: number;
-  featuredArtworkUrl?: string;
+  featuredArtworkUrl?: string | null;
 }) {
   return buildWidgetPayload({
     featuredArtworkUrl,
@@ -336,7 +336,7 @@ export function WidgetPreviewCard({
   monitorStatus: MonitorStatus | null;
   portalOrigin?: string;
   lastSyncedAt?: number;
-  featuredArtworkUrl?: string;
+  featuredArtworkUrl?: string | null;
 }) {
   const payload = buildWidgetPreviewPayload({ template, listings, monitorStatus, portalOrigin, lastSyncedAt, featuredArtworkUrl });
 
@@ -381,6 +381,7 @@ export function WidgetPreviewCard({
           <span className="text-[11px] text-[#949BA4]">Live Status Widget</span>
         </div>
 
+        {featuredArtworkUrl === null && <p role="status" className="mb-2 text-xs text-muted-foreground">Artwork preview isn’t available yet.</p>}
         {embed && (
           <div
             className="space-y-3 rounded-lg border border-white/10 bg-[#2B2D31] p-4"

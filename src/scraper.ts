@@ -2262,7 +2262,7 @@ export async function refreshAllWidgets(
       widget.customTemplate ||
       resolveEffectiveWidgetTemplate(bundle, widget.templateId, guildCfg?.widgetTemplateId);
 
-    if (options?.artworkListingId && !widgetArtworkRecords(recordsForWidget, template).some(record => record.id === options.artworkListingId)) { skipped++; continue; }
+    if (options?.artworkListingId && template.galleryMode !== "generated_banner" && !widgetArtworkRecords(recordsForWidget, template).some(record => record.id === options.artworkListingId)) { skipped++; continue; }
     const artworkKey = JSON.stringify([template.showFeaturedImage, template.galleryMode, template.featuredImageSlot, template.vehicleOrdering, template.vehicleCount]);
     if (!artworkCache.has(artworkKey)) artworkCache.set(artworkKey, await widgetCompositeUrl(env, recordsForWidget, template, portalOrigin));
     const featuredArtworkUrl = artworkCache.get(artworkKey);

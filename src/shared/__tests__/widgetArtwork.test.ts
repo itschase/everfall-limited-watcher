@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { composeEventImage, decodeListingImage } from "../../eventImage";
 import { openVersionedWidgetArtwork, readAutomaticWidgetSlot, saveWidgetArtworkChoice, saveWidgetArtworkDefault, rememberDropWidgetSlots } from "../../widgetArtworkSource";
-import { announcementGalleryImage, widgetCompositeUrl } from "../../widgetArtwork";
+import { announcementGalleryImage, generatedBannerUrl, widgetCompositeUrl } from "../../widgetArtwork";
 import { buildCarDropPayload, buildWidgetPayload, computeWidgetContentHash, DEFAULT_IN_STOCK_TEMPLATE, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE, pickExactAnnouncementSlot } from "../presentation";
 
 function memoryMedia() {
@@ -39,9 +39,11 @@ test("Set Widget snapshots the chosen photo without touching slots or primary", 
   assert.equal(rows.get("media:11:0"), original0);
   assert.equal(rows.get("media:11:1"), original1);
   const after = await widgetCompositeUrl(env, records, template, portalOrigin);
-  assert.ok(after?.startsWith(portalOrigin + "/media/widget-artwork/"));
+  assert.ok(after?.startsWith(portalOrigin + "/media/widget-selection/11/"));
   assert.notEqual(before, after);
-  const key = "widget-artwork:render:" + after!.split("/").at(-1)!.split(".")[0];
+  const banner = await generatedBannerUrl(env, portalOrigin, { observedAt: 1, listings: [{id:"11",images:records[0].payload.images}] });
+  assert.ok(banner?.startsWith(portalOrigin + "/media/widget-artwork/"));
+  const key = "widget-artwork:render:" + banner!.split("/").at(-1)!.split(".")[0];
   const rendered = await decodeListingImage(Uint8Array.from(rows.get(key)!.bytes).buffer);
   assert.equal(rendered.width, 960);
   assert.deepEqual([...rendered.data.slice(0,3)],[0,255,0]);
