@@ -41,6 +41,7 @@ export function WebsiteNavigation({
         .map((item) => {
           const classes = cn(
             "inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&.active]:bg-secondary [&.active]:text-foreground",
+            placement === "header" && "max-sm:gap-1.5 max-sm:px-2",
             pills && "border border-border",
           );
           const content = (
