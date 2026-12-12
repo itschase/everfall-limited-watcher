@@ -323,7 +323,7 @@ export class ReleaseQueue {
   private async updateBotBanner() {
     if (!botBannerEnabled(this.env)) return;
     let job = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
-    if (job?.done && job.revision !== 4 && !await this.storage.get(BOT_BANNER_PUBLISHED)) {
+    if (job?.done && job.revision !== 5 && !await this.storage.get(BOT_BANNER_PUBLISHED)) {
       job = { ...job, attempts: 0, nextAttemptAt: 0, done: false };
     }
     if (!job) {
@@ -340,7 +340,7 @@ export class ReleaseQueue {
     if (job.done || job.nextAttemptAt > Date.now()) return;
     // Claim a bounded attempt before rendering. An isolate restart cannot drive an unbounded upload loop.
     const attempts = job.attempts + 1;
-    job = { ...job, revision: 4, attempts, nextAttemptAt: Date.now() + BOT_BANNER_RETRY_MS, done: attempts >= BOT_BANNER_MAX_ATTEMPTS };
+    job = { ...job, revision: 5, attempts, nextAttemptAt: Date.now() + BOT_BANNER_RETRY_MS, done: attempts >= BOT_BANNER_MAX_ATTEMPTS };
     await this.storage.put(BOT_BANNER_JOB, job);
     try {
       const exactBootstrap = !job.artworkRefresh && job.listings.map(item => item.id).join(",") === this.env.EF_BOT_BANNER_INITIAL_IDS;

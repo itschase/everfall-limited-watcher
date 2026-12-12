@@ -100,3 +100,16 @@ test("the queue publishes a new batch once and does not republish on verificatio
   assert.equal(patches,2);
   assert.deepEqual((await published()).listingIds,["3"]);
 });
+
+test("Discord identity redirects never forward the bot token", async () => {
+  let calls = 0;
+  await assert.rejects(publishBotBanner(enabled, [fixture("1")], {
+    fetcher: async (_url, init) => {
+      calls++;
+      assert.equal(init?.redirect,"manual");
+      assert.equal(init?.method,undefined);
+      return new Response(null,{status:302,headers:{Location:"https://example.com/redirect"}});
+    },
+  }), /Discord identity check returned HTTP 302/);
+  assert.equal(calls,1);
+});

@@ -72,7 +72,7 @@ export async function publishBotBanner(
     throw new Error("Invalid bot banner configuration.");
   const url = "https://discord.com/api/v10/users/@me";
   const headers = { Authorization: "Bot " + env.DISCORD_BOT_TOKEN };
-  const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) }).catch(error => { throw new Error("Discord identity request failed" + transportFailure(error) + "."); });
+  const read = await fetcher(url, { headers, redirect: "manual", signal: AbortSignal.timeout(7000) }).catch(error => { throw new Error("Discord identity request failed" + transportFailure(error) + "."); });
   if (!read.ok) throw new Error("Discord identity check returned HTTP " + read.status + ".");
   const current = await read.json() as { id?: string; bot?: boolean; banner?: string };
   if (current.id !== id || current.bot !== true) throw new Error("Unexpected Discord bot identity.");
@@ -83,7 +83,7 @@ export async function publishBotBanner(
     throw new Error("Could not generate a bot banner.");
   const write = await fetcher(url, {
     method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ banner }),
-    redirect: "error", signal: AbortSignal.timeout(9000),
+    redirect: "manual", signal: AbortSignal.timeout(9000),
   }).catch(error => { throw new Error("Discord banner upload request failed" + transportFailure(error) + "."); });
   if (!write.ok) {
     const rejected = await write.json().catch(() => null) as { code?: number } | null;
