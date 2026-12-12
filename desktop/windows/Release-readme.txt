@@ -1,5 +1,5 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.3.8
+Version 1.3.9
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.

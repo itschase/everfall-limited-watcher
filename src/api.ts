@@ -504,8 +504,8 @@ export async function handleApiRequest(
   }
 
   if (method === "GET" && url.pathname === "/api/public/bot-banner") {
-    const banner = await releaseQueueRequest<PublishedBotBanner | null>(env, "/bot-banner").catch(() => null);
-    return banner ? json(banner) : json({ error: "No bot drop banner has been confirmed." }, 404);
+    const banner = await releaseQueueRequest<PublishedBotBanner | { state: string; reason?: string } | null>(env, "/bot-banner").catch(() => null);
+    return banner && "imageUrl" in banner ? json(banner) : json({ error: "No bot drop banner has been confirmed.", ...banner }, 404);
   }
 
   if (method === "GET" && url.pathname === "/api/public/current-vehicle-ids") {
@@ -514,7 +514,7 @@ export async function handleApiRequest(
     if (!release?.ready) return json({ error: "Verified vehicle IDs are temporarily unavailable." }, 503);
     const verified = Boolean(release.timing && getStoreMonitoringHealth(release.timing).state === "verification_successful");
     return json({ ids: release.availableIds, verified, checkedAt: release.timing?.lastCheckedAt ?? null,
-      ...(includeDropTiming ? { firstDetectedAt: verified ? release.firstDetectedAt ?? null : null } : {}),
+      ...(includeDropTiming ? { firstDetectedAt: verified ? release.firstDetectedAt ?? null : null, soldOut: verified ? release.soldOut ?? null : null } : {}),
     });
   }
 
@@ -849,6 +849,22 @@ export async function handleApiRequest(
 
   // Authenticated routes below
   const user = await getCurrentSessionUser(request, env);
+
+  const soldArtworkMatch = url.pathname.match(/^\/api\/history\/(\d{1,64})\/repair-sold-out-images$/);
+  if (method === "POST" && soldArtworkMatch) {
+    if (!user?.isAdmin) return json({ error: "Administrator required." }, 403);
+    const listingId = soldArtworkMatch[1];
+    const record = await getListingRecordById(env, listingId);
+    if (!record || record.isAvailable) return json({ error: "A confirmed sold-out listing is required." }, 409);
+    const guilds = await getAllGuildIds(env);
+    const results = [];
+    for (const guildId of guilds) {
+      const result = await retryTrackedSoldOutEdit(env, listingId, guildId, "manual", true).catch(() => ({ status: 502 }));
+      if (result.status !== 404) results.push(result.status);
+    }
+    return json({ updated: results.filter(status => status === 200).length,
+      failed: results.filter(status => status !== 200).length });
+  }
 
   const listingDeliveryMatch = url.pathname.match(/^\/api\/history\/(\d{1,64})\/deliveries(?:\/(\d{17,20})\/retry)?$/);
   if (listingDeliveryMatch) {

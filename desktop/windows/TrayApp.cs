@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.8.0")]
-[assembly: AssemblyFileVersion("1.3.8.0")]
+[assembly: AssemblyVersion("1.3.9.0")]
+[assembly: AssemblyFileVersion("1.3.9.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -579,13 +579,14 @@ internal static class TrayApp {
                 var personalState=Get(d,"state") as string;
                 int count;
                 if(!Int32.TryParse(Convert.ToString(Get(d,"count")),out count)||count<0||count>1000)break;
-                if(personalState=="active"||personalState=="clear"||personalState=="discord-unavailable"){
+                if(personalState=="active"||personalState=="clear"||personalState=="sold-out"||personalState=="discord-unavailable"){
                     personalLastCount=count;
                     long first,last;
                     personalFirstDetected=Int64.TryParse(Convert.ToString(Get(d,"firstDetectedAt")),out first)?(long?)first:null;
                     personalLastChecked=Int64.TryParse(Convert.ToString(Get(d,"checkedAt")),out last)?(long?)last:null;
                 }
                 string message=personalState=="active"&&count>0?"Discord accepted the activity: "+count+(count==1?" NEW LIMITED.":" NEW LIMITEDS.") :
+                    personalState=="sold-out"?"Discord accepted the sold-out activity.":
                     personalState=="clear"?"No active drops. No personal activity is showing.":
                     personalState=="unverified"?"The store did not confirm stock. Keeping the last confirmed result for now.":
                     personalState=="discord-unavailable"?"Discord did not accept the activity. Check that Discord Desktop is open and activity sharing is on.":null;

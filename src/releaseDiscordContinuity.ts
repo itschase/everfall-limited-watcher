@@ -3,7 +3,7 @@ import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildCo
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
 import { fetchDiscordChannelMessage, fetchDiscordWithRetry } from "./discord";
 import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "./discordStockPreservation";
-import { buildWidgetPayload, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import { buildWidgetPayload, pickValidListingImage, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 import type { QueuedPublicListing, ReleaseReceipt } from "./releaseQueueClient";
 import type { VehicleMetadataOverride } from "./shared/features";
 
@@ -77,7 +77,7 @@ function completed(result: { ok: boolean; httpStatus?: number }): EditResult {
 
 const suppressMentions = { parse: [], roles: [], users: [], replied_user: false };
 
-export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, monitorStatus: Stamp, template?: AnnouncementTemplate): Promise<EditResult> {
+export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car: CarListing, monitorStatus: Stamp, template?: AnnouncementTemplate, soldOutFeaturedImageSlot = 3): Promise<EditResult> {
   if (!target.messageId || !env.DISCORD_BOT_TOKEN) return "skip";
   const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
   if (!actual.ok) return completed(actual);
@@ -86,7 +86,8 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   if (botId && actual.message.author?.id !== botId) return "skip";
   const origin = resolvePublicOrigin(env);
   const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
-  const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified)
+  const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified,
+    pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
     : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
   return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));

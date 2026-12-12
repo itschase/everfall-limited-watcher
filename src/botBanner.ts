@@ -18,6 +18,8 @@ export interface BotBannerJob {
   attempts: number;
   nextAttemptAt: number;
   done?: boolean;
+  revision?: number;
+  failure?: string;
 }
 
 export function botBannerEnabled(env: { EF_BOT_BANNER_ENABLED?: string }) {
@@ -36,7 +38,7 @@ export function selectBotBannerListings(listings: readonly BotBannerListing[]): 
   return [...result.values()];
 }
 
-export function initialBotBannerJob(ids: unknown, stock: QueuedPublicListing[], now: number): BotBannerJob | null {
+export function initialBotBannerJob(ids: unknown, stock: Pick<QueuedPublicListing, "id" | "images" | "detectedAt">[], now: number): BotBannerJob | null {
   if (typeof ids !== "string" || !/^\d{1,20}(,\d{1,20}){0,2}$/.test(ids)) return null;
   const requested = ids.split(",");
   if (new Set(requested).size !== requested.length) return null;
@@ -59,7 +61,7 @@ export async function publishBotBanner(
   const url = "https://discord.com/api/v10/users/@me";
   const headers = { Authorization: "Bot " + env.DISCORD_BOT_TOKEN };
   const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) });
-  if (!read.ok) throw new Error("Could not verify Discord bot identity.");
+  if (!read.ok) throw new Error("Discord identity check returned HTTP " + read.status + ".");
   const current = await read.json() as { id?: string; bot?: boolean };
   if (current.id !== id || current.bot !== true) throw new Error("Unexpected Discord bot identity.");
   const banner = await render(env, selected, "bot-banner");
@@ -69,7 +71,10 @@ export async function publishBotBanner(
     method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ banner }),
     redirect: "error", signal: AbortSignal.timeout(9000),
   });
-  if (!write.ok) throw new Error("Discord did not accept the bot banner.");
+  if (!write.ok) {
+    const rejected = await write.json().catch(() => null) as { code?: number } | null;
+    throw new Error("Discord banner upload returned HTTP " + write.status + (Number.isSafeInteger(rejected?.code) ? " (code " + rejected?.code + ")" : "") + ".");
+  }
   const updated = await write.json() as { id?: string; banner?: string };
   if (updated.id !== id || !updated.banner || !/^[0-9a-f]{32}$/.test(updated.banner))
     throw new Error("Discord did not confirm the bot banner.");

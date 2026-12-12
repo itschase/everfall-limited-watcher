@@ -83,6 +83,7 @@ export async function syncActivity(feed, signal) {
 const STOCK_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/public/current-vehicle-ids";
 const RPC_PAYLOAD_LIMIT = 64 * 1024;
 const PERSONAL_STALE_MS = 15 * 60_000;
+export const SOLD_OUT_HOLD_MS = 5 * 60 * 60_000;
 
 export async function readPersonalDropSnapshot(fetcher = fetch, signal) {
   const timeout = AbortSignal.timeout(8000);
@@ -96,7 +97,10 @@ export async function readPersonalDropSnapshot(fetcher = fetch, signal) {
   const count = new Set(data.ids).size;
   const firstDetectedAt = Number.isSafeInteger(data.firstDetectedAt) && data.firstDetectedAt > 0 &&
     data.firstDetectedAt <= data.checkedAt && count > 0 ? data.firstDetectedAt : null;
-  return { count, checkedAt: data.checkedAt, firstDetectedAt };
+  const sale = data.soldOut;
+  const soldOut = count === 0 && validUnixMs(sale?.at) && sale.at <= data.checkedAt &&
+    Number.isSafeInteger(sale.count) && sale.count > 0 && sale.count <= 1000 ? sale : null;
+  return { count, checkedAt: data.checkedAt, firstDetectedAt, ...(soldOut ? { soldOut } : {}) };
 }
 
 export async function readPersonalDropCount(fetcher = fetch, signal) {
@@ -170,6 +174,18 @@ export function personalDropActivity(count, layout, timing = {}) {
   const anchor = value.timer === "first" ? timing.firstDetectedAt : value.timer === "last" ? timing.checkedAt : null;
   return { type: value.type, details, ...(state ? { state } : {}), status_display_type: 2, ...(buttons.length ? { buttons } : {}),
     ...(validUnixMs(anchor) ? { timestamps: { start: Math.floor(anchor / 1000) } } : {}),
+  };
+}
+
+export function personalSoldOutActivity(sale, layout, now = Date.now()) {
+  if (!validUnixMs(sale?.at) || sale.at > now || now - sale.at >= SOLD_OUT_HOLD_MS ||
+      !Number.isSafeInteger(sale.count) || sale.count < 1 || sale.count > 1000) return null;
+  const { type, buttons } = personalDropActivity(sale.count, layout);
+  const plural = sale.count > 1;
+  return {
+    type, details: plural ? "Limiteds Sold Out!" : "Limited Sold Out!",
+    state: plural ? "Get notified when the next limiteds release!" : "Get notified when the next limited releases!",
+    status_display_type: 2, ...(buttons ? { buttons } : {}),
   };
 }
 
@@ -288,7 +304,7 @@ export async function runPersonalDropPresence(signal, clientId, {
   report = () => {},
   now = Date.now,
 } = {}) {
-  let session = null, shown = null, count = 0, lastVerified = null;
+  let session = null, shown = null, count = 0, lastVerified = null, sale = null;
   try {
     while (!signal.aborted) {
       const request = checks?.take() ?? null;
@@ -300,22 +316,24 @@ export async function runPersonalDropPresence(signal, clientId, {
       const verified = Number.isSafeInteger(currentCount) && currentCount >= 0 && currentCount <= 1000;
       if (verified) {
         count = currentCount;
+        sale = count === 0 ? timing.soldOut ?? null : null;
         lastVerified = now();
       } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
         count = 0;
       }
       if (session?.closed) { session = null; shown = null; }
-      if (count > 0 && !session) {
+      const holding = count === 0 && personalSoldOutActivity(sale, null, now()) !== null;
+      if ((count > 0 || holding) && !session) {
         try { session = await connector(); } catch {}
       }
-      let unavailable = count > 0 && !session;
+      let unavailable = (count > 0 || holding) && !session;
       let draft = null;
-      if (count > 0 && session && verified) {
+      if ((count > 0 && verified || holding) && session) {
         try { draft = await layout(); } catch {}
       }
-      const activity = count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
+      const activity = holding ? personalSoldOutActivity(sale, draft, now()) : count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
       const signature = activity ? JSON.stringify(activity) : null;
-      if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && count > 0))) {
+      if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && (count > 0 || holding)))) {
         try {
           await session.setActivity(activity);
           shown = signature;
@@ -326,11 +344,11 @@ export async function runPersonalDropPresence(signal, clientId, {
           shown = null;
         }
       }
-      if (session && count === 0) { session.close(); session = null; }
+      if (session && count === 0 && !activity) { session.close(); session = null; }
       if (!signal.aborted) {
-        report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : "clear", count, ...(verified && validUnixMs(timing.checkedAt) ? { checkedAt: timing.checkedAt, firstDetectedAt: timing.firstDetectedAt } : {}) });
+        report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : activity ? "sold-out" : "clear", count, ...(verified && validUnixMs(timing.checkedAt) ? { checkedAt: timing.checkedAt, firstDetectedAt: timing.firstDetectedAt } : {}) });
       }
-      try { await pause(POLL_MS); }
+      try { await pause(holding ? Math.max(1, Math.min(POLL_MS, sale.at + SOLD_OUT_HOLD_MS - now())) : POLL_MS); }
       catch (error) { if (error?.name !== "AbortError") throw error; }
     }
   } finally {

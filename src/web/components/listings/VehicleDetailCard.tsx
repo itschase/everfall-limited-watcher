@@ -21,6 +21,7 @@ import { resolveListingPresentation, sortAndFilterFeatures } from "../../../shar
 import { cn, formatLocalDateTime, safeExternalUrl } from "@/lib/utils";
 import {
   FeatureChipList,
+  NewDropPill,
   StockStatusPill,
 } from "@/components/listings/VehicleCard";
 import { Button } from "@/components/ui/button";
@@ -103,11 +104,7 @@ export function VehicleDetailCard({
               </h2>
 
               <StockStatusPill isAvailable={listing.isAvailable} />
-              {showNewDrop && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-200">
-                  NEW LIMITED DROP
-                </span>
-              )}
+              {showNewDrop && <NewDropPill />}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

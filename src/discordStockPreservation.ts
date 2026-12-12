@@ -130,7 +130,7 @@ function replaceVerifiedTime(text: string, verifiedAt?: number, label?: string):
 }
 
 export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string,
-  styleTemplate?: AnnouncementTemplate, verifiedAt?: number): Node | null {
+  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string): Node | null {
   const style = stockStyle(styleTemplate, true);
   if ((Number(message.flags || 0) & 32768) !== 0 && Array.isArray(message.components)) {
     const components = rewriteButtons(message.components, id, portalOrigin);
@@ -143,6 +143,16 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
     if (content.length > 4000) return null;
     primary.content = content;
     if (style.accent !== undefined) containers[0].accent_color = style.accent;
+    if (featuredImage) {
+      let kept = false;
+      containers[0].components = containers[0].components.flatMap((node: Node) => {
+        if (node.type !== 12) return [node];
+        if (kept) return [];
+        kept = true;
+        const original = node.items?.find((item: Node) => item.media?.url === featuredImage);
+        return [{ ...node, items: [original ?? { media: { url: featuredImage } }] }];
+      });
+    }
     return { components, allowed_mentions: NO_MENTIONS };
   }
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !message.embeds[0]?.title) return null;
@@ -159,6 +169,10 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
   }
   if (style.accent !== undefined) embed.color = style.accent;
   if (typeof embed.url === "string" && listingLink(embed.url, id, portalOrigin, true)) embed.url = portalOrigin + "/history/" + id;
+  if (featuredImage && (embed.image || embed.thumbnail)) {
+    embed.image = { url: featuredImage };
+    delete embed.thumbnail;
+  }
   embed.fields = fields;
   return { embeds: [embed], ...(Array.isArray(message.components) ? { components: rewriteButtons(message.components, id, portalOrigin) } : {}), allowed_mentions: NO_MENTIONS };
 }

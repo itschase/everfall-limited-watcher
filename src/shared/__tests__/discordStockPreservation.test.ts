@@ -228,3 +228,20 @@ test("listing edits use only the edit timestamp in the footer and never replace 
   assert.deepEqual(stampPublishedListingEdit({ embeds: [{ title: "Vehicle", footer: { text: "Old" } }] }, at),
     { embeds: [{ title: "Vehicle", timestamp: new Date(at).toISOString() }] });
 });
+
+
+test("sold-out announcement replaces its gallery with the selected widget image while preserving details", () => {
+  const featured = "https://images.example/widget.jpg";
+  const original = structuredClone(publishedEmbed);
+  original.components[1].components![1].items!.push({media:{url:featured,proxy_url:"https://proxy.example/widget.jpg"},description:"Widget artwork"});
+  const patch = patchPublishedListingSoldOut(original, record.id, portal, DEFAULT_SOLD_OUT_TEMPLATE, record.soldOutAt, featured)!;
+  const gallery = patch.components[1].components.filter((node:{type:number})=>node.type===12);
+  assert.equal(gallery.length,1);
+  assert.deepEqual(gallery[0].items,[{media:{url:featured},description:"Widget artwork"}]);
+  assert.match(patch.components[1].components[0].content,/Custom forged wheels/);
+  assert.deepEqual(patch.allowed_mentions.parse,[]);
+  const legacy = patchPublishedListingSoldOut({embeds:[{title:"FMJ",description:"Old",image:{url:pkg},thumbnail:{url:pkg}}]},
+    record.id,portal,DEFAULT_SOLD_OUT_TEMPLATE,record.soldOutAt,featured)!;
+  assert.deepEqual(legacy.embeds[0].image,{url:featured});
+  assert.equal(legacy.embeds[0].thumbnail, undefined);
+});
