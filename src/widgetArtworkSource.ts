@@ -11,6 +11,18 @@ const slotValid = (slot: number) => Number.isInteger(slot) && slot >= 0 && slot 
 const validId = (id: string) => /^\d{1,20}$/.test(id);
 export const widgetHeroKey = (digest: string) => "widget-artwork:render:" + digest;
 const sourceKey = (id: string) => "widget-artwork:source:" + id;
+const versionKey = (id: string, revision: string) => "widget-artwork:original:" + id + ":" + revision;
+const validRevision = (value: string) => /^[a-f0-9]{64}$/.test(value);
+
+export async function openVersionedWidgetArtwork(env: MediaEnv, id: string, revision: string) {
+  if (!validId(id) || !validRevision(revision) || !env.MEDIA_BUCKET) return null;
+  const stored = await env.MEDIA_BUCKET.get(versionKey(id, revision));
+  if (stored) return stored;
+  // Existing selections already have an archived copy. Only serve the requested revision.
+  const current = await env.MEDIA_BUCKET.get(sourceKey(id));
+  if (current?.customMetadata?.revision === revision) return current;
+  return null;
+}
 const autoKey = (id: string) => "widget-artwork:auto:" + id;
 
 export async function widgetArtworkDigest(bytes: ArrayBuffer | Uint8Array): Promise<string> {
@@ -75,7 +87,14 @@ export async function saveWidgetArtworkChoice(env: MediaEnv,id:string,slot:numbe
   const bytes=await object.arrayBuffer();
   await validate(bytes);
   const choice={slot,sourceETag:object.etag,revision:await widgetArtworkDigest(bytes)};
-  await env.MEDIA_BUCKET.put(sourceKey(id),bytes,{httpMetadata:object.httpMetadata,
-    customMetadata:{slot:String(slot),sourceETag:object.etag,revision:choice.revision}});
+  const previous = await env.MEDIA_BUCKET.get(sourceKey(id));
+  const previousRevision = previous?.customMetadata?.revision;
+  if (previous && previousRevision && validRevision(previousRevision) && previousRevision !== choice.revision &&
+    !await env.MEDIA_BUCKET.head(versionKey(id, previousRevision))) {
+    await env.MEDIA_BUCKET.put(versionKey(id, previousRevision), await previous.arrayBuffer(), { httpMetadata: previous.httpMetadata, onlyIf: { etagDoesNotMatch: "*" } });
+  }
+  const metadata = { httpMetadata: object.httpMetadata, customMetadata:{slot:String(slot),sourceETag:object.etag,revision:choice.revision} };
+  await env.MEDIA_BUCKET.put(versionKey(id, choice.revision), bytes, { ...metadata, onlyIf: { etagDoesNotMatch: "*" } });
+  await env.MEDIA_BUCKET.put(sourceKey(id), bytes, metadata);
   return choice;
 }

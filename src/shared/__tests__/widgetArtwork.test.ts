@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { composeEventImage, decodeListingImage } from "../../eventImage";
-import { readAutomaticWidgetSlot, saveWidgetArtworkChoice, saveWidgetArtworkDefault, rememberDropWidgetSlots } from "../../widgetArtworkSource";
-import { widgetCompositeUrl } from "../../widgetArtwork";
+import { openVersionedWidgetArtwork, readAutomaticWidgetSlot, saveWidgetArtworkChoice, saveWidgetArtworkDefault, rememberDropWidgetSlots } from "../../widgetArtworkSource";
+import { announcementGalleryImage, widgetCompositeUrl } from "../../widgetArtwork";
 import { buildCarDropPayload, buildWidgetPayload, computeWidgetContentHash, DEFAULT_IN_STOCK_TEMPLATE, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE, pickExactAnnouncementSlot } from "../presentation";
 
 function memoryMedia() {
@@ -81,4 +81,24 @@ test("primary, custom and widget gallery modes select different photos on sold-o
   assert.equal(image("widget_slot",false),widget);
   assert.equal(image("none"),undefined);
   assert.equal(pickExactAnnouncementSlot([three],"11",0),undefined);
+});
+
+test("a cold or unavailable composite never falls back to slot 3 for a saved widget choice", async () => {
+  const { env, media } = memoryMedia();
+  const selected = await composeEventImage([{width:1,height:1,data:new Uint8Array([0,255,0,255])}],1,1);
+  const other = await composeEventImage([{width:1,height:1,data:new Uint8Array([255,0,0,255])}],1,1);
+  await media.put("media:11:2", selected);
+  await media.put("media:11:3", other);
+  // Simulate an existing choice saved before the versioned original was introduced.
+  const choice = await saveWidgetArtworkChoice(env,"11",2,decodeListingImage);
+  const car = {id:"11",images:["","","https://example.com/chosen.png","https://example.com/wrong.png"],isAvailable:false};
+  const tpl = {...DEFAULT_SOLD_OUT_TEMPLATE,galleryMode:"widget_slot" as const};
+  const origin = "https://watcher.example.test";
+  const url = await announcementGalleryImage(env,car,tpl,3,origin);
+  assert.equal(url,origin+"/media/widget-selection/11/"+choice.revision);
+  const archive = await openVersionedWidgetArtwork(env,"11",choice.revision);
+  assert.deepEqual(new Uint8Array(await archive!.arrayBuffer()),selected);
+  await saveWidgetArtworkChoice(env,"11",3,decodeListingImage);
+  assert.deepEqual(new Uint8Array(await (await openVersionedWidgetArtwork(env,"11",choice.revision))!.arrayBuffer()),selected);
+  assert.equal(await openVersionedWidgetArtwork(env,"12",choice.revision),null);
 });
