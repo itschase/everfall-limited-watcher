@@ -51,6 +51,14 @@ export function initialBotBannerJob(ids: unknown, stock: Pick<QueuedPublicListin
   return { listings, observedAt: Math.max(...rows.map(row => row.detectedAt)), attempts: 0, nextAttemptAt: 0 };
 }
 
+function transportFailure(error: unknown) {
+  if (!(error instanceof Error)) return "";
+  if (/subrequest/i.test(error.message)) return " (subrequest limit)";
+  if (/timeout|abort/i.test(error.name)) return " (timed out)";
+  if (/redirect/i.test(error.message)) return " (redirect refused)";
+  return "";
+}
+
 export async function publishBotBanner(
   env: { EF_BOT_BANNER_ENABLED?: string; DISCORD_BOT_TOKEN?: string; DISCORD_APPLICATION_ID?: string },
   listings: BotBannerListing[],
@@ -64,7 +72,7 @@ export async function publishBotBanner(
     throw new Error("Invalid bot banner configuration.");
   const url = "https://discord.com/api/v10/users/@me";
   const headers = { Authorization: "Bot " + env.DISCORD_BOT_TOKEN };
-  const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) }).catch(() => { throw new Error("Discord identity request failed."); });
+  const read = await fetcher(url, { headers, redirect: "error", signal: AbortSignal.timeout(7000) }).catch(error => { throw new Error("Discord identity request failed" + transportFailure(error) + "."); });
   if (!read.ok) throw new Error("Discord identity check returned HTTP " + read.status + ".");
   const current = await read.json() as { id?: string; bot?: boolean; banner?: string };
   if (current.id !== id || current.bot !== true) throw new Error("Unexpected Discord bot identity.");
@@ -76,7 +84,7 @@ export async function publishBotBanner(
   const write = await fetcher(url, {
     method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ banner }),
     redirect: "error", signal: AbortSignal.timeout(9000),
-  }).catch(() => { throw new Error("Discord banner upload request failed."); });
+  }).catch(error => { throw new Error("Discord banner upload request failed" + transportFailure(error) + "."); });
   if (!write.ok) {
     const rejected = await write.json().catch(() => null) as { code?: number } | null;
     throw new Error("Discord banner upload returned HTTP " + write.status + (Number.isSafeInteger(rejected?.code) ? " (code " + rejected?.code + ")" : "") + ".");
