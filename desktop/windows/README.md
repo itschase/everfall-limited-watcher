@@ -1,6 +1,8 @@
 # EF Limited Presence for Windows
 
-This optional app keeps the EF Limited bot's **profile activity** in sync with the website. It does not receive shop events, send channel alerts, change guild settings, or affect store checks. The website still decides the text and when to show activity. When it is available, the app checks for changes every two minutes; it uses no Cloudflare Gateway Durable Object.
+[Download a Windows release](https://github.com/itschase/ef-limited/releases) · [Project overview](../../README.md)
+
+EF Limited Presence can show verified limited drops on your personal Discord profile. An optional, separate relay can also keep the EF Limited bot's profile activity in sync for the bot operator. The app can handle either kind of presence without sending alerts, changing guild settings, or running store checks. The optional relay checks for activity changes every two minutes and does not need the Cloudflare Gateway Durable Object.
 
 ## Personal Discord drop activity
 
@@ -10,7 +12,7 @@ This is a separate Discord activity, not a change to the user's custom status. D
 
 ## Activity editor
 
-Open **Activity editor** from the main window. Pick a type, edit Details and State, or start from a preset. The preview changes as you type; its sample count never goes to Discord. Use `{quantity}` (or `{count}`), `{store}`, `{website}`, `{fire}`, and `{watcher}`. `{limited_word}` switches between `LIMITED` and `LIMITEDS`. Store and website variables show bare domains. You can configure up to two buttons with an HTTPS URL and a label.
+Open **Activity editor** from the main window. Choose **In stock** or **Sold out** to edit, preview, or reset that layout independently. The sold-out duration persists across app restarts. Each layout saves its own buttons. Pick a type, edit Details and State, or start from a preset. The preview changes as you type; its sample count never goes to Discord. Use `{quantity}` (or `{count}`), `{store}`, `{website}`, `{fire}`, and `{watcher}`. `{limited_word}` switches between `LIMITED` and `LIMITEDS`. Store and website variables show bare domains. You can configure up to two buttons with an HTTPS URL and a label.
 
 Use **Elapsed timer** to start the Discord clock at the oldest still-in-stock drop’s first detection or at the most recent verified check. No timer is the default. For the card text, use `{first_detected}` or `{last_checked}` for a local date and time, add `_time` for time only, or use `_utc` for a UTC date and time. Missing verified times are never replaced with sample values on Discord.
 
@@ -42,7 +44,7 @@ The relay resumes its Discord session after a temporary drop. If the child proce
 
 The app automatically installs verified updates at launch and after its daily check. **Check for updates** on the main window does the same immediately. If another dialog is busy, the app waits until you finish. No tray action is required; the updated app reopens automatically.
 
-Only newer stable Windows releases from the official GitHub repository are eligible. The updater verifies the ZIP against its GitHub SHA-256 digest, checks the archive, and keeps a rollback copy. It does not change your credentials or history. If verification fails, the current version keeps running.
+Only newer stable Windows releases from the official GitHub repository are eligible. The updater verifies the ZIP against its GitHub SHA-256 digest, checks the archive, and keeps a rollback copy. It does not change your credentials or history. If verification fails, the current version keeps running. Installed binaries that still use the old repository API URL may reject GitHub’s rename redirect. In that case, download the official ZIP manually, quit the running app, and keep the existing `Data` directory when upgrading. The source now uses the stable GitHub repository ID, without relaxing any download checks.
 
 ## Pair this website
 
@@ -54,5 +56,3 @@ Only newer stable Windows releases from the official GitHub repository are eligi
 To rotate, reopen **Setup**, generate a replacement, update the Worker Secret, and verify/save. To avoid an interruption between the Worker update and the local switch, stage the current (old) key from your secure store as `GATEWAY_TOKEN_PREVIOUS` while changing the current primary secret, then remove the previous secret immediately after the new app confirms a read. If the old key is compromised, skip the overlap and rotate immediately.
 
 Use **Settings → Reset pairing** to remove only this PC’s encrypted website key. The app preserves the Discord bot token, stops the relay, and requires another verified pairing rather than falling back to legacy authentication. Reset does not revoke the Worker Secret; rotate or remove it in Cloudflare if necessary. Losing a website key does not require resetting the Discord bot token.
-
-In **Activity editor**, choose **In stock** or **Sold out** to edit, preview, or reset that state separately. Both layouts share the same saved sold-out duration; they do not share buttons once saved.
