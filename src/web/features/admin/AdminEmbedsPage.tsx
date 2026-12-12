@@ -366,7 +366,7 @@ function AnnouncementEditorForm({
         <div className="space-y-1.5">
           <Label>Gallery Mode</Label>
           <Select
-            value={normalized.galleryMode}
+            value={mode === "sold_out" && normalized.galleryMode === "all_gallery" ? "widget_slot" : normalized.galleryMode}
             onValueChange={(v) =>
               onChange({
                 ...normalized,
@@ -381,7 +381,7 @@ function AnnouncementEditorForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all_gallery">{mode === "sold_out" ? "Default (Widget Slot)" : "All R2 / Archived Gallery Images"}</SelectItem>
+              {mode === "in_stock" && <SelectItem value="all_gallery">All R2 / Archived Gallery Images</SelectItem>}
               <SelectItem value="widget_slot">Widget Slot</SelectItem>
               <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
