@@ -78,6 +78,18 @@ export function StockStatusPill({
   );
 }
 
+export function NewDropPill() {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-xs font-bold tracking-wide text-amber-200 backdrop-blur-md shadow-[0_0_18px_rgba(245,158,11,0.35)]">
+      <span aria-hidden="true" className="relative flex size-2 shrink-0">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-80 motion-reduce:animate-none" />
+        <span className="relative inline-flex size-2 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,1)]" />
+      </span>
+      NEW LIMITED DROP
+    </span>
+  );
+}
+
 export function FeatureBadgeIcon({
   icon,
   className,
@@ -130,7 +142,7 @@ export function FeatureChipList({
           <span
             key={feat.key}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium",
+              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium",
               isQuantity
                 ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
                 : isTime
@@ -140,13 +152,7 @@ export function FeatureChipList({
           >
             <FeatureBadgeIcon
               icon={feat.icon}
-              className={
-                isQuantity
-                  ? "text-amber-400"
-                  : isTime
-                    ? "text-sky-400"
-                    : "text-zinc-400"
-              }
+              className={cn("h-3.5 w-3.5 shrink-0", isQuantity ? "text-amber-400" : isTime ? "text-sky-400" : "text-zinc-400")}
             />
             <span>{feat.label}</span>
           </span>
@@ -274,13 +280,7 @@ export function VehicleCard({
 
         {showNewDrop && (
           <div className="pointer-events-none absolute left-3 top-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-200 backdrop-blur-md shadow-[0_0_18px_rgba(245,158,11,0.35)]">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-80" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(245,158,11,1)]" />
-              </span>
-              NEW LIMITED DROP
-            </span>
+            <NewDropPill />
           </div>
         )}
 
