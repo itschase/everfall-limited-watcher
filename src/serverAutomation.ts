@@ -231,7 +231,7 @@ export async function runServerAutomations(
                 ...(event.status === 1 ? { status: 2 } : {}),
               });
               state.eventHash = hash;
-              if (payload.image) state.eventCoverHash = coverHash;
+              if (payload.image || !batch) state.eventCoverHash = coverHash;
               state.eventEndsAt = endsAt;
             } else if (event.status === 1)
               await discord(env, `${base}/${event.id}`, "PATCH", { status: 2 });
