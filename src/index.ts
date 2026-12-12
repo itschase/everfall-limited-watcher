@@ -29,6 +29,7 @@ import { EF_LOGO_BASE64 } from "./assets";
 import { getListingHistory, getMonitorStatus } from "./kv";
 import { getD1Database } from "./d1";
 import { isSameOriginMutation } from "./shared/requestSecurity";
+import { widgetHeroKey } from "./widgetArtworkSource";
 import { getListingCover } from "./listingCover";
 import { databaseUnavailableReason } from "./databaseAvailability";
 import { readReleaseQueueStatus, releaseQueueRequest, type StoreScan } from "./releaseQueueClient";
@@ -94,6 +95,15 @@ export default {
   async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origin = getRequestOrigin(request, env);
+
+    const widgetArtworkMatch = url.pathname.match(/^\/media\/widget-artwork\/([a-f0-9]{64})\.png$/);
+    if (widgetArtworkMatch && (request.method === "GET" || request.method === "HEAD")) {
+      const image = await env.MEDIA_BUCKET?.get(widgetHeroKey(widgetArtworkMatch[1]));
+      if (!image) return new Response("Not found", { status: 404 });
+      return new Response(request.method === "HEAD" ? null : image.body, { headers: {
+        "Content-Type":"image/png","Cache-Control":"public, max-age=31536000, immutable","X-Content-Type-Options":"nosniff",
+      } });
+    }
 
     if (url.pathname === "/.well-known/discord") {
       return new Response("dh=d0600a94d4fa65192fc95f7b86f65fb91373ef4c", {

@@ -121,6 +121,28 @@ export function AdminImagesPage() {
     },
   });
 
+  const [draftWidgetSlot, setDraftWidgetSlot] = useState<string | null>(null);
+  const defaultWidgetMutation = useMutation({
+    mutationFn: (slot: number) => apiFetch("/api/admin/listing-artwork/default", { method: "PUT", body: JSON.stringify({ slot }) }),
+    onSuccess: () => {
+      setDraftWidgetSlot(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-listing-images"] });
+      toast.success("Default saved for future listings.");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const widgetMutation = useMutation({
+    mutationFn: ({ id, slot }: { id: string; slot: number }) => apiFetch<ListingImagesResponse>(
+      `/api/admin/listings/${id}/images/widget`, { method: "PUT", body: JSON.stringify({ slot }) },
+    ),
+    onSuccess: (response, { id }) => {
+      queryClient.setQueryData(["admin-listing-images", id], response);
+      if (response.artworkSync?.failures) toast.warning("Widget artwork saved. Some Discord placements could not be updated.");
+      else toast.success("Widget artwork saved. Gallery slots stayed in place.");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (slotIndex: number) =>
       apiFetch<ListingImagesResponse>(
@@ -326,13 +348,29 @@ export function AdminImagesPage() {
             <div className="flex items-start gap-3 rounded-xl border border-sky-500/30 bg-sky-950/20 p-3.5 text-xs">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
               <div>
-                <p className="font-semibold text-sky-200">Slot 3 — Live Widget Feature Photo</p>
+                <p className="font-semibold text-sky-200">Widget Artwork</p>
                 <p className="mt-0.5 text-zinc-300">
-                  Displayed inside deployed <code className="text-white">/widget</code> embeds (falls back to Slot 0 when empty). Updates sync widgets automatically.
+                  Choose a photo without moving it. This photo is used for widgets and generated Discord artwork.
                 </p>
               </div>
             </div>
           </div>
+
+          {imagesData?.r2Bound && (
+            <div className="flex flex-wrap items-end gap-2 rounded-xl border border-border p-3">
+              <div>
+                <p className="mb-1 text-xs font-medium" id="future-widget-slot">Widget source for future listings</p>
+                <Select value={draftWidgetSlot ?? String(imagesData.defaultWidgetSlot ?? 3)} onValueChange={setDraftWidgetSlot}>
+                  <SelectTrigger className="w-32" aria-labelledby="future-widget-slot"><SelectValue /></SelectTrigger>
+                  <SelectContent>{Array.from({ length: 10 }, (_, slot) => <SelectItem key={slot} value={String(slot)}>Slot {slot}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Button variant="outline" disabled={draftWidgetSlot === null || defaultWidgetMutation.isPending} onClick={() => defaultWidgetMutation.mutate(Number(draftWidgetSlot))}>Save default</Button>
+            </div>
+          )}
+          {imagesData?.widgetArtworkCustom && imagesData.widgetSourceSlot === null && (
+            <p className="text-xs text-muted-foreground">The selected widget artwork is saved separately and is no longer in a gallery slot.</p>
+          )}
 
           {/* 10-Slot Interactive Grid & Placement Modifier */}
           <Card>
@@ -361,7 +399,7 @@ export function AdminImagesPage() {
                 <div className="grid gap-4 @xl/main:grid-cols-2 @3xl/main:grid-cols-3 @5xl/main:grid-cols-5">
                   {slots.map((slot) => {
                     const isPrimary = slot.index === 0;
-                    const isWidgetSlot = slot.index === 3;
+                    const isWidgetSlot = slot.index === imagesData?.widgetSourceSlot;
                     const isUploading = uploadingSlot === slot.index;
                     const isDragTarget = dragOverSlot === slot.index && dragSourceSlot !== slot.index;
                     const previewSrc = slot.url
@@ -577,16 +615,14 @@ export function AdminImagesPage() {
                                     Make Primary (0)
                                   </button>
                                 )}
-                                {slot.index !== 3 && (
+                                {slot.storage === "r2" && (!isWidgetSlot || !imagesData?.widgetArtworkCustom) && (
                                   <button
                                     type="button"
-                                    disabled={reorderMutation.isPending}
-                                    onClick={() =>
-                                      reorderMutation.mutate({ fromIndex: slot.index, toIndex: 3 })
-                                    }
+                                    disabled={widgetMutation.isPending || reorderMutation.isPending}
+                                    onClick={() => widgetMutation.mutate({ id: selectedListingId, slot: slot.index })}
                                     className="flex-1 rounded border border-border/80 bg-zinc-900 py-1 text-[10px] font-medium text-sky-300 transition hover:bg-zinc-800 cursor-pointer"
                                   >
-                                    Set Widget (3)
+                                    Set Widget
                                   </button>
                                 )}
                               </div>

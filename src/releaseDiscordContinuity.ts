@@ -1,9 +1,10 @@
+import { singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
 
 import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildConfig, getGuildSentMessages, getListingOverridesMap, getPresentationConfig, type ListingRecord } from "./kv";
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
 import { fetchDiscordChannelMessage, fetchDiscordWithRetry } from "./discord";
 import { matchesPublishedListing, patchPublishedListingCheck, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "./discordStockPreservation";
-import { buildWidgetPayload, pickValidListingImage, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import { DEFAULT_WIDGET_TEMPLATE, buildWidgetPayload, pickValidListingImage, resolveEffectiveWidgetTemplate, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 import type { QueuedPublicListing, ReleaseReceipt } from "./releaseQueueClient";
 import type { VehicleMetadataOverride } from "./shared/features";
 
@@ -87,6 +88,7 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   const origin = resolvePublicOrigin(env);
   const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
   const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified,
+    (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
     pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
     : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
@@ -136,8 +138,12 @@ export async function refreshLegacyWidgetStock(env: any, target: LegacyWidget, l
   const actual = await fetchDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId);
   if (!actual.ok) return completed(actual);
   if (actual.message?.author?.id !== botId) return "skip";
-  const payload = patchPublishedWidgetStock(actual.message, listings, resolvePublicOrigin(env), count, checkedAt,
-    target.template || fallback, Date.now(), soldOutFallback);
+  const origin = resolvePublicOrigin(env);
+  const template = target.template || fallback;
+  const artwork = await widgetCompositeUrl(env, listings.map(listing => ({ id: listing.id, firstSeenAt: listing.detectedAt,
+    isAvailable: !listing.soldOutAt, soldOutAt: listing.soldOutAt, payload: { images: listing.images } })), template ?? DEFAULT_WIDGET_TEMPLATE, origin);
+  const payload = patchPublishedWidgetStock(actual.message, listings, origin, count, checkedAt,
+    template, Date.now(), soldOutFallback, artwork);
   if (!payload) return "skip";
   const result = completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
   if (result === "edited") console.info("Discord legacy widget stock applied", {
@@ -154,7 +160,8 @@ export async function refreshContinuityWidget(env: any, target: WidgetTarget, re
   if (!env.DISCORD_BOT_TOKEN) return "skip";
   const portalOrigin = resolvePublicOrigin(env);
   const payload = buildWidgetPayload({
-    records, monitorStatus, template: target.template, scheduledIntervalMs: intervalMs,
+    records, featuredArtworkUrl: await widgetCompositeUrl(env, records, target.template, portalOrigin),
+    monitorStatus, template: target.template, scheduledIntervalMs: intervalMs,
     portalOrigin, safeOrigin: portalOrigin.startsWith("https://") ? portalOrigin : undefined,
     catalogVersion: monitorStatus.checkedAt || 1, widgetUpdatedAt: Date.now(),
   });

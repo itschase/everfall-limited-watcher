@@ -1,8 +1,10 @@
 import { decode as decodePng } from "fast-png";
 import jpeg from "jpeg-js";
+import { openWidgetArtworkSource, readAutomaticWidgetSlot, readWidgetArtworkChoice } from "./widgetArtworkSource";
 import decodeWebp, { init as initWebp } from "@jsquash/webp/decode.js";
 
 export { initWebp };
+export interface EventArtworkListing { id: string; images: string[]; widgetFallbackSlot?: number }
 export interface Raster {
   width: number;
   height: number;
@@ -156,7 +158,7 @@ type EventImageFormat = "event" | "bot-banner";
 
 async function renderEventPreview(
   env: any,
-  listings: Array<{ id: string; images: string[] }>,
+  listings: EventArtworkListing[],
   format: EventImageFormat,
 ): Promise<string | undefined> {
   const selected = listings.slice(0, 3);
@@ -181,15 +183,21 @@ async function renderEventPreview(
     // Decode, paint, and release one full-resolution source at a time. Retain
     // only the final canvas, including for repeated archived test samples.
     const painted = await (async () => {
+      const chosen = await openWidgetArtworkSource(env, listing.id).catch(() => null);
+      if (chosen && chosen.size <= 8_000_000) {
+        try { const decoded = await decodeListingImage(await chosen.arrayBuffer());
+          paintColumn(decoded, canvas, width, height, column, selected.length); return true; }
+        catch { /* Keep the last suitable source if a chosen file could not be decoded. */ }
+      }
+      const preferred = await readAutomaticWidgetSlot(env, listing.id).catch(() => undefined);
       const slots = [
-        2,
+        preferred ?? listing.widgetFallbackSlot ?? 2,
         0,
         1,
         ...listing.images.map((_, index) => index),
       ].filter((slot, i, all) => all.indexOf(slot) === i);
       let decoded: Raster | undefined;
       for (const slot of slots) {
-        if (!listing.images[slot]) continue;
         try {
           // Use existing R2 archives directly; never read legacy KV for composites.
           const archived = await env.MEDIA_BUCKET?.get(
@@ -198,6 +206,7 @@ async function renderEventPreview(
           let buffer: ArrayBuffer;
           if (archived) buffer = await archived.arrayBuffer();
           else {
+            if (!listing.images[slot]) continue;
             const url = new URL(listing.images[slot]);
             if (
               url.protocol !== "https:" ||
@@ -243,7 +252,7 @@ const coverCaches = new WeakMap<
 >();
 export async function generateEventPreview(
   env: any,
-  listings: Array<{ id: string; images: string[] }>,
+  listings: EventArtworkListing[],
   format: EventImageFormat = "event",
 ): Promise<string | undefined> {
   const selected = listings.slice(0, 3);
@@ -258,7 +267,11 @@ export async function generateEventPreview(
     ),
   ).catch(() => null);
   if (!versions) return renderEventPreview(env, selected, format);
-  const key = JSON.stringify(["cover-v3-center50", format, selected, versions]);
+  const choices = await Promise.all(selected.map(async listing => {
+    const choice = await readWidgetArtworkChoice(env, listing.id).catch(() => null);
+    return choice?.revision ?? await readAutomaticWidgetSlot(env, listing.id).catch(() => undefined) ?? null;
+  }));
+  const key = JSON.stringify(["cover-v4-center50", format, selected, versions, choices]);
   let cache = coverCaches.get(bucket);
   if (!cache) {
     cache = new Map();

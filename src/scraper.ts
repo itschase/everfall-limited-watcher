@@ -1,3 +1,4 @@
+import { singleSoldOutArtworkUrl, widgetArtworkRecords, widgetCompositeUrl } from "./widgetArtwork";
 import { patchPublishedListingCheck, stampPublishedListingEdit, patchPublishedListingSoldOut } from "./discordStockPreservation";
 import { extractListingPrice, normalizeListingPrice, type ListingPrice } from "./shared/listingPrice";
 import { listingNotificationToggle, notificationToggleRow, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
@@ -1256,6 +1257,7 @@ export async function updateSentListingEmbedForGuild(
       const origin = resolvePublicOrigin(env);
       const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
       preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
+        (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
         pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
         : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
@@ -1917,9 +1919,7 @@ export async function buildWidgetMessagePayload(
     options?.customTemplate ||
     resolveEffectiveWidgetTemplate(bundle, options?.templateId, guildCfg?.widgetTemplateId);
 
-  return buildWidgetPayload({
-    scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
-    records: snapshot.records.map((rec) => ({
+  const recordsForWidget = snapshot.records.map((rec) => ({
       id: rec.id,
       firstSeenAt: rec.firstSeenAt,
       lastVerifiedAt: rec.lastVerifiedAt,
@@ -1927,7 +1927,11 @@ export async function buildWidgetMessagePayload(
       isAvailable: rec.isAvailable,
       payload: rec.payload || {},
       override: overridesMap[rec.id] || null,
-    })),
+    }));
+  return buildWidgetPayload({
+    scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
+    records: recordsForWidget,
+    featuredArtworkUrl: await widgetCompositeUrl(env, recordsForWidget, template, origin || ""),
     monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
@@ -1981,10 +1985,12 @@ export async function deployStatusWidgetToChannel(
     override: overridesMap[rec.id] || null,
   }));
 
+  const featuredArtworkUrl = await widgetCompositeUrl(env, recordsForWidget, template, portalOrigin);
   const now = Date.now();
   const payload = buildWidgetPayload({
     scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
     records: recordsForWidget,
+    featuredArtworkUrl,
     monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
@@ -2020,6 +2026,7 @@ export async function deployStatusWidgetToChannel(
 
   const contentHash = computeWidgetContentHash({
     records: recordsForWidget,
+    featuredArtworkUrl,
     monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
@@ -2100,8 +2107,10 @@ export async function refreshWidgetById(
     override: overridesMap[rec.id] || null,
   }));
 
+  const featuredArtworkUrl = await widgetCompositeUrl(env, recordsForWidget, template, portalOrigin);
   const contentHash = computeWidgetContentHash({
     records: recordsForWidget,
+    featuredArtworkUrl,
     monitorStatus,
     template,
     catalogVersion: snapshot.version || 1,
@@ -2119,6 +2128,7 @@ export async function refreshWidgetById(
     ...buildWidgetPayload({
       scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
       records: recordsForWidget,
+      featuredArtworkUrl,
       monitorStatus,
       template,
       catalogVersion: snapshot.version || 1,
@@ -2186,6 +2196,7 @@ export async function refreshAllWidgets(
   options?: {
     force?: boolean;
     widgetIds?: string[];
+    artworkListingId?: string;
     trigger?: string;
     catalogChanged?: boolean;
     preloadedSnapshot?: CatalogSnapshot;
@@ -2229,6 +2240,7 @@ export async function refreshAllWidgets(
     override: overridesMap[rec.id] || null,
   }));
 
+  const artworkCache = new Map<string, string | undefined>();
   const guildCfgCache = new Map<string, any>();
   const updatedWidgetsToPersist: WidgetDeployment[] = [];
   let refreshed = 0;
@@ -2246,8 +2258,13 @@ export async function refreshAllWidgets(
       widget.customTemplate ||
       resolveEffectiveWidgetTemplate(bundle, widget.templateId, guildCfg?.widgetTemplateId);
 
+    if (options?.artworkListingId && !widgetArtworkRecords(recordsForWidget, template).some(record => record.id === options.artworkListingId)) { skipped++; continue; }
+    const artworkKey = JSON.stringify([template.showFeaturedImage, template.featuredImageSlot, template.vehicleOrdering, template.vehicleCount]);
+    if (!artworkCache.has(artworkKey)) artworkCache.set(artworkKey, await widgetCompositeUrl(env, recordsForWidget, template, portalOrigin));
+    const featuredArtworkUrl = artworkCache.get(artworkKey);
     const contentHash = computeWidgetContentHash({
       records: recordsForWidget,
+      featuredArtworkUrl,
       monitorStatus,
       template,
       catalogVersion: snapshot.version || 1,
@@ -2265,6 +2282,7 @@ export async function refreshAllWidgets(
       ...buildWidgetPayload({
         scheduledIntervalMs: getStoreCheckIntervalMs(bundle.pages?.site),
         records: recordsForWidget,
+        featuredArtworkUrl,
         monitorStatus,
         template,
         catalogVersion: snapshot.version || 1,

@@ -249,7 +249,7 @@ export type WidgetStock = {
 
 export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[], portalOrigin: string,
   activeCount: number, checkedAt: number, template?: WidgetTemplateConfig, updatedAt = Date.now(),
-  soldOutFallback?: AnnouncementTemplate): Node | null {
+  soldOutFallback?: AnnouncementTemplate, featuredArtworkUrl?: string): Node | null {
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !Array.isArray(message.embeds[0]?.fields)) return null;
   const embed = cleanEmbed(message.embeds[0]);
   const recent = [...listings].sort((a, b) => b.detectedAt - a.detectedAt);
@@ -323,7 +323,7 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
       listingId: listing.id, cacheBustVersion: checkedAt,
       safeOrigin: portalOrigin.startsWith("https://") ? portalOrigin : undefined,
     })).find(Boolean);
-    if (image) embed.image = { url: image };
+    if (featuredArtworkUrl || image) embed.image = { url: featuredArtworkUrl || image };
     else if (activeCount > 0) delete embed.image;
   }
   return { embeds: [embed], ...(Array.isArray(message.components) ? { components: message.components.map(cleanComponent) } : {}),
