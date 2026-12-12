@@ -152,14 +152,16 @@ export async function decodeListingImage(buffer: ArrayBuffer): Promise<Raster> {
   throw new Error("Unsupported listing image format.");
 }
 
+type EventImageFormat = "event" | "bot-banner";
+
 async function renderEventPreview(
   env: any,
   listings: Array<{ id: string; images: string[] }>,
+  format: EventImageFormat,
 ): Promise<string | undefined> {
   const selected = listings.slice(0, 3);
   if (!selected.length) return undefined;
-  const width = 960,
-    height = 540;
+  const [width, height] = format === "bot-banner" ? [750, 300] : [960, 540];
   const canvas = new Uint8Array(width * height * 4);
   const paintedColumns = new Map<string, { left: number; width: number }>();
   for (const [column, listing] of selected.entries()) {
@@ -242,10 +244,11 @@ const coverCaches = new WeakMap<
 export async function generateEventPreview(
   env: any,
   listings: Array<{ id: string; images: string[] }>,
+  format: EventImageFormat = "event",
 ): Promise<string | undefined> {
   const selected = listings.slice(0, 3);
   const bucket = env.MEDIA_BUCKET;
-  if (!bucket?.head) return renderEventPreview(env, selected);
+  if (!bucket?.head) return renderEventPreview(env, selected, format);
   const versions = await Promise.all(
     selected.flatMap((listing) =>
       listing.images.map(async (_, index) => {
@@ -254,8 +257,8 @@ export async function generateEventPreview(
       }),
     ),
   ).catch(() => null);
-  if (!versions) return renderEventPreview(env, selected);
-  const key = JSON.stringify(["cover-v2-960x540-center50", selected, versions]);
+  if (!versions) return renderEventPreview(env, selected, format);
+  const key = JSON.stringify(["cover-v3-center50", format, selected, versions]);
   let cache = coverCaches.get(bucket);
   if (!cache) {
     cache = new Map();
@@ -266,7 +269,7 @@ export async function generateEventPreview(
   const prior = cache.get(key);
   if (prior) return prior.image;
   while (cache.size >= 4) cache.delete(cache.keys().next().value!);
-  const image = renderEventPreview(env, selected);
+  const image = renderEventPreview(env, selected, format);
   cache.set(key, { expires: now + 15 * 60_000, image });
   try {
     const result = await image;
