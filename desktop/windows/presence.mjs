@@ -2,7 +2,8 @@ import { join as joinPath } from 'node:path';
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
-import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence } from "./watcher-activity.mjs";
+import { createInterface } from "node:readline";
+import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
 
 export const BOT_ID = "1571958001928245378";
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -141,14 +142,28 @@ async function check(token) {
 }
 
 async function main() {
-  let input = "";
-  for await (const chunk of process.stdin.setEncoding("utf8")) {
-    input += chunk;
-    if (input.length > 512) return 2;
+  let input = "", commands = null, terminal = null;
+  if (process.argv.includes("--tray-stream") && process.env.EF_PRESENCE_TRAY === "1") {
+    terminal = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
+    commands = terminal[Symbol.asyncIterator]();
+    const fields = [];
+    while (fields.length <= 2) {
+      const next = await commands.next();
+      if (next.done || next.value.length > 200) { terminal.close(); return 2; }
+      if (next.value === "END_CREDENTIALS") break;
+      fields.push(next.value);
+    }
+    if (fields.length > 2) { terminal.close(); return 2; }
+    input = fields.join("\n");
+  } else {
+    for await (const chunk of process.stdin.setEncoding("utf8")) {
+      input += chunk;
+      if (input.length > 512) return 2;
+    }
   }
   const [token, key, ...extra] = input.trim().split(/\r?\n/);
-  if (extra.length || (key !== undefined && !/^[0-9a-f]{64}$/.test(key))) return 2;
-  if (!/^[A-Za-z0-9._-]{30,200}$/.test(token)) { console.error("Enter the EF Limited bot token, without a Bot prefix."); return 2; }
+  if (extra.length || (key !== undefined && !/^[0-9a-f]{64}$/.test(key))) { terminal?.close(); return 2; }
+  if (!/^[A-Za-z0-9._-]{30,200}$/.test(token)) { console.error("Enter the EF Limited bot token, without a Bot prefix."); terminal?.close(); return 2; }
   if (process.argv.includes("--check-token")) return check(token);
   if (process.argv.includes("--check-pairing")) {
     try { await checkWebsitePairing(key ?? ""); }
@@ -165,6 +180,15 @@ async function main() {
   const controller = new AbortController();
   process.once("SIGINT", () => controller.abort());
   process.once("SIGTERM", () => controller.abort());
+  const personalChecks = createPersonalCheckQueue(controller.signal);
+  if (commands) {
+    (async () => {
+      try { for await (const line of { [Symbol.asyncIterator]: () => commands }) {
+        const id = /^CHECK_PERSONAL ([0-9a-f]{32})$/.exec(line)?.[1];
+        if (id) personalChecks.submit(id);
+      } } finally { controller.abort(); }
+    })().catch(() => {});
+  }
   const report = (kind, data = {}) => {
     if (process.env.EF_PRESENCE_TRAY === "1") console.log(JSON.stringify({ kind, at: Date.now(), ...data }));
   };
@@ -173,10 +197,10 @@ async function main() {
     for (let attempts = 0; !controller.signal.aborted; attempts++) {
       try { await checkWebsitePairing(key); report("paired"); break; }
       catch (error) {
-        if (error instanceof PairingRejected) { report("pairing-rejected"); return 3; }
+        if (error instanceof PairingRejected) { report("pairing-rejected"); terminal?.close(); return 3; }
         report("website-error");
         try { await sleep(Math.min(600_000, POLL_MS * (2 ** Math.min(attempts, 3))), undefined, { signal: controller.signal }); }
-        catch { return 0; }
+        catch { terminal?.close(); return 0; }
       }
     }
   }
@@ -192,7 +216,7 @@ async function main() {
   }, notify: console.log });
   const syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
   const personal = process.env.EF_PRESENCE_PERSONAL === "1"
-    ? runPersonalDropPresence(controller.signal, BOT_ID).catch(() => {})
+    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, report: data => report("personal-drop", data) }).catch(() => {})
     : Promise.resolve();
   try {
   let resume = null, attempts = 0;
@@ -219,6 +243,7 @@ async function main() {
   return 0;
   } finally {
     controller.abort();
+    terminal?.close();
     await Promise.all([syncing, personal]);
   }
 }

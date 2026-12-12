@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence } from "./watcher-activity.mjs";
+import { readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -185,4 +185,40 @@ test("local RPC waits for READY and matches the activity acknowledgement", async
   await sending;
   abort.abort();
   assert.equal(session.closed, true);
+});
+
+test("Check now wakes the sleeping poll and reports confirmation for its request only", async () => {
+  const stop = new AbortController();
+  const queue = createPersonalCheckQueue(stop.signal);
+  const request = "a".repeat(32), sent = [], reports = [];
+  await runPersonalDropPresence(stop.signal, BOT_ID, {
+    checks: queue, reader: async () => 2,
+    connector: async () => ({ setActivity: async a => sent.push(a), close() {} }),
+    report(result) {
+      reports.push(result);
+      if (result.request) stop.abort();
+      else setImmediate(() => {
+        assert.equal(queue.submit("invalid"), false);
+        assert.equal(queue.submit(request), true);
+        assert.equal(queue.submit(request), false);
+      });
+    },
+  });
+  assert.deepEqual(reports, [{ request: null, state: "active", count: 2 }, { request, state: "active", count: 2 }]);
+  assert.equal(sent.length, 2);
+});
+
+test("Check now distinguishes a failed Discord transport from unverified store stock", async () => {
+  for (const [stock, expected] of [[2, "discord-unavailable"], [null, "unverified"]]) {
+    const stop = new AbortController(), reports = [];
+    const queue = createPersonalCheckQueue(stop.signal);
+    const request = "b".repeat(32);
+    queue.submit(request);
+    await runPersonalDropPresence(stop.signal, BOT_ID, {
+      checks: queue, reader: async () => stock, connector: async () => null,
+      report(result) { reports.push(result); stop.abort(); },
+    });
+    assert.equal(reports[0].state, expected);
+    assert.equal(reports[0].request, request);
+  }
 });
