@@ -321,3 +321,25 @@ test("a confirmed sellout survives startup and failed checks, then expires or yi
     assert.equal(sleeps[1],1);
   }
 });
+
+
+test("configured hours and a saved sellout survive startup without restarting the clock", async () => {
+  const at = 1797040000000;
+  const saved = { at, count: 2 };
+  const layout = { soldOutHours: 7.5 };
+  assert.equal(personalSoldOutActivity(saved, layout, at + 7.5 * 3600_000 - 1)?.details, "Limiteds Sold Out!");
+  assert.equal(personalSoldOutActivity(saved, layout, at + 7.5 * 3600_000), null);
+  assert.equal(personalSoldOutActivity(saved, { soldOutHours: 0 }, at), null);
+  const abort = new AbortController();
+  const samples = [null, { count:1, checkedAt:at + 6 * 3600_000 }];
+  const actions = [], journal = [];
+  await runPersonalDropPresence(abort.signal, BOT_ID, {
+    initialSellout:saved, saveSellout:async sale=>journal.push(sale),
+    reader:async()=>samples.shift(), layout:async()=>layout,
+    connector:async()=>({ setActivity:async value=>actions.push(value?.details), close:()=>{} }),
+    now:()=>at + 6 * 3600_000,
+    pause:async()=>{if(!samples.length)abort.abort();},
+  });
+  assert.deepEqual(actions,["Limiteds Sold Out!","\u{1F525} 1 NEW LIMITED"]);
+  assert.deepEqual(journal,[null]);
+});

@@ -84,6 +84,8 @@ const STOCK_URL = "https://everfall-limited-watcher.itschase.workers.dev/api/pub
 const RPC_PAYLOAD_LIMIT = 64 * 1024;
 const PERSONAL_STALE_MS = 15 * 60_000;
 export const SOLD_OUT_HOLD_MS = 5 * 60 * 60_000;
+export const soldOutDurationMs = layout => Number.isFinite(layout?.soldOutHours) && layout.soldOutHours >= 0 && layout.soldOutHours <= 8760
+  ? Math.round(layout.soldOutHours * 3600_000) : SOLD_OUT_HOLD_MS;
 
 export async function readPersonalDropSnapshot(fetcher = fetch, signal) {
   const timeout = AbortSignal.timeout(8000);
@@ -178,7 +180,7 @@ export function personalDropActivity(count, layout, timing = {}) {
 }
 
 export function personalSoldOutActivity(sale, layout, now = Date.now()) {
-  if (!validUnixMs(sale?.at) || sale.at > now || now - sale.at >= SOLD_OUT_HOLD_MS ||
+  if (!validUnixMs(sale?.at) || sale.at > now || now - sale.at >= soldOutDurationMs(layout) ||
       !Number.isSafeInteger(sale.count) || sale.count < 1 || sale.count > 1000) return null;
   const { type, buttons } = personalDropActivity(sale.count, layout);
   const plural = sale.count > 1;
@@ -303,8 +305,10 @@ export async function runPersonalDropPresence(signal, clientId, {
   pause = ms => checks ? checks.wait(ms) : sleep(ms, undefined, { signal }),
   report = () => {},
   now = Date.now,
+  initialSellout = null,
+  saveSellout = async () => {},
 } = {}) {
-  let session = null, shown = null, count = 0, lastVerified = null, sale = null;
+  let session = null, shown = null, count = 0, lastVerified = null, sale = initialSellout;
   try {
     while (!signal.aborted) {
       const request = checks?.take() ?? null;
@@ -316,21 +320,25 @@ export async function runPersonalDropPresence(signal, clientId, {
       const verified = Number.isSafeInteger(currentCount) && currentCount >= 0 && currentCount <= 1000;
       if (verified) {
         count = currentCount;
-        sale = count === 0 ? timing.soldOut ?? null : null;
+        const confirmed = count === 0 ? timing.soldOut ?? null : null;
+        if (sale?.at !== confirmed?.at || sale?.count !== confirmed?.count) {
+          try { await saveSellout(confirmed); } catch {}
+        }
+        sale = confirmed;
         lastVerified = now();
       } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
         count = 0;
       }
       if (session?.closed) { session = null; shown = null; }
-      const holding = count === 0 && personalSoldOutActivity(sale, null, now()) !== null;
+      let draft = null;
+      if ((count > 0 && verified) || sale) {
+        try { draft = await layout(); } catch {}
+      }
+      const holding = count === 0 && personalSoldOutActivity(sale, draft, now()) !== null;
       if ((count > 0 || holding) && !session) {
         try { session = await connector(); } catch {}
       }
       let unavailable = (count > 0 || holding) && !session;
-      let draft = null;
-      if ((count > 0 && verified || holding) && session) {
-        try { draft = await layout(); } catch {}
-      }
       const activity = holding ? personalSoldOutActivity(sale, draft, now()) : count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
       const signature = activity ? JSON.stringify(activity) : null;
       if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && (count > 0 || holding)))) {
@@ -348,7 +356,7 @@ export async function runPersonalDropPresence(signal, clientId, {
       if (!signal.aborted) {
         report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : activity ? "sold-out" : "clear", count, ...(verified && validUnixMs(timing.checkedAt) ? { checkedAt: timing.checkedAt, firstDetectedAt: timing.firstDetectedAt } : {}) });
       }
-      try { await pause(holding ? Math.max(1, Math.min(POLL_MS, sale.at + SOLD_OUT_HOLD_MS - now())) : POLL_MS); }
+      try { await pause(holding ? Math.max(1, Math.min(POLL_MS, sale.at + soldOutDurationMs(draft) - now())) : POLL_MS); }
       catch (error) { if (error?.name !== "AbortError") throw error; }
     }
   } finally {

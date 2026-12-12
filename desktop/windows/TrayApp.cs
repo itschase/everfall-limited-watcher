@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.9.0")]
-[assembly: AssemblyFileVersion("1.3.9.0")]
+[assembly: AssemblyVersion("1.3.10.0")]
+[assembly: AssemblyFileVersion("1.3.10.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -737,10 +737,12 @@ internal static class TrayApp {
             save.PerformClick();
             var timer=(System.Windows.Forms.ComboBox)form.Controls.Find("ActivityTimer",true)[0];
             timer.SelectedIndex=1;
+            var hold=(System.Windows.Forms.NumericUpDown)form.Controls.Find("SoldOutHours",true)[0];
+            hold.Value=7.5m;
             bool hasTimer=form.Controls.Find("TimerPreview",true)[0].Text.Contains("(sample)");
             save.PerformClick();
             editorOk=hasTimer&&rejected&&actual=="2 from store.everfallcommunity.com"&&
-                File.Exists(Path.Combine(fixture,"personal-drop-layout.json"))&&
+                File.ReadAllText(Path.Combine(fixture,"personal-drop-layout.json")).Contains("\"soldOutHours\":7.5")&&
                 form.Controls.Find("ApplyResult",true)[0].Text.Contains("Fixture confirmed.");
             ((System.Windows.Forms.Button)form.Controls.Find("ResetLayout",true)[0]).PerformClick();
             var count=(System.Windows.Forms.NumericUpDown)form.Controls.Find("PreviewCount",true)[0];
