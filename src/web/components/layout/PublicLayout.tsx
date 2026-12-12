@@ -49,13 +49,13 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <img src="/icon.webp" alt="" className="h-8 w-8 shrink-0" />
             <span>Everfall Limited Watcher</span>
           </Link>
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-1 sm:ml-auto sm:w-auto sm:justify-end sm:gap-2">
             <WebsiteNavigation
               links={site.navigation}
               placement="header"
               user={user}
               pills={site.appearance.navigation === "pills"}
-              className="flex min-w-0 flex-wrap items-center justify-end gap-1"
+              className="flex min-w-0 flex-wrap items-center justify-start gap-1 sm:justify-end"
             />
             {isLoading ? (
               <span className="text-xs text-muted-foreground">
