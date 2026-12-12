@@ -153,12 +153,14 @@ export function buildAnnouncementPreviewPayload({
   listing,
   portalOrigin,
   monitorStatus,
+  widgetArtworkUrl,
 }: {
   mode: "in_stock" | "sold_out";
   template: AnnouncementTemplate;
   listing: ListingItem;
   portalOrigin?: string;
   monitorStatus?: MonitorStatus | null;
+  widgetArtworkUrl?: string;
 }) {
   return buildCarDropPayload({
     car: {
@@ -176,6 +178,7 @@ export function buildAnnouncementPreviewPayload({
     template,
     portalOrigin,
     monitorStatus,
+    soldOutFeaturedArtworkUrl: widgetArtworkUrl,
     isUpdate: mode === "sold_out",
   });
 
@@ -187,14 +190,16 @@ export function AnnouncementPreviewCard({
   listing,
   portalOrigin,
   monitorStatus,
+  widgetArtworkUrl,
 }: {
   mode: "in_stock" | "sold_out";
   template: AnnouncementTemplate;
   listing: ListingItem;
   portalOrigin?: string;
   monitorStatus?: MonitorStatus | null;
+  widgetArtworkUrl?: string;
 }) {
-  const payload = buildAnnouncementPreviewPayload({ mode, template, listing, portalOrigin, monitorStatus });
+  const payload = buildAnnouncementPreviewPayload({ mode, template, listing, portalOrigin, monitorStatus, widgetArtworkUrl });
 
   const validation = validateDiscordPayloadLimits(payload);
   const container = payload.components?.find((c: any) => c.type === 17);

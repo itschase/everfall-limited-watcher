@@ -1,3 +1,4 @@
+import { usesAnnouncementWidgetArtwork } from "../../../shared/presentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -366,23 +367,24 @@ function AnnouncementEditorForm({
         <div className="space-y-1.5">
           <Label>Gallery Mode</Label>
           <Select
-            value={normalized.galleryMode}
+            value={mode === "sold_out" && normalized.galleryMode === "all_gallery" ? "widget_slot" : normalized.galleryMode}
             onValueChange={(v) =>
               onChange({
                 ...normalized,
                 galleryMode:
-                  v === "primary_only" || v === "custom_slot" || v === "none"
+                  v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
                     ? v
                     : "all_gallery",
               })
             }
           >
-            <SelectTrigger className="h-9 text-xs">
+            <SelectTrigger className="h-9 text-xs" aria-label="Gallery Mode">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all_gallery">All R2 / Archived Gallery Images</SelectItem>
-              <SelectItem value="primary_only">Primary Slot 0 Only</SelectItem>
+              {mode === "in_stock" && <SelectItem value="all_gallery">All R2 / Archived Gallery Images</SelectItem>}
+              <SelectItem value="widget_slot">Widget Slot</SelectItem>
+              <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
               <SelectItem value="none">Text Only (No Images)</SelectItem>
             </SelectContent>
@@ -396,13 +398,13 @@ function AnnouncementEditorForm({
               value={String(normalized.primaryImageSlot)}
               onValueChange={(v) => onChange({ ...normalized, primaryImageSlot: Number(v) })}
             >
-              <SelectTrigger className="h-9 text-xs">
+              <SelectTrigger className="h-9 text-xs" aria-label="Target Image Slot">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 10 }, (_, idx) => (
                   <SelectItem key={idx} value={String(idx)}>
-                    Slot {idx} {idx === 0 ? "(Primary)" : idx === 3 ? "(Widget)" : ""}
+                    Slot {idx}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -960,6 +962,13 @@ export function AdminEmbedsPage() {
       }
     : baseSampleCar;
 
+  const previewUsesWidget = activeTab !== "widgets" && usesAnnouncementWidgetArtwork(activeTab === "sold_out" ? bundle.announcements.soldOut : bundle.announcements.inStock, activeTab === "sold_out");
+  const widgetArtwork = useQuery({
+    queryKey: ["announcement-widget-artwork", sampleCar.id],
+    queryFn: () => apiFetch<{ url: string | null }>(`/api/admin/listings/${sampleCar.id}/images/widget-preview`),
+    enabled: previewUsesWidget && /^\d{1,20}$/.test(sampleCar.id) && !simulateMissingData,
+    staleTime: 0, retry: false,
+  });
   const sampleVariableValues: TemplateVariableValues = useMemo(() => {
     const pres =
       sampleCar.presentation ||
@@ -1241,6 +1250,7 @@ export function AdminEmbedsPage() {
                         mode="in_stock"
                         template={bundle.announcements.inStock}
                         listing={sampleCar}
+                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>
@@ -1297,6 +1307,7 @@ export function AdminEmbedsPage() {
                         mode="sold_out"
                         template={bundle.announcements.soldOut}
                         listing={sampleCar}
+                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>

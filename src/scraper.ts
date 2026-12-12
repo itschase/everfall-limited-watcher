@@ -1,4 +1,4 @@
-import { singleSoldOutArtworkUrl, widgetArtworkRecords, widgetCompositeUrl } from "./widgetArtwork";
+import { announcementGalleryImage, widgetArtworkRecords, widgetCompositeUrl } from "./widgetArtwork";
 import { patchPublishedListingCheck, stampPublishedListingEdit, patchPublishedListingSoldOut } from "./discordStockPreservation";
 import { extractListingPrice, normalizeListingPrice, type ListingPrice } from "./shared/listingPrice";
 import { listingNotificationToggle, notificationToggleRow, NOTIFICATION_TOGGLE_ID } from "./notificationRoleClient";
@@ -1144,7 +1144,7 @@ export async function dispatchListingToGuild(
     isTest: options.method === "test",
     isUpdate: false,
     soldOutFeaturedImageSlot,
-    soldOutFeaturedArtworkUrl: car.isAvailable === false ? await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, resolvePublicOrigin(env)) : undefined,
+    soldOutFeaturedArtworkUrl: (await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, resolvePublicOrigin(env))) ?? undefined,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()
@@ -1259,8 +1259,7 @@ export async function updateSentListingEmbedForGuild(
       const origin = resolvePublicOrigin(env);
       const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
       preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
-        (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
-        pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }),
+        await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin),
         buildListingLinkButtons({ car, template, override: overridesMap[car.id] || null, portalOrigin: origin,
           monitorStatus, scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site) }))
         : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
@@ -2558,6 +2557,7 @@ export async function publishActiveListingsToGuildOnSetup(
         template,
         roleIds: cfg.roleIds,
         portalOrigin: resolvePublicOrigin(env, originHint),
+        soldOutFeaturedArtworkUrl: (await announcementGalleryImage(env, car, template, 3, resolvePublicOrigin(env, originHint))) ?? undefined,
         isUpdate: false,
         monitorStatus,
       });
@@ -3105,6 +3105,7 @@ export async function sendQueuedRelease(
   if (!env.DISCORD_BOT_TOKEN) return { ok: false, httpStatus: 401, error: "The Discord bot is unavailable." };
   const payload = buildCarDropPayload({
     car: { ...listing, detectedAt: observedAt, lastVerifiedAt: observedAt, isAvailable: true },
+    soldOutFeaturedArtworkUrl: (await announcementGalleryImage(env, { ...listing, isAvailable: true }, template, 3, resolvePublicOrigin(env))) ?? undefined,
     notificationToggle: destination.notificationToggle === true && await listingNotificationToggle(env, guildId, await getGuildConfig(env, guildId).catch(() => null)),
     template,
     roleIds: destination.roleIds,

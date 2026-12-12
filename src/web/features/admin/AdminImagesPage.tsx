@@ -137,6 +137,7 @@ export function AdminImagesPage() {
     ),
     onSuccess: (response, { id }) => {
       queryClient.setQueryData(["admin-listing-images", id], response);
+      void queryClient.invalidateQueries({ queryKey: ["announcement-widget-artwork", id] });
       if (response.artworkSync?.failures) toast.warning("Widget artwork saved. Some Discord placements could not be updated.");
       else toast.success("Widget artwork saved. Gallery slots stayed in place.");
     },

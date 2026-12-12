@@ -1,3 +1,4 @@
+import { singleSoldOutArtworkUrl } from "./widgetArtwork";
 import { decodeListingImage } from "./eventImage";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault } from "./widgetArtworkSource";
 import { buildGuildInstallUrl } from "./shared/discordInstall";
@@ -2017,6 +2018,7 @@ export async function handleApiRequest(
           incoming.galleryMode === "all_gallery" ||
           incoming.galleryMode === "primary_only" ||
           incoming.galleryMode === "custom_slot" ||
+          incoming.galleryMode === "widget_slot" ||
           incoming.galleryMode === "none"
             ? incoming.galleryMode
             : fallback.galleryMode;
@@ -3347,6 +3349,13 @@ export async function handleApiRequest(
       });
       return urls;
     };
+
+    const widgetPreviewMatch = url.pathname.match(/^\/api\/admin\/listings\/(\d{1,20})\/images\/widget-preview$/);
+    if (method === "GET" && widgetPreviewMatch) {
+      const listing = await getListingRecordById(env, widgetPreviewMatch[1]);
+      if (!listing) return json({ error: "Listing not found." }, 404);
+      return json({ url: await singleSoldOutArtworkUrl(env, listing.id, listing.payload?.images ?? [], 3, resolvePublicOrigin(env, origin) || origin) ?? null });
+    }
 
     const imagesListMatch = url.pathname.match(/^\/api\/admin\/listings\/(\d+)\/images$/);
     if (imagesListMatch && method === "GET") {

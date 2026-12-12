@@ -1,4 +1,4 @@
-import { singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
+import { announcementGalleryImage, widgetCompositeUrl } from "./widgetArtwork";
 
 import { getAllGuildIds, getAllWidgetDeployments, getCatalogSnapshot, getGuildConfig, getGuildSentMessages, getListingOverridesMap, getPresentationConfig, type ListingRecord } from "./kv";
 import { editDiscordChannelMessage, resolvePublicOrigin, type CarListing } from "./scraper";
@@ -88,8 +88,7 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   const origin = resolvePublicOrigin(env);
   const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
   const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified,
-    (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
-    pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }),
+    await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin),
     template ? buildListingLinkButtons({ car, template, portalOrigin: origin, monitorStatus }) : undefined)
     : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
