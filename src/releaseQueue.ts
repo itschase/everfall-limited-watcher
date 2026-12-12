@@ -321,7 +321,7 @@ export class ReleaseQueue {
   private async updateBotBanner() {
     if (!botBannerEnabled(this.env)) return;
     let job = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
-    if (job?.done && job.revision !== 3 && !await this.storage.get(BOT_BANNER_PUBLISHED)) {
+    if (job?.done && job.revision !== 4 && !await this.storage.get(BOT_BANNER_PUBLISHED)) {
       job = { ...job, attempts: 0, nextAttemptAt: 0, done: false };
     }
     if (!job) {
@@ -338,9 +338,8 @@ export class ReleaseQueue {
     if (job.done || job.nextAttemptAt > Date.now()) return;
     // Claim a bounded attempt before rendering. An isolate restart cannot drive an unbounded upload loop.
     const attempts = job.attempts + 1;
-    job = { ...job, revision: 3, attempts, nextAttemptAt: Date.now() + BOT_BANNER_RETRY_MS, done: attempts >= BOT_BANNER_MAX_ATTEMPTS };
+    job = { ...job, revision: 4, attempts, nextAttemptAt: Date.now() + BOT_BANNER_RETRY_MS, done: attempts >= BOT_BANNER_MAX_ATTEMPTS };
     await this.storage.put(BOT_BANNER_JOB, job);
-    if (!job.done) await this.wake(BOT_BANNER_RETRY_MS);
     try {
       const exactBootstrap = !job.artworkRefresh && job.listings.map(item => item.id).join(",") === this.env.EF_BOT_BANNER_INITIAL_IDS;
       const published = await publishBotBanner(this.env, job.listings, { existingHash: exactBootstrap ? this.env.EF_BOT_BANNER_INITIAL_HASH : undefined });
@@ -348,7 +347,7 @@ export class ReleaseQueue {
       console.info("Bot drop banner updated", { listingIds: published.listingIds });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      const failure = /^(?:Invalid bot banner configuration\.|Discord identity check returned HTTP \d{3}\.|Discord identity request failed\.|Discord banner upload request failed\.|Bot banner renderer failed\.|Unexpected Discord bot identity\.|Could not generate a bot banner\.|Discord banner upload returned HTTP \d{3}(?: \(code \d+\))?\.|Discord did not confirm the bot banner\.)$/.test(message) ? message : "Banner processing was interrupted.";
+      const failure = /^(?:Invalid bot banner configuration\.|Discord identity check returned HTTP \d{3}\.|Discord (?:identity|banner upload) request failed(?: \(subrequest limit\)| \(timed out\)| \(redirect refused\))?\.|Bot banner renderer failed\.|Unexpected Discord bot identity\.|Could not generate a bot banner\.|Discord banner upload returned HTTP \d{3}(?: \(code \d+\))?\.|Discord did not confirm the bot banner\.)$/.test(message) ? message : "Banner processing was interrupted.";
       await this.storage.put(BOT_BANNER_JOB, { ...job, failure });
       console.warn("Bot drop banner was not confirmed", { attempts, willRetry: !job.done, failure });
     }
@@ -697,7 +696,6 @@ export class ReleaseQueue {
         await this.refreshDiscordWithoutArchive(continuityPresentation).catch(() => console.warn("Discord continuity refresh will retry"));
       }
     } finally {
-      await this.updateBotBanner().catch(() => console.warn("Bot drop banner processing unavailable"));
       const work = await this.status();
       if (!work.ready || work.historyPending || await this.storage.get(UPDATES) ||
         (await this.storage.list({ prefix: SUSPENDED, limit: 1 })).size) {
@@ -736,6 +734,10 @@ export class ReleaseQueue {
     }
     if (request.method === "GET" && path === "/public-stock") return Response.json(await this.serialize(() => this.publicStock(true)));
     if (request.method !== "POST") return new Response(null, { status: 404 });
+    if (path === "/bot-banner/tick") {
+      this.state.waitUntil(this.serialize(() => this.updateBotBanner()).catch(() => console.warn("Bot drop banner processing unavailable")));
+      return Response.json({ ok: true });
+    }
     if (path === "/bot-banner/artwork") {
       const { listingId } = await request.json() as { listingId?: string };
       const queued = await this.serialize(async () => {
@@ -744,10 +746,8 @@ export class ReleaseQueue {
         const job = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
         if (!published?.listingIds.includes(listingId) || !job || !job.done || job.listings.map(item => item.id).join(",") !== published.listingIds.join(",")) return false;
         await this.storage.put(BOT_BANNER_JOB, { ...job, done: false, attempts: 0, nextAttemptAt: 0, artworkRefresh: true, failure: undefined });
-        await this.wake(1000);
         return true;
       });
-      if (queued) this.state.waitUntil(this.pump());
       return Response.json({ queued });
     }
     if (path === "/ensure") {

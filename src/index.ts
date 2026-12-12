@@ -359,6 +359,7 @@ export default {
     if (env.NOTIFICATION_ROLES) _ctx.waitUntil(notificationRoleRequest(env, "rollout", "rollout").catch(() => console.warn("Notification role rollout will retry.")));
     if (env.RELEASE_QUEUE) {
       _ctx.waitUntil(releaseQueueRequest(env, "/ensure", {}).catch(() => console.warn("Could not wake the release queue.")));
+      if (env.EF_BOT_BANNER_ENABLED === "true") _ctx.waitUntil(releaseQueueRequest(env, "/bot-banner/tick", {}).catch(() => console.warn("Could not wake bot banner processing.")));
     }
     const namespace = env.RICH_PRESENCE_GATEWAY;
     if (!namespace) {

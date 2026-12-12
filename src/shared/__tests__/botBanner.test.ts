@@ -85,6 +85,8 @@ test("the queue publishes a new batch once and does not republish on verificatio
       result:{authoritative:true,listings:ids.map(listingId=>({...fixture(listingId),name:"Test",description:"Fixture"})),confirmedSoldOutIds:sold},
     }) }));
     while(background.length) await Promise.all(background.splice(0));
+    await queue.fetch(new Request("https://release.internal/bot-banner/tick", { method:"POST" }));
+    while(background.length) await Promise.all(background.splice(0));
   }
   const published = async () => (await queue.fetch(new Request("https://release.internal/bot-banner"))).json() as Promise<{listingIds:string[]}>;
   await scan(["1","2"],1);
