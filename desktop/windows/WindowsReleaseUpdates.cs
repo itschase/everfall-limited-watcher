@@ -193,6 +193,10 @@ internal static class WindowsReleaseUpdates {
     internal static Result CheckAndStage(string appRoot,Version current) {
         string downloadPath=null,scratch=null;
         try {
+            // Legacy csc builds can default to SSL 3.0/TLS 1.0, which GitHub rejects.
+            // Keep OS defaults when available, otherwise explicitly require TLS 1.2.
+            if((int)ServicePointManager.SecurityProtocol!=0)
+                ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             using(var deadline=new CancellationTokenSource(45000))
             using(var handler=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
             using(var client=new HttpClient(handler)) {
