@@ -308,14 +308,16 @@ export class ReleaseQueue {
       }
     }
     const changes: Record<string, unknown> = { [KNOWN]: [...known], [key]: job };
-    if (botBannerEnabled(this.env) && newListings.length) {
-      const listings = selectBotBannerListings(newListings);
-      const previous = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
-      if (listings.length && (!previous || job.scan.observedAt > previous.observedAt)) {
-        changes[BOT_BANNER_JOB] = { listings, observedAt: job.scan.observedAt, attempts: 0, nextAttemptAt: 0 } satisfies BotBannerJob;
+    await this.serialize(async () => {
+      if (botBannerEnabled(this.env) && newListings.length) {
+        const listings = selectBotBannerListings(newListings);
+        const previous = await this.storage.get<BotBannerJob>(BOT_BANNER_JOB);
+        if (listings.length && (!previous || job.scan.observedAt > previous.observedAt)) {
+          changes[BOT_BANNER_JOB] = { listings, observedAt: job.scan.observedAt, attempts: 0, nextAttemptAt: 0 } satisfies BotBannerJob;
+        }
       }
-    }
-    await this.storage.put(changes);
+      await this.storage.put(changes);
+    });
   }
 
   private async updateBotBanner() {
