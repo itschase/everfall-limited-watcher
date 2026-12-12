@@ -4,7 +4,7 @@ This optional app keeps the EF Limited bot's **profile activity** in sync with t
 
 ## Personal Discord drop activity
 
-Personal Discord drop activity is on for fresh installations. Updates preserve existing settings. You can switch it off in **Settings**. Select **Check now** to fetch stock immediately and see whether Discord confirmed the activity. The tray menu also offers both controls. With Discord Desktop open and activity sharing enabled, the account signed into Discord on this PC will see an activity with the fire emoji and current verified count, for example **2 NEW LIMITED**. The card displays the store domain and links to EF Limited Watcher and Everfall Store. The count stays visible while those drops are in stock, decreases as the store confirms sellouts, and clears when none are left. An unverified scan is not treated as a sellout. A prolonged outage hides the activity instead of displaying stale stock indefinitely.
+Personal Discord drop activity is on for fresh installations. Updates preserve existing settings. You can switch it off from the main window. Select **Check now** to fetch stock immediately and see whether Discord confirmed the activity. The tray menu also offers both controls. With Discord Desktop open and activity sharing enabled, the account signed into Discord on this PC will see an activity with the fire emoji and current verified count, for example **2 NEW LIMITED**. The card displays the store domain and links to EF Limited Watcher and Everfall Store. The count stays visible while those drops are in stock, decreases as the store confirms sellouts, and clears when none are left. An unverified scan is not treated as a sellout. A prolonged outage hides the activity instead of displaying stale stock indefinitely.
 
 This is a separate Discord activity, not a change to the user's custom status. Disabling the feature or quitting removes only this app's activity. No personal account token, new OAuth connection, or Developer Portal change is needed. The bot's existing activity is unaffected.
 
@@ -32,7 +32,7 @@ The relay resumes its Discord session after a temporary drop. If the child proce
 
 ## Windows update checks
 
-The app automatically installs verified updates at launch and after its daily check. **Settings > Check for updates** does the same immediately. If another dialog is busy, the app waits until you finish. No tray action is required; the updated app reopens automatically.
+The app automatically installs verified updates at launch and after its daily check. **Check for updates** on the main window does the same immediately. If another dialog is busy, the app waits until you finish. No tray action is required; the updated app reopens automatically.
 
 Only newer stable Windows releases from the official GitHub repository are eligible. The updater verifies the ZIP against its GitHub SHA-256 digest, checks the archive, and keeps a rollback copy. It does not change your credentials or history. If verification fails, the current version keeps running.
 
