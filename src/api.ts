@@ -1,6 +1,6 @@
 import { generatedBannerUrl, singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
 import { decodeListingImage } from "./eventImage";
-import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault } from "./widgetArtworkSource";
+import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault, widgetPhotoUrl } from "./widgetArtworkSource";
 import { buildGuildInstallUrl } from "./shared/discordInstall";
 import { handlePlatformServer, readPlatformServer } from "./platformServer";
 import { legalContentErrors } from "./shared/legalContent";
@@ -699,7 +699,7 @@ export async function handleApiRequest(
     const entries = await Promise.all(ids.map(async id => {
       const choice = await readWidgetArtworkChoice(env,id).catch(() => null);
       const automatic = choice ? undefined : await readAutomaticWidgetSlot(env,id).catch(() => undefined);
-      return [id, {url:choice ? publicOrigin.replace(/\/$/,"") + "/media/widget-selection/" + id + "/" + choice.revision : null, slot:choice?.slot ?? automatic ?? null}];
+      return [id, {url:choice ? widgetPhotoUrl(publicOrigin, id, choice.revision) : null, slot:choice?.slot ?? automatic ?? null}];
     }));
     const banner = url.searchParams.get("banner") === "1" ? await generatedBannerUrl(env, publicOrigin).catch(() => undefined) : undefined;
     return publicCachedJson({ widget: Object.fromEntries(entries), banner: banner ?? null }, 30);

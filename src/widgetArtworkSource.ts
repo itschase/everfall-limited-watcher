@@ -12,6 +12,10 @@ const validId = (id: string) => /^\d{1,20}$/.test(id);
 export const widgetHeroKey = (digest: string) => "widget-artwork:render:" + digest;
 const sourceKey = (id: string) => "widget-artwork:source:" + id;
 const versionKey = (id: string, revision: string) => "widget-artwork:original:" + id + ":" + revision;
+export const widgetPhotoRenderKey = (id: string, revision: string, slot?: number) => "widget-photo:v1:" + id + ":" + (slot === undefined ? "saved" : slot) + ":" + revision;
+export function widgetPhotoUrl(origin: string, id:string, revision:string, slot?: number) {
+  return origin.replace(/\/$/, "") + "/media/widget-photo/" + id + "/" + (slot === undefined ? "" : "slot/" + slot + "/") + revision + ".png";
+}
 const validRevision = (value: string) => /^[a-f0-9]{64}$/.test(value);
 
 export async function openVersionedWidgetArtwork(env: MediaEnv, id: string, revision: string) {
