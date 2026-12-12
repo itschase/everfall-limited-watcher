@@ -151,8 +151,16 @@ test("verified drops count down and clear only this app's activity, without reac
   assert.equal(opened, 1);
   assert.equal(closed, 1);
   assert.deepEqual(sent, [
-    { type: 3, details: "\u{1F525} 2 NEW LIMITED", status_display_type: 2 },
-    { type: 3, details: "\u{1F525} 1 NEW LIMITED", status_display_type: 2 },
+    { type: 3, details: "\u{1F525} 2 NEW LIMITED", state: "store.everfallcommunity.com", status_display_type: 2,
+      buttons: [
+        { label: "EF Limited Watcher", url: "https://everfall-limited-watcher.itschase.workers.dev/" },
+        { label: "Everfall Store", url: "https://store.everfallcommunity.com/category/limited-cars" },
+      ] },
+    { type: 3, details: "\u{1F525} 1 NEW LIMITED", state: "store.everfallcommunity.com", status_display_type: 2,
+      buttons: [
+        { label: "EF Limited Watcher", url: "https://everfall-limited-watcher.itschase.workers.dev/" },
+        { label: "Everfall Store", url: "https://store.everfallcommunity.com/category/limited-cars" },
+      ] },
     null,
   ]);
 });

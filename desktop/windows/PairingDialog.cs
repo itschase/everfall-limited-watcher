@@ -99,7 +99,7 @@ internal static class PairingDialog {
     internal static bool NeedsSetup(string pairedFile,string legacyFile) {
         return CurrentStatus(pairedFile,legacyFile)!="Paired on this PC";
     }
-    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null,Action<Action<string>> checkUpdates=null,
+    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null,Action<Action<string,bool>> checkUpdates=null,
         Func<bool> personalEnabled=null,Action<IntPtr> togglePersonal=null,Action<Action<string>> checkPersonal=null,Func<string> readPersonalStatus=null) {
         string status=CurrentStatus(pairedFile,legacyFile);
         bool paired=status=="Paired on this PC";
@@ -164,9 +164,13 @@ internal static class PairingDialog {
             updateButton.Click+=(s,e)=>{
                 if(checkUpdates==null)return;
                 updateButton.Enabled=false;updateStatus.Text="Checking GitHub Releases...";
-                checkUpdates(message=>{
+                checkUpdates((message,apply)=>{
                     if(form.IsDisposed)return;
                     updateStatus.Text=message;updateButton.Enabled=true;
+                    if(apply) {
+                        if(!busy&&form.Enabled)form.DialogResult=DialogResult.OK;
+                        else updateStatus.Text="Verified update ready. It installs automatically when you close Settings.";
+                    }
                 });
             };
             form.FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};

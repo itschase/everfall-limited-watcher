@@ -70,7 +70,7 @@ internal static class WindowsUpdateInstall {
             return true;
         } catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
     }
-    internal static bool TryPrepareHelper(string appRoot,Version version,Func<bool> canCommit,Action beginQuit) {
+    internal static bool TryPrepareHelper(string appRoot,Version version,Func<bool> canCommit,Action beginQuit,bool showAfterUpdate=false) {
         string temp=null;
         try {
             string root=WindowsReleaseUpdates.RequireNormalTree(appRoot);
@@ -81,7 +81,7 @@ internal static class WindowsUpdateInstall {
             using(var prepared=new EventWaitHandle(false,EventResetMode.ManualReset,Name("prepared",nonce)))
             using(var commit=new EventWaitHandle(false,EventResetMode.ManualReset,Name("commit",nonce)))
             using(var helper=Process.Start(new ProcessStartInfo(temp,"--apply-worker "+Arg(root)+" "+
-                Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+nonce+" "+version)
+                Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture)+" "+nonce+" "+version+(showAfterUpdate?" show":""))
                 {UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=updates})) {
                 if(helper==null)return false;
                 using(var failed=new ManualResetEvent(false)) {
@@ -104,7 +104,8 @@ internal static class WindowsUpdateInstall {
         // keep it under Updates until the operator removes old update files.
     }
     internal static int RunHelper(string[] args) {
-        if(args.Length!=5||!ValidNonce(args[3]))return 2;
+        if((args.Length!=5&&args.Length!=6)||(args.Length==6&&args[5]!="show")||!ValidNonce(args[3]))return 2;
+        bool showAfterUpdate=args.Length==6;
         Version expected; int pid;
         if(!Version.TryParse(args[4],out expected)||expected.Revision>=0||expected.CompareTo(AppVersion())<=0||
             !Int32.TryParse(args[2],NumberStyles.None,CultureInfo.InvariantCulture,out pid)||pid<=0)return 2;
@@ -146,7 +147,7 @@ internal static class WindowsUpdateInstall {
                                 // The new instance needs to take the normal tray mutex itself.
                                 mutex.ReleaseMutex();owned=false;
                                 bool launched=false;
-                                try {launched=LaunchAndWait(target,nonce);return launched;}
+                                try {launched=LaunchAndWait(target,nonce,null,showAfterUpdate);return launched;}
                                 finally {
                                     if(!launched) {
                                         try{owned=mutex.WaitOne(2000);}catch(AbandonedMutexException){owned=true;}
@@ -156,7 +157,7 @@ internal static class WindowsUpdateInstall {
                     } finally {if(owned)mutex.ReleaseMutex();}
                 }
                 RecordOutcome(root,outcome);
-                if(outcome==Outcome.Restored)TryLaunchPrevious(target);
+                if(outcome==Outcome.Restored)TryLaunchPrevious(target,showAfterUpdate);
                 if(outcome==Outcome.RecoveryRequired)AlertRecovery();
                 return outcome==Outcome.Applied?0:4;
             }
@@ -164,9 +165,9 @@ internal static class WindowsUpdateInstall {
             return 3; // Running app not modified if failure happened before commit.
         }
     }
-    static bool LaunchAndWait(string target,string nonce,bool? fixture=null) {
+    static bool LaunchAndWait(string target,string nonce,bool? fixture=null,bool showAfterUpdate=false) {
         using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,Name("launched",nonce)))
-        using(var next=Process.Start(new ProcessStartInfo(target,fixture.HasValue?"--self-test-update-ready "+nonce+" "+(fixture.Value?"true":"false"):"--tray --update-ready "+nonce)
+        using(var next=Process.Start(new ProcessStartInfo(target,fixture.HasValue?"--self-test-update-ready "+nonce+" "+(fixture.Value?"true":"false"):(showAfterUpdate?"--show":"--tray")+" --update-ready "+nonce)
             {UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target)})) {
             if(next==null)return false;
             if(ready.WaitOne(TimeSpan.FromSeconds(fixture.HasValue?1:12))&&!next.HasExited)return true;
@@ -174,8 +175,8 @@ internal static class WindowsUpdateInstall {
             return false;
         }
     }
-    static void TryLaunchPrevious(string target) {
-        try {Process.Start(new ProcessStartInfo(target,"--tray"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target)});}
+    static void TryLaunchPrevious(string target,bool showAfterUpdate) {
+        try {Process.Start(new ProcessStartInfo(target,showAfterUpdate?"":"--tray"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(target)});}
         catch{}
     }
     static void RecordOutcome(string root,Outcome outcome) {
