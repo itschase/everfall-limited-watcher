@@ -26,11 +26,6 @@ export function VehicleTechnicalDetails({ listing }: { listing: ListingItem }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey }),
   });
 
-  const repairImages = useMutation({
-    mutationFn: () => apiFetch<{ updated: number; failed: number }>(`/api/history/${encodeURIComponent(listing.id)}/repair-sold-out-images`, { method: "POST" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
-  });
-
   return (
     <details className="min-w-0 text-xs" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-muted-foreground">Technical Details</summary>
@@ -41,15 +36,6 @@ export function VehicleTechnicalDetails({ listing }: { listing: ListingItem }) {
       {userId && open && (
         <div className="mt-3 space-y-2">
           <p className="font-medium">Discord announcements</p>
-          {session?.user?.isAdmin && !listing.isAvailable && Boolean(deliveries.data?.deliveries.length) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" disabled={repairImages.isPending} onClick={() => repairImages.mutate()}>
-                {repairImages.isPending ? "Updating sold-out images…" : "Use one image on sold-out announcements"}
-              </Button>
-              {repairImages.data && <span role="status">Updated {repairImages.data.updated}. Failed {repairImages.data.failed}.</span>}
-              {repairImages.isError && <span role="alert">{repairImages.error.message}</span>}
-            </div>
-          )}
           {deliveries.isFetching && !deliveries.data && <p role="status" className="text-muted-foreground">Loading tracked announcements…</p>}
           {deliveries.isError && (
             <div className="flex flex-wrap items-center gap-2">
