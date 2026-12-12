@@ -1,10 +1,14 @@
 # EF Limited
 
-**Know when Everfall's limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
+**Know when [Everfall](https://everfallcommunity.com/)'s limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
 
 [Live site](https://everfall-limited-watcher.itschase.workers.dev/) · [Features](https://everfall-limited-watcher.itschase.workers.dev/features) · [Vehicle archive](https://everfall-limited-watcher.itschase.workers.dev/history) · [Windows downloads](https://github.com/itschase/ef-limited/releases) · [Changelog](CHANGELOG.md)
 
-EF Limited, also known as Everfall Limited Watcher, follows the Everfall Community Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with Everfall or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
+EF Limited, also known as Everfall Limited Watcher, follows the [Everfall Community](https://everfallcommunity.com/) Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with [Everfall](https://everfallcommunity.com/) or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
+
+## On this page
+
+[Quick start](#start-here) · [How stock and badges work](#from-the-store-to-the-archive) · [Discord](#discord-setup) · [Windows](#ef-limited-presence-for-windows) · [Design and admin](#website-design-and-admin-tools) · [Self-hosting](#set-up-your-own-environment) · [Technical workflows](#advanced-workflows-and-implementation) · [Development](#develop-and-deploy)
 
 ## Start here
 
@@ -117,16 +121,94 @@ The custom Windows shell exposes personal activity, **Check now**, and **Check f
 
 **Security and boundaries:** Discord OAuth gates account and server tools; the server checks permissions before privileged actions and validates interaction signatures. GitHub Releases contain only distributable app files, never paired credentials. Automated CI uses offline fixtures and mocked Discord; real server permissions, clipboard/setup, and Discord profile rendering still need a deployed smoke test.
 
-## Develop and deploy
+## Set up your own environment
 
-Node.js **24+** is required for the repository's local SQLite adapter. From the repo root:
+The hosted Watcher is ready to use as a member or server manager. The steps below are for an operator deploying a separate copy. Start with a test Discord server and separate Cloudflare resources; do not reuse the production IDs or seed data from this checkout.
 
-```sh
-npm ci
-npm run dev
+### 1. Run the site locally
+
+Install Node.js 24+ and npm. Clone [itschase/ef-limited](https://github.com/itschase/ef-limited), run `npm ci` and `npm run dev`, then open `http://localhost:3000`. The Node/Vite preview uses a local SQLite adapter and local compatibility bindings. It is for browsing and fixture-based development; it is not a production store monitor or a substitute for the Workers runtime.
+
+### 2. Register your Discord application
+
+In the Discord Developer Portal, create an application and bot. Copy the application/client ID and interaction public key, and identify the intended operator's Discord user ID. Under OAuth2, register the exact callback URL `<PUBLIC_ORIGIN>/auth/callback`; on a deployed HTTPS worker, register `<PUBLIC_ORIGIN>/interactions` for slash commands. The callback must exactly match the environment you are testing. Give the bot a separate token for staging and do not paste tokens into screenshots, issues, or README examples.
+
+| Configuration | Purpose |
+| --- | --- |
+| `PUBLIC_ORIGIN` | Canonical app origin, used in callbacks, archive links, and media URLs. |
+| `DISCORD_CLIENT_ID` / `DISCORD_APPLICATION_ID` | Discord application identity. For a new install these refer to the same app. |
+| `DISCORD_PUBLIC_KEY` | Verifies incoming Discord interaction signatures. |
+| `DISCORD_PRIMARY_ADMINISTRATOR` | Discord user ID for the master's admin workspace. It is not a bot ID or server ID. |
+| `DISCORD_CLIENT_SECRET` | OAuth credential and session-signing secret, stored as a secret. |
+| `DISCORD_BOT_TOKEN` | Bot authentication for Discord API and optional presence. |
+| `CRON_SECRET` | Shared between the approved storefront runner and its corresponding Worker. Use a different secret for each environment. |
+| `GATEWAY_TOKEN` | Separate optional Windows bot-relay pairing secret. Not a personal Discord token. |
+| `DISCORD_STATUS_WEBHOOK_URL` | Optional secret for the bot's single-channel rich status card. Not needed for profile presence. |
+
+Use the configuration names in [.env.example](.env.example) and [the Worker](wrangler.toml). Set local values in your process environment. Keep the actual OAuth secret, bot token, runner secret, relay keys, and webhook URL out of Git and frontend code.
+
+### 3. Provision and deploy a Worker
+
+1. In Cloudflare, provision a **D1 database**, **R2 bucket**, and the **compatibility KV namespace**. Set their own IDs/names in your Wrangler environment. Use the binding names `DB`, `MEDIA_BUCKET`, and `DISCORD_BOT`.
+2. Keep the SQLite-backed Durable Object exports/bindings for `RELEASE_QUEUE`, `NOTIFICATION_ROLES`, and `RICH_PRESENCE_GATEWAY` when deploying those features. The D1 adapter initializes its supported schema through the application; do not point a preview at a live database just to test setup.
+3. Replace environment-specific names, origins, Discord IDs, and seeded bot-banner variables. Do not copy the production banner seed into a fork. Set real secrets using the Worker dashboard or Wrangler's secret mechanism, not `[vars]`.
+4. Build with `npm run build`, dry-run with `npm run check:worker`, and deploy to your designated environment. The Worker entrypoint and asset binding must include the Vite output under `dist/client`. Register slash commands from **Admin → Bot Control** after interactions are reachable.
+5. Sign in as the configured operator, install the bot in a test guild, set a test announcement channel, run **Check Permissions**, then test an alert and deploy/refresh a widget. A locally successful build does not verify callback settings, Discord role hierarchy, or event permissions.
+
+### 4. Configure the store runner and verify the first check
+
+The [Scrapling workflow](.github/workflows/store-monitor.yml) shows the Python/Chromium dependencies and how it supplies the Worker URL and matching `CRON_SECRET`. For a fork, point its runner at your own origin rather than the checked-in production URL. Start with one manual run in the test environment. Verify the monitor result, the last successful check, and a listing in the archive before enabling recurring checks. Keep only one authoritative runner per environment.
+
+The scheduled Workflow can be delayed even when its cron is configured. The website's expected cadence is a presentation and status input, not a control over GitHub's schedule. The Cloudflare minute trigger wakes delivery/role/presence jobs and performs no additional storefront scan. Never use old availability to simulate a real sellout.
+
+### 5. Install Windows Presence separately
+
+For a standard install, use the official Windows x64 ZIP, install 64-bit Node.js 22+ under Program Files, extract the whole ZIP to a writable directory, and keep the EXE beside `Runtime`. Open Discord Desktop and allow activity sharing. Use the main-window **Check now** to distinguish a verified stock result from an unavailable Discord connection. You do not need a personal Discord token. If first launch shows bot-relay setup and you only want personal activity, do not enter a bot token or provision a Worker secret for that purpose.
+
+Only operators running the optional bot relay should follow the [pairing and key-rotation guide](desktop/windows/README.md#pair-this-website). Verify the relay from a test scope before opting an installation in. Keep local `Data` when replacing files, and do not copy Windows-protected credentials from one account or PC as a way to transfer pairing.
+
+## Advanced workflows and implementation
+
+### Verification, delivery, and recovery
+
+```mermaid
+flowchart LR
+    Store["Everfall Limited Cars"] --> Runner["Scheduled runner: category + listing details"]
+    Runner --> V{"Snapshot safe to apply?"}
+    V -- "No" --> Keep["Keep verified stock and record the failed check"]
+    V -- "Yes" --> Q["Durable release queue"]
+    Q --> DB["D1 catalog, settings, and delivery history"]
+    Q --> R2["R2 media and archive snapshot"]
+    DB --> Web["Homepage, archive and verified presence snapshot"]
+    R2 --> Web
+    Q --> Discord["New announcements or in-place edits"]
 ```
 
-Open `http://localhost:3000`. Public local pages work without Discord credentials. Authenticated tools need an application configured for the same preview origin. See [the environment example](.env.example); pass environment variables to the process rather than assuming the Node server loads a file.
+- **Identity before availability.** The store's package ID is the join key for observations, archive images, announcements, and admin overrides. Publication state, active stock, and historical detection/sellout timestamps are separate concerns. A page omission, empty response, or transport error is not equivalent to a verified status transition.
+- **Presentation precedence.** Store facts are parsed and normalized, then the saved operator overrides determine effective display. The exact copies rendered to the web and Discord can differ by template without changing the underlying observation. The price path is authenticated and is not part of shared catalog JSON.
+- **Dispatch continuity.** The release queue retains work through transient processing/storage trouble. Known destinations and tracked Discord receipts support in-place updates without sending another mention. D1 outages can leave the latest R2 archive readable; the fallback is explicitly last-known data and does not claim fresh stock. Discord transport handles rate limits; avoid repeatedly forcing full dispatch to work around a delivery error.
+- **Artwork revisions.** The media archive and gallery ordering do not depend on widget selection. An explicit widget selection records a source slot/revision; one output URL identifies a crop revision so a cached Discord image cannot silently become a different image. Re-rendered gallery attachments, event artwork, the bot banner, and a single-image widget are separate placements. Preview a changed selection, then explicitly update tracked messages when required.
+- **Scoped Discord rendering.** Announcement templates can use tokens such as `{vehicle_name}`, `{short_description}`, `{features}`, and `{last_verified}`; widgets use values such as `{active_count}`, `{recent_releases}`, and `{last_successful_check}`. The [template variable catalog](src/shared/variables.ts) records supported scopes. Do not assume a Windows activity token works in the website template editor. Text is normalized, mentions are controlled, and payloads are checked against Discord limits.
+- **Recovery without reposting.** Use a scoped automation retry after resolving permissions, or refresh an existing deployment after adjusting presentation. A manual edit is not a fresh store observation. A Discord event test is separately published into the designated Test server and cannot confirm live store behavior.
+
+### Operations and usage
+
+| Symptom | What to check first |
+| --- | --- |
+| Sign-in loop or Discord callback error | Compare public origin and redirect URI, including scheme and path. Verify that app ID and client secret belong to the same environment. |
+| The monitor says “awaiting verification” | Check the latest runner logs, origin and shared secret. Leave verified archive records alone while investigating the store response. |
+| Archive works but server controls or live data do not | Check D1 availability and the monitor health indicator. A delivered archive page may be a fallback, not evidence that database writes succeeded. |
+| Discord widget is stale | Confirm destination permission and the tracked message. Check the last successful authoritative scan. If design changed, preview first, then update deployed messages. |
+| Only one target fails to refresh | Use that destination's logs or recovery controls. Do not repost the full catalog or mention everybody again to fix a single target. |
+| Windows says it cannot verify/stage a release | Confirm you used the official ZIP. Install manually if the installed version still uses the old GitHub URL; quit first and leave `Data` in place. Never disable the digest check. |
+| Personal Discord card is absent | Open Discord Desktop, enable its activity sharing and the personal-activity toggle, then use **Check now**. Check whether verified stock is active or the sold-out window has expired. |
+| Bot profile changes but channel widget does not (or vice versa) | They use distinct delivery paths. Check the bot relay/Gateway separately from the channel deployment and its message permissions. |
+
+Monitor Workers invocations, D1 rows read/written, Durable Object request counts and R2 operations separately in Cloudflare. Rows read measure database work, not visitors. A Worker resource error is not evidence that a D1 daily quota was exhausted. For a spike, group by Worker and time window before attributing it to monitoring or caching. Old logs and older usage windows should not be mistaken for a current outage.
+
+## Develop and deploy
+
+Use Node.js **24+** for repository development, then run these checks before proposing a change.
 
 ```sh
 npm run lint
