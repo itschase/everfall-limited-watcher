@@ -1,8 +1,9 @@
 EF LIMITED PRESENCE FOR WINDOWS
 Version 1.3.12
 
-This optional tray app updates the EF Limited bot's Discord profile activity
-from the Watcher website. It does not send release alerts or run store checks.
+The tray app shows a personal drop activity and can update the bot's separate
+Discord activity. It does not send release alerts or run storefront checks.
+A fresh install still requires bot-operator setup for the shared relay.
 
 PERSONAL DISCORD ACTIVITY
 Personal Discord drop activity is on for fresh installations. Existing settings
@@ -53,7 +54,8 @@ Discord token. Pair again to resume. Reset does not change Cloudflare.
 
 The app can launch hidden at sign-in via a Windows startup shortcut with
 --tray. Closing the window hides the app. Quit from its tray menu to stop
-presence only. It restarts quietly after three hours, waiting if a dialog\nor update is open. While the executable is open it asks Windows not to idle
+presence only. It restarts quietly after three hours, waiting if a dialog
+or update is open. While the executable is open it asks Windows not to idle
 sleep. The display can still sleep; shutdown and manual sleep still work.
 
 UPDATES
@@ -61,8 +63,8 @@ Check for updates on the main window verifies, installs and reopens automaticall
 Launch and daily checks do the same, including after the three-hour restart.
 If 1.3.11 rejects the repository rename redirect, install this official ZIP
 manually once; keep Data and replace only the EXE, Runtime, and this guide.
-No tray action is required for later verified releases. Install
-waits for open dialogs to finish and never changes credentials or history.
+No tray action is required for later verified releases. Installation waits
+for open dialogs to finish and does not change credentials or history.
 
 Source: https://github.com/itschase/ef-limited
 
