@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+import { personalDropActivity, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -229,4 +229,34 @@ test("Check now distinguishes a failed Discord transport from unverified store s
     assert.equal(reports[0].state, expected);
     assert.equal(reports[0].request, request);
   }
+});
+
+
+test("personal layout renders live quantity, bare domains and only validated HTTPS buttons", () => {
+  const layout = { type: 2, details: "{quantity} in stock at {store}", state: "{website}",
+    watcherButton: false, storeButton: true, storeLabel: "Browse active drops", storeUrl: "https://store.everfallcommunity.com/category/limited-cars" };
+  assert.deepEqual(personalDropActivity(2, layout), {
+    type: 2, details: "2 in stock at store.everfallcommunity.com", state: "everfall-limited-watcher.itschase.workers.dev",
+    status_display_type: 2, buttons: [{ label: layout.storeLabel, url: layout.storeUrl }],
+  });
+  assert.equal(personalDropActivity(0, layout), null);
+  assert.equal(personalDropActivity(1, { ...layout, storeButton:false }).buttons, undefined);
+  for (const invalid of [{ storeUrl: "http://example.com/" }, { storeUrl: "https://user:pw@example.com/" },
+    { storeUrl: "https://example.com\\@test.com" }, { details: "{unknown}" }, { type: 4 }]) {
+    assert.deepEqual(personalDropActivity(1, { ...layout, ...invalid }), personalDropActivity(1));
+  }
+});
+
+test("saving another layout refreshes the same positive count and sellout clears it", async () => {
+  const abort = new AbortController();
+  const counts = [2, 2, null, 0];
+  const sends = [];
+  const edits = [null, { type: 3, details: "{quantity} available", state: "{store}", watcherButton: false, storeButton: false }];
+  await runPersonalDropPresence(abort.signal, BOT_ID, {
+    reader: async () => counts.shift(),
+    layout: async () => edits.shift(),
+    connector: async () => ({ setActivity: async a => sends.push(a), close: () => {} }),
+    pause: async () => { if (!counts.length) abort.abort(); },
+  });
+  assert.deepEqual(sends.map(a => a?.details ?? null), ["\u{1F525} 2 NEW LIMITED", "2 available", null]);
 });

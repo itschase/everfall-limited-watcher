@@ -8,6 +8,12 @@ Personal Discord drop activity is on for fresh installations. Updates preserve e
 
 This is a separate Discord activity, not a change to the user's custom status. Disabling the feature or quitting removes only this app's activity. No personal account token, new OAuth connection, or Developer Portal change is needed. The bot's existing activity is unaffected.
 
+## Activity editor
+
+Open **Activity editor** from the main window. Pick a type, edit Details and State, or start from a preset. The preview changes as you type; its sample count never goes to Discord. Use `{quantity}` (or `{count}`), `{store}`, `{website}`, `{fire}`, and `{watcher}`. Store and website variables show bare domains. You can configure up to two buttons with an HTTPS URL and a label.
+
+**Save and apply** stores the layout on this PC and refreshes personal Discord activity using verified stock. With no drops, it saves without showing an activity. **Reset to default** loads the original layout; save it to apply. The bot is unaffected.
+
 ## Build and open
 
 Requires Windows with .NET Framework 4.x and Node.js 22+ installed under Program Files. From this repository, run:

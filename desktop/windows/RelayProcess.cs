@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 
 internal sealed class RelayProcess : IDisposable
 {
@@ -59,6 +60,22 @@ internal sealed class RelayProcess : IDisposable
         }
         throw new FileNotFoundException("Node.js is not installed in Program Files.");
     }
+    static ProcessStartInfo CreateStartInfo(string arguments,string workingDirectory) {
+        return new ProcessStartInfo {
+            FileName=FindNode(),Arguments=arguments,WorkingDirectory=workingDirectory,
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
+            StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,
+        };
+    }
+    internal static bool TestUtf8Output(string workingDirectory) {
+        var info=CreateStartInfo("-e \"process.stdout.write(String.fromCodePoint(0x1F525)+' 2 NEW LIMITED')\"",workingDirectory);
+        info.EnvironmentVariables.Remove("NODE_OPTIONS");
+        using(var p=Process.Start(info)) {
+            if(p==null)return false;
+            if(!p.WaitForExit(5000)){p.Kill();return false;}
+            return p.ExitCode==0&&p.StandardOutput.ReadToEnd()=="\U0001F525 2 NEW LIMITED";
+        }
+    }
     internal void Start(string script, string credentialPath, bool paired, bool personalPresence, Action<string> onLine, Action<int> exited) {
         job = CreateJobObject(IntPtr.Zero,null);
         var limits = new Limits();
@@ -68,10 +85,7 @@ internal sealed class RelayProcess : IDisposable
         }
         try {
             Child = new Process();
-            Child.StartInfo = new ProcessStartInfo {
-                FileName=FindNode(),Arguments="\""+script+"\""+(personalPresence?" --tray-stream":""),WorkingDirectory=Path.GetDirectoryName(script),
-                UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true,
-            };
+            Child.StartInfo = CreateStartInfo("\""+script+"\""+(personalPresence?" --tray-stream":""),Path.GetDirectoryName(script));
             Child.StartInfo.EnvironmentVariables.Remove("NODE_OPTIONS");
             Child.StartInfo.EnvironmentVariables.Remove("NODE_TLS_REJECT_UNAUTHORIZED");
             Child.StartInfo.EnvironmentVariables.Remove("NODE_EXTRA_CA_CERTS");
