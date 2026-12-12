@@ -54,3 +54,5 @@ Only newer stable Windows releases from the official GitHub repository are eligi
 To rotate, reopen **Setup**, generate a replacement, update the Worker Secret, and verify/save. To avoid an interruption between the Worker update and the local switch, stage the current (old) key from your secure store as `GATEWAY_TOKEN_PREVIOUS` while changing the current primary secret, then remove the previous secret immediately after the new app confirms a read. If the old key is compromised, skip the overlap and rotate immediately.
 
 Use **Settings → Reset pairing** to remove only this PC’s encrypted website key. The app preserves the Discord bot token, stops the relay, and requires another verified pairing rather than falling back to legacy authentication. Reset does not revoke the Worker Secret; rotate or remove it in Cloudflare if necessary. Losing a website key does not require resetting the Discord bot token.
+
+In **Activity editor**, choose **In stock** or **Sold out** to edit, preview, or reset that state separately. Both layouts share the same saved sold-out duration; they do not share buttons once saved.

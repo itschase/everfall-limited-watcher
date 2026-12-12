@@ -115,7 +115,7 @@ const PERSONAL_LAYOUT = Object.freeze({
   storeButton: true, storeLabel: "Everfall Store", storeUrl: "https://store.everfallcommunity.com/category/limited-cars",
 });
 
-const PERSONAL_TOKENS = /\{(count|quantity|fire|store|website|watcher|limited_word|first_detected|first_detected_time|first_detected_utc|last_checked|last_checked_time|last_checked_utc)\}/g;
+const PERSONAL_TOKENS = /\{(count|quantity|fire|store|website|watcher|limited_word|first_detected|first_detected_time|first_detected_utc|last_checked|last_checked_time|last_checked_utc|sold_out_word|sold_out_lower|release_verb)\}/g;
 const validUnixMs = value => Number.isSafeInteger(value) && value > 0 && value <= 8_640_000_000_000_000;
 function formatPersonalTime(timestamp, format) {
   if (!validUnixMs(timestamp)) return "Unavailable";
@@ -132,7 +132,9 @@ function formatPersonalTime(timestamp, format) {
 }
 
 function expandPersonalTemplate(template, count, timing = {}) {
-  const variables = { count, quantity: count, limited_word: count === 1 ? "LIMITED" : "LIMITEDS", fire: "\u{1F525}", store: "store.everfallcommunity.com",
+  const variables = { count, quantity: count, limited_word: count === 1 ? "LIMITED" : "LIMITEDS",
+    sold_out_word: count === 1 ? "Limited" : "Limiteds", sold_out_lower: count === 1 ? "limited" : "limiteds",
+    release_verb: count === 1 ? "releases" : "release", fire: "\u{1F525}", store: "store.everfallcommunity.com",
     website: "everfall-limited-watcher.itschase.workers.dev", watcher: "EF Limited Watcher" };
   return template.replace(/(\{(?:count|quantity)\}[ \t]+NEW[ \t]+)LIMITEDS?\b/g, "$1{limited_word}").replace(PERSONAL_TOKENS, (_, key) => {
     if (key.startsWith("first_") || key.startsWith("last_")) {
@@ -144,7 +146,7 @@ function expandPersonalTemplate(template, count, timing = {}) {
 
 }
 
-function personalLayout(value) {
+function personalLayout(value, fallback = PERSONAL_LAYOUT) {
   function validText(text) {
     return typeof text === "string" && text.length <= 128 && !/[\x00-\x1f\x7f]/.test(text) &&
       !/[{}]/.test(text.replace(PERSONAL_TOKENS, "")) &&
@@ -161,7 +163,7 @@ function personalLayout(value) {
   }
   return value && [0, 2, 3, 5].includes(value.type) && validText(value.details) && value.details.trim() &&
     validText(value.state) && validLink(value.watcherButton, value.watcherLabel, value.watcherUrl) &&
-    validLink(value.storeButton, value.storeLabel, value.storeUrl) ? value : PERSONAL_LAYOUT;
+    validLink(value.storeButton, value.storeLabel, value.storeUrl) ? value : fallback;
 }
 
 export function personalDropActivity(count, layout, timing = {}) {
@@ -179,16 +181,13 @@ export function personalDropActivity(count, layout, timing = {}) {
   };
 }
 
-export function personalSoldOutActivity(sale, layout, now = Date.now()) {
+export function personalSoldOutActivity(sale, layout, now = Date.now(), timing = {}) {
   if (!validUnixMs(sale?.at) || sale.at > now || now - sale.at >= soldOutDurationMs(layout) ||
       !Number.isSafeInteger(sale.count) || sale.count < 1 || sale.count > 1000) return null;
-  const { type, buttons } = personalDropActivity(sale.count, layout);
-  const plural = sale.count > 1;
-  return {
-    type, details: plural ? "Limiteds Sold Out!" : "Limited Sold Out!",
-    state: plural ? "Get notified when the next limiteds release!" : "Get notified when the next limited releases!",
-    status_display_type: 2, ...(buttons ? { buttons } : {}),
-  };
+  const fallback = { ...personalLayout(layout), timer: "none", details: "{sold_out_word} Sold Out!",
+    state: "Get notified when the next {sold_out_lower} {release_verb}!" };
+  const value = personalLayout(layout?.soldOut, fallback);
+  return personalDropActivity(sale.count, value, { firstDetectedAt: sale.at, checkedAt: timing.checkedAt ?? sale.at });
 }
 
 function frameRPC(op, data) {
@@ -334,12 +333,13 @@ export async function runPersonalDropPresence(signal, clientId, {
       if ((count > 0 && verified) || sale) {
         try { draft = await layout(); } catch {}
       }
-      const holding = count === 0 && personalSoldOutActivity(sale, draft, now()) !== null;
+      const soldOutActivity = count === 0 ? personalSoldOutActivity(sale, draft, now(), timing) : null;
+      const holding = soldOutActivity !== null;
       if ((count > 0 || holding) && !session) {
         try { session = await connector(); } catch {}
       }
       let unavailable = (count > 0 || holding) && !session;
-      const activity = holding ? personalSoldOutActivity(sale, draft, now()) : count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
+      const activity = holding ? soldOutActivity : count === 0 ? null : verified ? personalDropActivity(count, draft, timing) : undefined;
       const signature = activity ? JSON.stringify(activity) : null;
       if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && (count > 0 || holding)))) {
         try {
