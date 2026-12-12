@@ -88,6 +88,7 @@ export interface RichPresenceSnapshot {
   scheduledIntervalMs?: number | null;
   totalCount?: number;
   availableCount?: number;
+  verifiedDropCount?: number | null;
   soldOutCount?: number;
   monitorStatus?: string | null;
   latestListing?: {
@@ -572,6 +573,11 @@ export function buildDiscordStorePresence(config: RichPresenceConfig, snapshot: 
   const layoutPhase = getPresencePhaseLayout(config, phase).mode === "inherit" ? "verified" : phase;
   let layout = getPresencePhaseLayout(config, layoutPhase);
   if (layout.mode === "hidden") return { status: layout.status, activity: null, phase };
+  const count = snapshot.verifiedDropCount;
+  if (!previewPhase && snapshot.storeMonitoringState === "verification_successful" &&
+      !snapshot.monitoringUnavailable && typeof count === "number" && Number.isInteger(count) && count > 0 && count <= 1000) {
+    return { status: "online", phase, activity: { type: "watching", name: "🔥 " + count + " NEW LIMITED", state: "store.everfallcommunity.com" } };
+  }
   if (layout.mode === "default") layout = defaultPresencePhaseLayout(layoutPhase);
   const values = templateValues(snapshot, config, phase);
   const name = resolveRichPresenceTemplate(layout.activityName, values).slice(0, 128);

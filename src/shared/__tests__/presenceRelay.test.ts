@@ -82,3 +82,32 @@ test("website pairing is method-bound and independent of the bot token; verifica
   assert.equal((await head(proofV2("HEAD", previousKey), { GATEWAY_TOKEN_PREVIOUS: previousKey }))?.status, 204);
   assert.equal((await head(proofV2("HEAD", previousKey)))?.status, 401);
 });
+
+
+test("the Windows bot relay sends the verified drop count, then restores its monitoring activity", async () => {
+  const db = createLocalD1();
+  const checkedAt = Date.now()-1000;
+  const monitor = { checkedAt, lastSuccessAt:checkedAt, authoritative:true, listingCount:2 };
+  const timing = getStoreCheckTiming(monitor, 120_000);
+  let availableIds = ["7872442", "7872444"];
+  let queueTiming = timing;
+  const env = { DB: db, GATEWAY_TOKEN:relayKey, PUBLIC_ORIGIN:url.origin, RELEASE_QUEUE:{
+    idFromName: () => "fixture",
+    get: () => ({ fetch: async () => Response.json({ ready:true, timing:queueTiming, availableIds }) }),
+  }};
+  await setMonitorStateValue(db, "bot_rich_presence_config", normalizeRichPresenceConfig({ enabled:true }));
+  await setMonitorStatus({ DB:db }, monitor);
+  async function getPresence() {
+    const result = await handleApiRequest(request(proofV2("GET")), env, url);
+    assert.equal(result?.status, 200);
+    return (await result!.json() as { presence: { status:string; activities:Array<{ name:string; type:number; state?:string }> } }).presence;
+  }
+  assert.deepEqual((await getPresence()).activities, [{type:3,name:"🔥 2 NEW LIMITED",state:"store.everfallcommunity.com"}]);
+  availableIds=["7872442"];
+  assert.equal((await getPresence()).activities[0].name, "🔥 1 NEW LIMITED");
+  queueTiming={...timing,lastCheckedAt:checkedAt-1000};
+  assert.doesNotMatch((await getPresence()).activities[0].name, /NEW LIMITED/);
+  queueTiming=timing;
+  availableIds=[];
+  assert.doesNotMatch((await getPresence()).activities[0].name, /NEW LIMITED/);
+});

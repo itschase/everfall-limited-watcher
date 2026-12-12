@@ -1,6 +1,6 @@
 import type { GuildConfig, MonitorStatus } from "./kv";
 import type { StoreFetchResult } from "./scraper";
-import type { StoreCheckTiming } from "./shared/storeMonitoring";
+import { getStoreMonitoringHealth, type StoreCheckTiming } from "./shared/storeMonitoring";
 import type { PresenceRelease } from "./shared/richPresence";
 
 export interface ReleaseDestination {
@@ -29,6 +29,15 @@ export interface ReleaseQueueStatus {
   historyPending: boolean;
   deliveriesPending: boolean;
   release?: PresenceRelease;
+}
+
+export function verifiedQueueDropCount(release: ReleaseQueueStatus | null, lastCheckedAt?: number | null, now = Date.now()): number | null {
+  if (!release?.ready || !release.timing || !release.timing.lastCheckedAt ||
+      release.timing.lastCheckedAt !== lastCheckedAt ||
+      getStoreMonitoringHealth(release.timing, now).state !== "verification_successful" ||
+      !Array.isArray(release.availableIds) || release.availableIds.length > 1000 ||
+      !release.availableIds.every(id => typeof id === "string" && /^[0-9]{1,20}$/.test(id))) return null;
+  return new Set(release.availableIds).size;
 }
 
 export interface QueuedPublicListing {

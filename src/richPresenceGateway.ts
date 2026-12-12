@@ -1,7 +1,7 @@
 import { getD1Database, getMonitorStateValue, setMonitorStateValue } from "./d1";
 import { getPresenceSnapshot } from "./presenceSnapshot";
 import type { SavedStoreMonitoring } from "./presenceEvents";
-import { readReleaseQueueStatus, type QueueBinding } from "./releaseQueueClient";
+import { readReleaseQueueStatus, verifiedQueueDropCount, type QueueBinding } from "./releaseQueueClient";
 import { SCHEDULED_CRON_INTERVAL_MS } from "./shared/appConfig";
 import { getStoreCheckTiming, getStoreMonitoringHealth, isAwaitingStoreVerification } from "./shared/storeMonitoring";
 import {
@@ -289,6 +289,7 @@ export class RichPresenceGateway {
         return {
           siteUrl, ...this.cachedCatalog, ...queueTiming, ...queueFields,
           storeMonitoringState: getStoreMonitoringHealth(queueTiming).state,
+          verifiedDropCount: verifiedQueueDropCount(release, queueTiming.lastCheckedAt),
         };
       }
       let timing = previous.timing;
@@ -312,6 +313,7 @@ export class RichPresenceGateway {
     return {
       ...snapshot,
       monitoringUnavailable: next.unavailableSince !== null,
+      verifiedDropCount: verifiedQueueDropCount(release, timing.lastCheckedAt),
       storeMonitoringState: getStoreMonitoringHealth(timing, Date.now(), next.unavailableSince !== null).state,
     };
   }
