@@ -1261,7 +1261,8 @@ export async function updateSentListingEmbedForGuild(
       preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
         await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin),
         buildListingLinkButtons({ car, template, override: overridesMap[car.id] || null, portalOrigin: origin,
-          monitorStatus, scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site) }))
+          monitorStatus, scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site) }),
+        template.galleryMode === "full_gallery" ? (car.images || []).filter(url => /^https?:\/\//i.test(url)).slice(0,10) : undefined)
         : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
     }
@@ -2262,7 +2263,7 @@ export async function refreshAllWidgets(
       resolveEffectiveWidgetTemplate(bundle, widget.templateId, guildCfg?.widgetTemplateId);
 
     if (options?.artworkListingId && !widgetArtworkRecords(recordsForWidget, template).some(record => record.id === options.artworkListingId)) { skipped++; continue; }
-    const artworkKey = JSON.stringify([template.showFeaturedImage, template.featuredImageSlot, template.vehicleOrdering, template.vehicleCount]);
+    const artworkKey = JSON.stringify([template.showFeaturedImage, template.galleryMode, template.featuredImageSlot, template.vehicleOrdering, template.vehicleCount]);
     if (!artworkCache.has(artworkKey)) artworkCache.set(artworkKey, await widgetCompositeUrl(env, recordsForWidget, template, portalOrigin));
     const featuredArtworkUrl = artworkCache.get(artworkKey);
     const contentHash = computeWidgetContentHash({

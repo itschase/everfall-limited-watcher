@@ -290,14 +290,17 @@ export function buildWidgetPreviewPayload({
   monitorStatus,
   portalOrigin,
   lastSyncedAt,
+  featuredArtworkUrl,
 }: {
   template: WidgetTemplateConfig;
   listings: ListingItem[];
   monitorStatus: MonitorStatus | null;
   portalOrigin?: string;
   lastSyncedAt?: number;
+  featuredArtworkUrl?: string;
 }) {
   return buildWidgetPayload({
+    featuredArtworkUrl,
     records: listings.map((l) => ({
       id: l.id,
       firstSeenAt: l.detectedAt,
@@ -326,14 +329,16 @@ export function WidgetPreviewCard({
   monitorStatus,
   portalOrigin,
   lastSyncedAt,
+  featuredArtworkUrl,
 }: {
   template: WidgetTemplateConfig;
   listings: ListingItem[];
   monitorStatus: MonitorStatus | null;
   portalOrigin?: string;
   lastSyncedAt?: number;
+  featuredArtworkUrl?: string;
 }) {
-  const payload = buildWidgetPreviewPayload({ template, listings, monitorStatus, portalOrigin, lastSyncedAt });
+  const payload = buildWidgetPreviewPayload({ template, listings, monitorStatus, portalOrigin, lastSyncedAt, featuredArtworkUrl });
 
   const validation = validateDiscordPayloadLimits(payload);
   const embed = payload.embeds?.[0];
@@ -429,6 +434,10 @@ export function WidgetPreviewCard({
             )}
           </div>
         )}
+
+        {payload.embeds.slice(1).map((item, index) => item.image?.url && <div key={item.image.url} className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-[#1E1F22]">
+          <img src={item.image.url} alt={`Gallery image ${index + 2}`} referrerPolicy="no-referrer" className="aspect-video w-full object-cover" />
+        </div>)}
 
         {Array.isArray(payload.components) &&
           payload.components[0]?.components?.length > 0 && (

@@ -107,7 +107,7 @@ export interface AnnouncementTemplate {
   soldOutLabel?: string;
   sectionOrder?: AnnouncementSectionKey[];
   customSections?: TemplateCustomSection[];
-  galleryMode: "all_gallery" | "primary_only" | "custom_slot" | "widget_slot" | "none";
+  galleryMode: "all_gallery" | "full_gallery" | "primary_only" | "custom_slot" | "widget_slot" | "none";
   primaryImageSlot: number;
   footerText: string;
   footerEmoji?: DiscordEmojiRef | null;
@@ -120,6 +120,13 @@ export interface AnnouncementTemplate {
   secondaryButtonLabel?: string;
   secondaryButtonUrlMode?: "listing" | "category" | "store_home" | "website" | "custom";
   secondaryCustomButtonUrl?: string;
+}
+
+export type WidgetGalleryMode = Exclude<AnnouncementTemplate["galleryMode"], "full_gallery">;
+
+export function getWidgetGalleryMode(tpl: Pick<WidgetTemplateConfig, "showFeaturedImage" | "featuredImageSlot" | "galleryMode">): WidgetGalleryMode {
+  if (tpl.showFeaturedImage === false) return "none";
+  return tpl.galleryMode ?? "widget_slot";
 }
 
 export interface WidgetTemplateConfig {
@@ -138,6 +145,7 @@ export interface WidgetTemplateConfig {
   inStockEmoji?: DiscordEmojiRef | null;
   soldOutEmoji?: DiscordEmojiRef | null;
   featuredImageSlot: number;
+  galleryMode?: WidgetGalleryMode;
   showFeaturedImage: boolean;
   vehicleCount: number;
   vehicleOrdering: "newest_first" | "in_stock_first";
@@ -837,6 +845,7 @@ export function normalizeWidgetTemplateConfig(
   return {
     ...base,
     ...raw,
+    ...(raw.galleryMode !== undefined ? { galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","none"].includes(raw.galleryMode) ? raw.galleryMode : undefined } : {}),
     featureOrder:
       Array.isArray(raw.featureOrder) && raw.featureOrder.length > 0
         ? raw.featureOrder
@@ -1757,10 +1766,21 @@ export function selectOrderedWidgetRecords(
   return { sortedByRecent, selectedRecords, activeRecords };
 }
 
+export function selectWidgetImages(selected: WidgetBuildInputListing[], active: WidgetBuildInputListing[],
+  tpl: WidgetTemplateConfig): string[] {
+  const record = (active.length ? active : selected)[0];
+  if (!record || getWidgetGalleryMode(tpl) !== "all_gallery") return [];
+  return [...new Set((record.payload?.images || []).filter(url => /^https?:\/\//i.test(url)))].slice(0,10);
+}
+
 function selectWidgetImage(selected: WidgetBuildInputListing[], active: WidgetBuildInputListing[],
   tpl: WidgetTemplateConfig, params: { catalogVersion?: number; safeOrigin?: string }) {
-  if (!tpl.showFeaturedImage) return undefined;
+  const mode = getWidgetGalleryMode(tpl);
+  if (mode === "none") return undefined;
+  if (mode === "all_gallery") return selectWidgetImages(selected, active, tpl)[0];
   const candidates = active.length ? active : selected;
+  if (mode === "primary_only" || mode === "custom_slot") return candidates.map(record =>
+    pickExactAnnouncementSlot(record.payload?.images, record.id, mode === "primary_only" ? 0 : tpl.featuredImageSlot)).find(Boolean);
   return candidates.map(record => pickValidListingImage(record.payload?.images, tpl.featuredImageSlot ?? 3, {
     listingId: record.id,
     cacheBustVersion: params.catalogVersion || 1,
@@ -1768,7 +1788,7 @@ function selectWidgetImage(selected: WidgetBuildInputListing[], active: WidgetBu
   })).find(Boolean);
 }
 
-export const WIDGET_RENDER_VERSION = 4;
+export const WIDGET_RENDER_VERSION = 5;
 
 export function resolveWidgetListingViewUrl(
   rec: { id: string; isAvailable: boolean; url?: string },
@@ -2073,7 +2093,10 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
     fields.push(...inlineCustomFields);
   }
 
-  const featuredImageUrl = tpl.showFeaturedImage ? params.featuredArtworkUrl || selectWidgetImage(selectedRecords, activeRecords, tpl, params) : undefined;
+  const galleryMode = getWidgetGalleryMode(tpl);
+  const galleryImages = selectWidgetImages(selectedRecords, activeRecords, tpl);
+  const featuredImageUrl = galleryMode === "none" ? undefined :
+    (galleryMode === "widget_slot" ? params.featuredArtworkUrl : undefined) || selectWidgetImage(selectedRecords, activeRecords, tpl, params);
 
   const embedColor = tpl.useDynamicStockColor
     ? activeRecords.length > 0
@@ -2143,7 +2166,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
   }
 
   return {
-    embeds: [embed],
+    embeds: [embed, ...galleryImages.slice(1).map<Record<string, any>>(url => ({ image: { url } }))],
     ...(actionButtons.length > 0
       ? { components: [{ type: 1, components: actionButtons }] }
       : {}),
@@ -2225,7 +2248,10 @@ export function computeWidgetContentHash(params: {
     return { id: rec.id, name: pres.effective.name, url: pres.source.url };
   });
 
-  const featuredImageUrl = tpl.showFeaturedImage ? params.featuredArtworkUrl || selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "" : "";
+  const galleryMode = getWidgetGalleryMode(tpl);
+  const galleryImages = selectWidgetImages(selectedRecords, activeRecords, tpl);
+  const featuredImageUrl = galleryMode === "none" ? "" :
+    (galleryMode === "widget_slot" ? params.featuredArtworkUrl : undefined) || selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "";
 
   return computeStableHash({
     renderVersion: WIDGET_RENDER_VERSION,
@@ -2242,6 +2268,7 @@ export function computeWidgetContentHash(params: {
     activeSummary: activeIdsAndNames,
     selected: semanticSelected,
     featuredImageUrl,
+    galleryImages,
   });
 }
 

@@ -1,6 +1,6 @@
 import { generateEventPreview, type EventArtworkListing } from "./eventImage";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice, widgetArtworkDigest, widgetHeroKey } from "./widgetArtworkSource";
-import { pickExactAnnouncementSlot, pickValidListingImage, selectOrderedWidgetRecords, usesAnnouncementWidgetArtwork, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
+import { getWidgetGalleryMode, pickExactAnnouncementSlot, pickValidListingImage, selectOrderedWidgetRecords, usesAnnouncementWidgetArtwork, type AnnouncementTemplate, type BuildWidgetPayloadParams, type WidgetTemplateConfig } from "./shared/presentation";
 
 type MediaEnv = { MEDIA_BUCKET?: R2Bucket };
 
@@ -31,13 +31,13 @@ async function renderedWidgetImage(env: MediaEnv, listings: EventArtworkListing[
 }
 
 export function widgetArtworkRecords(records: BuildWidgetPayloadParams["records"], template: WidgetTemplateConfig) {
-  if (!template.showFeaturedImage) return [];
+  if (getWidgetGalleryMode(template) !== "widget_slot") return [];
   const { activeRecords, selectedRecords } = selectOrderedWidgetRecords(records,template);
   return (activeRecords.length ? activeRecords : selectedRecords.slice(0,1)).slice(0,3);
 }
 
 export async function widgetCompositeUrl(env: MediaEnv, records: BuildWidgetPayloadParams["records"], template: WidgetTemplateConfig, origin: string) {
-  if (!template.showFeaturedImage || !env.MEDIA_BUCKET) return undefined;
+  if (getWidgetGalleryMode(template) !== "widget_slot" || !env.MEDIA_BUCKET) return undefined;
   const listings = widgetArtworkRecords(records, template).map(record=>({
     id:record.id,images:record.payload?.images ?? [],widgetFallbackSlot:template.featuredImageSlot ?? 3,
   }));
@@ -50,6 +50,7 @@ export async function widgetCompositeUrl(env: MediaEnv, records: BuildWidgetPayl
 
 export async function announcementGalleryImage(env: MediaEnv, car: { id: string; images: string[]; isAvailable?: boolean }, template: AnnouncementTemplate | undefined, fallbackSlot: number, origin: string) {
   if (template?.galleryMode === "none") return null;
+  if (template?.galleryMode === "full_gallery") return undefined;
   const usesWidget = usesAnnouncementWidgetArtwork(template, car.isAvailable === false);
   if (!usesWidget && car.isAvailable !== false) return undefined;
   const slot = usesWidget ? fallbackSlot : template?.galleryMode === "custom_slot" ? template.primaryImageSlot || 0 : 0;
