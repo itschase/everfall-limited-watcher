@@ -6,6 +6,7 @@ import {
   useSession,
   useSessionSync,
 } from "@/features/auth/useAuthActions";
+import { DiscordMark } from "@/components/common/DiscordMark";
 import { Button } from "@/components/ui/button";
 import { UserAccountMenu } from "./UserAccountMenu";
 import { CreatorProfileCard } from "./CreatorProfileCard";
@@ -40,41 +41,48 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       <header
         className={`${site.appearance.header === "sticky" ? "sticky top-0" : "relative"} z-40 w-full border-b border-border bg-background`}
       >
-        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto grid min-h-16 max-w-7xl grid-cols-[minmax(2.75rem,1fr)_auto_minmax(2.75rem,1fr)] items-center gap-1 px-4 py-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3 sm:px-6 sm:py-3 lg:px-8">
           <Link
             to="/"
             aria-label="Everfall Limited Watcher homepage"
-            className="flex min-w-0 items-center gap-3 text-sm font-bold"
+            className="flex min-w-0 items-center gap-3 text-sm font-bold max-sm:size-11 max-sm:justify-center"
           >
             <img src="/icon.webp" alt="" className="h-8 w-8 shrink-0" />
-            <span>Everfall Limited Watcher</span>
+            <span className="max-sm:sr-only">Everfall Limited Watcher</span>
           </Link>
-          <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-1 sm:ml-auto sm:w-auto sm:justify-end sm:gap-2">
+          <div className="contents sm:ml-auto sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
             <WebsiteNavigation
               links={site.navigation}
               placement="header"
               user={user}
               pills={site.appearance.navigation === "pills"}
-              className="flex min-w-0 flex-wrap items-center justify-start gap-1 sm:justify-end"
+              className="flex min-w-0 items-center gap-1 max-sm:max-w-[calc(100vw-7.5rem)] max-sm:overflow-x-auto sm:flex-wrap sm:justify-end"
             />
+            <div className="flex justify-self-end sm:contents">
             {isLoading ? (
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-muted-foreground max-sm:sr-only">
                 Loading account…
               </span>
             ) : user ? (
               <UserAccountMenu
                 user={user}
+                compactOnMobile
                 onLogout={preview ? () => {} : logout}
               />
             ) : (
               <Button
                 size="sm"
+                className="max-sm:size-11 max-sm:px-0"
+                aria-label={isLoggingIn ? "Connecting to Discord" : "Sign in with Discord"}
+                title="Sign in with Discord"
                 disabled={isLoggingIn || Boolean(preview)}
                 onClick={() => void startLogin()}
               >
-                {isLoggingIn ? "Connecting…" : "Sign in with Discord"}
+                <DiscordMark className="size-5 sm:hidden" />
+                <span className="max-sm:sr-only">{isLoggingIn ? "Connecting…" : "Sign in with Discord"}</span>
               </Button>
             )}
+            </div>
           </div>
         </div>
       </header>

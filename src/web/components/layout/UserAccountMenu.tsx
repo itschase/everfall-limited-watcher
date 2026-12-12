@@ -25,9 +25,11 @@ import {
 
 export function UserAccountMenu({
   user,
+  compactOnMobile = false,
   onLogout,
 }: {
   user: SessionUser;
+  compactOnMobile?: boolean;
   onLogout: () => Promise<void> | void;
 }) {
   const navigate = useNavigate();
@@ -41,7 +43,8 @@ export function UserAccountMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="relative isolate flex cursor-pointer items-center gap-2 overflow-hidden rounded-lg border-0 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 sm:px-2.5"
+          aria-label={compactOnMobile ? `Account menu for ${displayName}` : undefined}
+          className={cn("relative isolate flex cursor-pointer items-center gap-2 overflow-hidden rounded-lg border-0 bg-zinc-950 px-2 py-1.5 text-sm font-medium text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 sm:px-2.5", compactOnMobile && "max-sm:size-11 max-sm:justify-center max-sm:px-0")}
         >
           {site.appearance.showAccountBanner && user.profile?.bannerUrl ? (
             <img
@@ -65,10 +68,10 @@ export function UserAccountMenu({
               alt={displayName}
               className="h-7 w-7"
             />
-            <span className={cn("max-w-[96px] truncate text-xs font-semibold sm:max-w-[120px]", !site.appearance.showAccountName && "sr-only")}>
+            <span className={cn("max-w-[96px] truncate text-xs font-semibold sm:max-w-[120px]", !site.appearance.showAccountName && "sr-only", compactOnMobile && "max-sm:sr-only")}>
               {displayName}
             </span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-300" />
+            <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-zinc-300",compactOnMobile && "max-sm:hidden")} />
           </span>
         </button>
       </DropdownMenuTrigger>
