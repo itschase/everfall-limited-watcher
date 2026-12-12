@@ -1249,6 +1249,8 @@ export async function updateSentListingEmbedForGuild(
       ? presentationBundle.announcements.soldOut
       : presentationBundle.announcements.inStock;
 
+  const origin = resolvePublicOrigin(env);
+  const artwork = await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin);
   let preserved: ReturnType<typeof patchPublishedListingSoldOut> = null;
   if (options.method === "auto" || (car.isAvailable === false && options.preservePublishedDetails)) {
     const actual = await fetchDiscordChannelMessage(token, ref.channelId, ref.messageId);
@@ -1256,10 +1258,9 @@ export async function updateSentListingEmbedForGuild(
     if (actual.message && !Array.isArray(actual.message)) {
       const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
       if (botId && actual.message.author?.id !== botId) return { ...ref, ok: false, error: "Tracked announcement does not belong to this bot." };
-      const origin = resolvePublicOrigin(env);
       const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
       preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
-        await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin),
+        artwork,
         buildListingLinkButtons({ car, template, override: overridesMap[car.id] || null, portalOrigin: origin,
           monitorStatus, scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site) }),
         template.galleryMode === "full_gallery" ? (car.images || []).filter(url => /^https?:\/\//i.test(url)).slice(0,10) : undefined)
@@ -1275,11 +1276,12 @@ export async function updateSentListingEmbedForGuild(
     override: overridesMap[car.id] || null,
     template,
     roleIds: config?.roleIds || [],
-    portalOrigin: resolvePublicOrigin(env),
+    portalOrigin: origin,
     isTest: false,
     isUpdate: true,
     editedAt,
     soldOutFeaturedImageSlot,
+    soldOutFeaturedArtworkUrl: artwork,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()
