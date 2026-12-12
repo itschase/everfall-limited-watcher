@@ -88,17 +88,21 @@ test("the queue publishes a new batch once and does not republish on verificatio
     await queue.fetch(new Request("https://release.internal/bot-banner/tick", { method:"POST" }));
     while(background.length) await Promise.all(background.splice(0));
   }
+  const batch = async () => (await queue.fetch(new Request("https://release.internal/artwork-batch"))).json() as Promise<{listings:{id:string}[]}>;
   const published = async () => (await queue.fetch(new Request("https://release.internal/bot-banner"))).json() as Promise<{listingIds:string[]}>;
   await scan(["1","2"],1);
   assert.equal(patches,1);
   assert.deepEqual((await published()).listingIds,["1","2"]);
+  assert.deepEqual((await batch()).listings.map(listing=>listing.id),["1","2"]);
   await scan(["1","2"],2);
   await scan(["2"],3,["1"]);
   assert.equal(patches,1);
   assert.deepEqual((await published()).listingIds,["1","2"]);
+  assert.deepEqual((await batch()).listings.map(listing=>listing.id),["1","2"]);
   await scan(["2","3"],4);
   assert.equal(patches,2);
   assert.deepEqual((await published()).listingIds,["3"]);
+  assert.deepEqual((await batch()).listings.map(listing=>listing.id),["3"]);
 });
 
 test("Discord identity redirects never forward the bot token", async () => {

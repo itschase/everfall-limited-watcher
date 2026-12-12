@@ -5,6 +5,7 @@ import {
   setMonitorStateValue,
 } from "./d1";
 import { fetchDiscordWithRetry } from "./discord";
+import { readReleaseArtworkBatch } from "./releaseQueueClient";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice } from "./widgetArtworkSource";
 import { generateEventPreview } from "./eventImage";
 import {
@@ -22,6 +23,7 @@ export const STICKY_COOLDOWN_MS = 15 * 60_000;
 type AutomationState = {
   eventId?: string;
   eventHash?: string;
+  eventCoverHash?: string;
   eventEndsAt?: number;
   error?: string;
   checkedAt?: number;
@@ -107,13 +109,15 @@ export async function runServerAutomations(
     const active = snapshot.records
       .filter((record) => record.isAvailable)
       .sort((a, b) => a.id.localeCompare(b.id));
-    const covers = active.slice(0, 3);
+    const batch = await readReleaseArtworkBatch(env);
+    const covers = batch?.listings?.length ? batch.listings.slice(0,3) : active.slice(0,3).map(record => ({ id:record.id, images:record.payload?.images || [] }));
     if (artworkListingId && !covers.some(record => record.id === artworkListingId)) return artworkResult;
     const revisions = await Promise.all(covers.map(async ({ id }) => {
       const choice = await readWidgetArtworkChoice(env, id);
       return [id, choice?.revision ?? await readAutomaticWidgetSlot(env, id) ?? null];
     }));
-    const hash = computeStableHash([active.map(record => ({ id: record.id, name: record.payload?.name, images: record.payload?.images })), revisions]);
+    const coverHash = computeStableHash([covers, revisions]);
+    const hash = computeStableHash(active.map(record => ({ id: record.id, name: record.payload?.name, url: record.payload?.url })));
     let preview: Promise<string | undefined> | undefined;
     for (const guildId of guildIds) {
       if (target && target.guildId !== guildId) continue;
@@ -136,11 +140,11 @@ export async function runServerAutomations(
           const path = `/guilds/${guildId}/scheduled-events/${state.eventId}`;
           const event = await discord(env, path);
           if (!event || ![1, 2].includes(event.status)) continue;
-          preview ||= generateEventPreview(env, covers.map(record => ({ id: record.id, images: record.payload?.images || [] })));
+          preview ||= generateEventPreview(env, covers);
           const image = await preview;
           if (!image) throw new Error("Event artwork could not be rendered.");
           await discord(env, path, "PATCH", { image });
-          await setMonitorStateValue(db, key, { ...state, eventHash: hash });
+          await setMonitorStateValue(db, key, { ...state, eventCoverHash: coverHash });
           artworkResult.updated++;
         } catch { artworkResult.failed++; }
         continue;
@@ -171,7 +175,7 @@ export async function runServerAutomations(
           } else if (active.length && options.autoCreateEvent) {
             const refreshEnd =
               !state.eventEndsAt || state.eventEndsAt - now < 12 * 3600_000;
-            if (!event || state.eventHash !== hash || refreshEnd) {
+            if (!event || state.eventHash !== hash || state.eventCoverHash !== coverHash || refreshEnd) {
               const endsAt = now + 7 * 86400_000;
               const description =
                 active
@@ -186,14 +190,8 @@ export async function runServerAutomations(
                 description,
                 scheduled_end_time: new Date(endsAt).toISOString(),
               };
-              if (!event || state.eventHash !== hash) {
-                preview ||= generateEventPreview(
-                  env,
-                  active.slice(0, 3).map((record) => ({
-                    id: record.id,
-                    images: record.payload?.images || [],
-                  })),
-                );
+              if (!event || state.eventCoverHash !== coverHash) {
+                preview ||= generateEventPreview(env, covers);
                 const image = await preview;
                 if (image) payload.image = image;
               }
@@ -233,6 +231,7 @@ export async function runServerAutomations(
                 ...(event.status === 1 ? { status: 2 } : {}),
               });
               state.eventHash = hash;
+              if (payload.image || !batch) state.eventCoverHash = coverHash;
               state.eventEndsAt = endsAt;
             } else if (event.status === 1)
               await discord(env, `${base}/${event.id}`, "PATCH", { status: 2 });

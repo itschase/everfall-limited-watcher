@@ -1,4 +1,4 @@
-import { singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
+import { generatedBannerUrl, singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
 import { decodeListingImage } from "./eventImage";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault } from "./widgetArtworkSource";
 import { buildGuildInstallUrl } from "./shared/discordInstall";
@@ -2019,6 +2019,7 @@ export async function handleApiRequest(
           incoming.galleryMode === "primary_only" ||
           incoming.galleryMode === "custom_slot" ||
           incoming.galleryMode === "full_gallery" ||
+          incoming.galleryMode === "generated_banner" ||
           incoming.galleryMode === "widget_slot" ||
           incoming.galleryMode === "none"
             ? incoming.galleryMode
@@ -2178,7 +2179,7 @@ export async function handleApiRequest(
               incoming.soldOutEmoji === null
                 ? null
                 : validateEmojiRef(incoming.soldOutEmoji) ?? fallback.soldOutEmoji ?? null,
-            galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","none"].includes(incoming.galleryMode) ? incoming.galleryMode : fallback.galleryMode,
+            galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","generated_banner","none"].includes(incoming.galleryMode) ? incoming.galleryMode : fallback.galleryMode,
             featuredImageSlot: Math.max(0, Math.min(9, Math.round(Number(incoming.featuredImageSlot ?? 3) || 0))),
             showFeaturedImage: incoming.showFeaturedImage !== false,
             vehicleCount: Math.max(1, Math.min(6, Math.round(Number(incoming.vehicleCount ?? 3) || 3))),
@@ -3352,6 +3353,9 @@ export async function handleApiRequest(
       return urls;
     };
 
+    if (method === "GET" && url.pathname === "/api/admin/widgets/generated-banner") {
+      return json({ url: await generatedBannerUrl(env, resolvePublicOrigin(env, origin) || origin) ?? null });
+    }
     if (method === "GET" && url.pathname === "/api/admin/widgets/artwork-preview") {
       const ids = [...new Set((url.searchParams.get("ids") || "").split(","))];
       const slot = Math.max(0, Math.min(9, Math.trunc(Number(url.searchParams.get("slot") ?? 3)) || 0));

@@ -107,7 +107,7 @@ export interface AnnouncementTemplate {
   soldOutLabel?: string;
   sectionOrder?: AnnouncementSectionKey[];
   customSections?: TemplateCustomSection[];
-  galleryMode: "all_gallery" | "full_gallery" | "primary_only" | "custom_slot" | "widget_slot" | "none";
+  galleryMode: "all_gallery" | "full_gallery" | "primary_only" | "custom_slot" | "widget_slot" | "generated_banner" | "none";
   primaryImageSlot: number;
   footerText: string;
   footerEmoji?: DiscordEmojiRef | null;
@@ -845,7 +845,7 @@ export function normalizeWidgetTemplateConfig(
   return {
     ...base,
     ...raw,
-    ...(raw.galleryMode !== undefined ? { galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","none"].includes(raw.galleryMode) ? raw.galleryMode : undefined } : {}),
+    ...(raw.galleryMode !== undefined ? { galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","generated_banner","none"].includes(raw.galleryMode) ? raw.galleryMode : undefined } : {}),
     featureOrder:
       Array.isArray(raw.featureOrder) && raw.featureOrder.length > 0
         ? raw.featureOrder
@@ -1351,7 +1351,7 @@ export interface BuildCarDropPayloadParams {
   editedAt?: number;
   fallbackStoreEmojiId?: string;
   soldOutFeaturedImageSlot?: number;
-  soldOutFeaturedArtworkUrl?: string;
+  soldOutFeaturedArtworkUrl?: string | null;
   monitorStatus?: {
     checkedAt?: number;
     lastSuccessAt?: number;
@@ -1583,8 +1583,10 @@ export function buildCarDropPayload(params: BuildCarDropPayloadParams) {
   );
   if ((validImages.length > 0 || params.soldOutFeaturedArtworkUrl) && tpl.galleryMode !== "none") {
     let selectedImages = validImages.slice(0, 10);
-    if (usesAnnouncementWidgetArtwork(tpl, isSoldOut)) {
-      const picked = params.soldOutFeaturedArtworkUrl ?? pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
+    if (tpl.galleryMode === "generated_banner") {
+      selectedImages = params.soldOutFeaturedArtworkUrl ? [params.soldOutFeaturedArtworkUrl] : [];
+    } else if (usesAnnouncementWidgetArtwork(tpl, isSoldOut)) {
+      const picked = params.soldOutFeaturedArtworkUrl === null ? undefined : params.soldOutFeaturedArtworkUrl ?? pickValidListingImage(car.images, params.soldOutFeaturedImageSlot ?? 3, { listingId: car.id });
       selectedImages = picked ? [picked] : [];
     } else if (tpl.galleryMode === "primary_only") {
       const picked = pickExactAnnouncementSlot(car.images, car.id, 0);
@@ -1729,7 +1731,7 @@ export interface WidgetBuildInputListing {
 }
 
 export interface BuildWidgetPayloadParams {
-  featuredArtworkUrl?: string;
+  featuredArtworkUrl?: string | null;
   scheduledIntervalMs?: number;
   records: WidgetBuildInputListing[];
   monitorStatus?: {
@@ -1776,7 +1778,7 @@ export function selectWidgetImages(selected: WidgetBuildInputListing[], active: 
 function selectWidgetImage(selected: WidgetBuildInputListing[], active: WidgetBuildInputListing[],
   tpl: WidgetTemplateConfig, params: { catalogVersion?: number; safeOrigin?: string }) {
   const mode = getWidgetGalleryMode(tpl);
-  if (mode === "none") return undefined;
+  if (mode === "none" || mode === "generated_banner") return undefined;
   if (mode === "all_gallery") return selectWidgetImages(selected, active, tpl)[0];
   const candidates = active.length ? active : selected;
   if (mode === "primary_only" || mode === "custom_slot") return candidates.map(record =>
@@ -2096,7 +2098,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
   const galleryMode = getWidgetGalleryMode(tpl);
   const galleryImages = selectWidgetImages(selectedRecords, activeRecords, tpl);
   const featuredImageUrl = galleryMode === "none" ? undefined :
-    (galleryMode === "widget_slot" ? params.featuredArtworkUrl : undefined) || selectWidgetImage(selectedRecords, activeRecords, tpl, params);
+    (galleryMode === "widget_slot" || galleryMode === "generated_banner" ? params.featuredArtworkUrl : undefined) ?? (params.featuredArtworkUrl === null ? undefined : selectWidgetImage(selectedRecords, activeRecords, tpl, params));
 
   const embedColor = tpl.useDynamicStockColor
     ? activeRecords.length > 0
@@ -2179,7 +2181,7 @@ export function buildWidgetPayload(params: BuildWidgetPayloadParams) {
  * does not edit Discord again.
  */
 export function computeWidgetContentHash(params: {
-  featuredArtworkUrl?: string;
+  featuredArtworkUrl?: string | null;
   records: WidgetBuildInputListing[];
   monitorStatus?: BuildWidgetPayloadParams["monitorStatus"];
   template?: WidgetTemplateConfig;
@@ -2251,7 +2253,7 @@ export function computeWidgetContentHash(params: {
   const galleryMode = getWidgetGalleryMode(tpl);
   const galleryImages = selectWidgetImages(selectedRecords, activeRecords, tpl);
   const featuredImageUrl = galleryMode === "none" ? "" :
-    (galleryMode === "widget_slot" ? params.featuredArtworkUrl : undefined) || selectWidgetImage(selectedRecords, activeRecords, tpl, params) || "";
+    (galleryMode === "widget_slot" || galleryMode === "generated_banner" ? params.featuredArtworkUrl : undefined) ?? (params.featuredArtworkUrl === null ? undefined : selectWidgetImage(selectedRecords, activeRecords, tpl, params)) ?? "";
 
   return computeStableHash({
     renderVersion: WIDGET_RENDER_VERSION,

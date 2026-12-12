@@ -442,11 +442,13 @@ export function WidgetTemplateEditor({
               <SelectItem value="all_gallery">All Gallery Images</SelectItem>
               <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="widget_slot">Widget Slot</SelectItem>
+              <SelectItem value="generated_banner">Generated Banner</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
               <SelectItem value="none">Text Only (No Images)</SelectItem>
             </SelectContent>
           </Select>
         </div>
+        {getWidgetGalleryMode(value) === "generated_banner" && <p className="self-end pb-2 text-xs text-muted-foreground">Uses the latest release batch, up to three vehicles.</p>}
         {getWidgetGalleryMode(value) === "custom_slot" && <div className="space-y-1.5">
           <Label>Target Image Slot</Label>
           <Select value={String(value.featuredImageSlot)} onValueChange={slot => onChange({ ...value, featuredImageSlot: Number(slot) })}>

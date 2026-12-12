@@ -372,7 +372,7 @@ function AnnouncementEditorForm({
               onChange({
                 ...normalized,
                 galleryMode:
-                  v === "full_gallery" || v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
+                  v === "full_gallery" || v === "generated_banner" || v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
                     ? v
                     : "all_gallery",
               })
@@ -384,6 +384,7 @@ function AnnouncementEditorForm({
             <SelectContent>
               <SelectItem value={mode === "sold_out" ? "full_gallery" : "all_gallery"}>All Gallery Images</SelectItem>
               <SelectItem value="widget_slot">Widget Slot</SelectItem>
+              <SelectItem value="generated_banner">Generated Banner</SelectItem>
               <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
               <SelectItem value="none">Text Only (No Images)</SelectItem>
@@ -1082,8 +1083,14 @@ export function AdminEmbedsPage() {
       : bundle.widgetTemplates.find((t) => t.id === selectedWidgetTplId) || bundle.widgetDefault;
   const latestWidgetListings = [...listings].sort((a,b)=>b.detectedAt-a.detectedAt);
   const currentWidgetListings = latestWidgetListings.filter(listing => listing.isAvailable);
-  const widgetPreviewIds = (currentWidgetListings.length ? currentWidgetListings : latestWidgetListings.slice(0,1))
-    .slice(0,3).map(listing => listing.id).join(",");
+  const widgetPreviewIds = (currentWidgetListings.length ? currentWidgetListings : latestWidgetListings)
+    .slice(0,1).map(listing => listing.id).join(",");
+  const selectedGallery = activeTab === "widgets" ? getWidgetGalleryMode(activeWidgetTpl) : (activeTab === "sold_out" ? bundle.announcements.soldOut : bundle.announcements.inStock).galleryMode;
+  const batchBannerPreview = useQuery({
+    queryKey: ["generated-drop-banner-preview"],
+    queryFn: () => apiFetch<{ url: string | null }>("/api/admin/widgets/generated-banner"),
+    enabled: selectedGallery === "generated_banner" && !simulateMissingData, staleTime: 0, retry: false,
+  });
   const widgetHeroPreview = useQuery({
     queryKey: ["widget-composite-preview", widgetPreviewIds, activeWidgetTpl.featuredImageSlot],
     queryFn: () => apiFetch<{ url: string | null }>(`/api/admin/widgets/artwork-preview?ids=${encodeURIComponent(widgetPreviewIds)}&slot=${activeWidgetTpl.featuredImageSlot}`),
@@ -1260,7 +1267,7 @@ export function AdminEmbedsPage() {
                         mode="in_stock"
                         template={bundle.announcements.inStock}
                         listing={sampleCar}
-                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
+                        widgetArtworkUrl={selectedGallery === "generated_banner" ? batchBannerPreview.data?.url ?? null : previewUsesWidget ? widgetArtwork.data?.url ?? null : undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>
@@ -1317,7 +1324,7 @@ export function AdminEmbedsPage() {
                         mode="sold_out"
                         template={bundle.announcements.soldOut}
                         listing={sampleCar}
-                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
+                        widgetArtworkUrl={selectedGallery === "generated_banner" ? batchBannerPreview.data?.url ?? null : previewUsesWidget ? widgetArtwork.data?.url ?? null : undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>
@@ -1416,7 +1423,7 @@ export function AdminEmbedsPage() {
                         listings={simulateMissingData ? [] : listings}
                         monitorStatus={overview?.monitorStatus || null}
                         portalOrigin={session?.publicOrigin || DEFAULT_PUBLIC_ORIGIN}
-                        featuredArtworkUrl={widgetHeroPreview.data?.url ?? undefined}
+                        featuredArtworkUrl={selectedGallery === "generated_banner" ? batchBannerPreview.data?.url ?? null : selectedGallery === "widget_slot" ? widgetHeroPreview.data?.url ?? null : undefined}
                       />
                     </CardContent>
                   </Card>
