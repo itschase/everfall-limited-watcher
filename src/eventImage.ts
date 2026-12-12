@@ -125,8 +125,8 @@ export async function composeEventImage(
   return encodeEventPng(data, width, height);
 }
 
-export async function renderWidgetPhoto(buffer: ArrayBuffer): Promise<Uint8Array> {
-  return composeEventImage([await decodeListingImage(buffer)], 960, 540, 1.2);
+export async function renderWidgetPhoto(buffer: ArrayBuffer, zoom = 1.4): Promise<Uint8Array> {
+  return composeEventImage([await decodeListingImage(buffer)], 960, 540, zoom);
 }
 
 export async function decodeListingImage(buffer: ArrayBuffer): Promise<Raster> {
