@@ -489,11 +489,14 @@ test("buildCarDropPayload omits role pings on sold-out or update edits and keeps
     roleIds: ["123456789012345678"],
     isUpdate: true,
     isTest: false,
+    editedAt: 1_760_000_200_000,
   });
   assert.deepEqual(soldOutEditPayload.allowed_mentions.roles, []);
   assert.equal(soldOutEditPayload.components.length, 2);
   assert.equal(soldOutEditPayload.components[0].content, "<@&123456789012345678>");
   assert.equal(soldOutEditPayload.components[1].type, 17);
+  assert.equal(soldOutEditPayload.components[1].components.at(-1)?.content, "-# <t:1760000200:f>");
+  assert.ok(!JSON.stringify(soldOutEditPayload).includes("Updated: Sold Out"));
 });
 
 test("buildWidgetPayload prefers Slot 3 image, falls back to Slot 0, includes View link, and detects stale data", () => {

@@ -1,5 +1,22 @@
 [
   {
+    "version": "2026.12.11.1",
+    "title": "Correct details on new vehicle drops",
+    "summary": "New listings can show the full store description and separate livery badges.",
+    "date": "2026-12-11",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Read the description and price from the store's current vehicle page layout.",
+      "Show livery counts separately from cosmetic options when the store lists both.",
+      "Show only the date and time of the edit in updated announcement footers.",
+      "Show only the three newest vehicles on the homepage; View All Vehicles opens the full archive.",
+      "Put public navigation beside the account menu and remove search from the public header."
+    ]
+  },
+  {
     "version": "2026.12.10.1",
     "title": "More complete vehicle listings",
     "summary": "New vehicle cards and alerts can pick up more of the store's listing details automatically.",

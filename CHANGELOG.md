@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 - Recognize the current vehicle package layout
+
+- Read the active package panel by its own purchase link rather than the featured sidebar; test the layout against both current drops and render verified livery counts separately.
+
 ## 2026-12-10 - Restore full listing metadata from store package pages
 
 - Read store description bodies and explicit package prices, retain meaningful archived text when a later scan contains only a placeholder, and derive automatic badges from the displayed full description without replacing manual badge edits.
@@ -453,6 +457,18 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.11.1 | 2026-12-11 | Correct details on new vehicle drops
+
+New listings can show the full store description and separate livery badges.
+
+### Fixes
+
+- Read the description and price from the store's current vehicle page layout.
+- Show livery counts separately from cosmetic options when the store lists both.
+- Show only the date and time of the edit in updated announcement footers.
+- Show only the three newest vehicles on the homepage; View All Vehicles opens the full archive.
+- Put public navigation beside the account menu and remove search from the public header.
 
 ## 2026.12.10.1 | 2026-12-10 | More complete vehicle listings
 

@@ -1,3 +1,4 @@
+import { stampPublishedListingEdit } from "../../discordStockPreservation";
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -206,4 +207,24 @@ test("when the last vehicle sells out, the existing widget switches to its confi
   assert.match(patched.image.url, /rl\.jpg/);
   embed.color = 0x123456;
   assert.equal(patchPublishedWidgetStock(previous, [record, last], portal, 0, last.soldOutAt, tpl)!.embeds[0].color, 0x123456);
+});
+
+test("listing edits use only the edit timestamp in the footer and never replace other content", () => {
+  const source = { components: [
+    { type: 17, accent_color: 123, components: [
+      { type: 10, content: "# Vehicle\\n**Last Verified:** <t:100:f>" },
+      { type: 12, items: [{ media: { url: "https://example.com/a" } }] },
+      { type: 10, content: "-# Embed Refreshed" },
+    ] },
+  ] };
+  const at = 1_760_000_200_000;
+  const first = stampPublishedListingEdit(source, at);
+  assert.deepEqual(first.components[0].components.slice(0, 2), source.components[0].components.slice(0, 2));
+  assert.equal(first.components[0].components.at(-1).content, "-# <t:1760000200:f>");
+  const second = stampPublishedListingEdit(first, at + 1000);
+  assert.equal(second.components[0].components.length, 3);
+  assert.equal(second.components[0].components.at(-1).content, "-# <t:1760000201:f>");
+  assert.equal(source.components[0].components.at(-1)?.content, "-# Embed Refreshed");
+  assert.deepEqual(stampPublishedListingEdit({ embeds: [{ title: "Vehicle", footer: { text: "Old" } }] }, at),
+    { embeds: [{ title: "Vehicle", timestamp: new Date(at).toISOString() }] });
 });

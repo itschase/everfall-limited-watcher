@@ -97,11 +97,117 @@ def _visible_price(values):
     return None
 
 
-def extract_package_content(page_html):
+class _ThemeNode:
+    def __init__(self, tag, attrs=()):
+        self.tag = tag
+        self.attrs = dict(attrs)
+        self.classes = set((self.attrs.get("class") or "").split())
+        self.children = []
+
+    def elements(self, tag=None):
+        for child in self.children:
+            if isinstance(child, _ThemeNode):
+                if tag is None or child.tag == tag:
+                    yield child
+                yield from child.elements(tag)
+
+    def copy_to(self, parser):
+        parser.handle_starttag(self.tag, self.attrs.items())
+        for child in self.children:
+            if isinstance(child, _ThemeNode):
+                child.copy_to(parser)
+            else:
+                parser.handle_data(child)
+        if self.tag not in VOID:
+            parser.handle_endtag(self.tag)
+
+    @property
+    def visible(self):
+        return (self.tag not in HIDE and "hidden" not in self.attrs
+                and self.attrs.get("aria-hidden") != "true"
+                and not self.classes.intersection({"hidden", "visually-hidden", "sr-only"}))
+
+
+class _ThemeTree(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.stack = [_ThemeNode("root")]
+
+    def handle_starttag(self, tag, attrs):
+        node = _ThemeNode(tag, attrs)
+        self.stack[-1].children.append(node)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data):
+        if self.stack[-1].tag not in HIDE:
+            self.stack[-1].children.append(data)
+
+
+def _theme_value(nodes, kind):
+    parsed = _PackageParser()
+    parsed.handle_starttag("div", [("class", "package-" + kind)])
+    for node in nodes:
+        node.copy_to(parsed)
+    parsed.handle_endtag("div")
+    return next(iter(parsed.fields[kind]), "")
+
+
+def _current_theme_content(page_html, package_id):
+    # Match the actual package panel, not the sidebar's featured vehicles.
+    if not package_id or not re.fullmatch(r"[0-9]+", package_id):
+        return None, None
+    tree = _ThemeTree()
+    tree.feed(page_html)
+    tree.close()
+    buy_path = f"/checkout/packages/add/{package_id}/single"
+    panels = [
+        panel for main in tree.stack[0].elements("main") if "bg-dark-main" in main.classes and main.visible
+        for panel in main.elements("div")
+        if {"col-12", "col-lg-8"}.issubset(panel.classes) and panel.visible
+        and sum(h.visible for h in panel.elements("h1")) == 1
+        and any(link.visible and link.attrs.get("href") == buy_path for link in panel.elements("a"))
+    ]
+    if len(panels) != 1:
+        return None, None
+    panel = panels[0]
+    descriptions = []
+    prices = []
+    for group in panel.children:
+        if not isinstance(group, _ThemeNode) or not group.visible or group.tag != "div":
+            continue
+        nodes = [n for n in group.children if isinstance(n, _ThemeNode) and n.visible]
+        if ("mt-5" in group.classes and nodes and nodes[0].tag == "h4"
+                and _theme_value(nodes[:1], "description").casefold() == "description"):
+            content = _theme_value(nodes[1:], "description")
+            if len(content) >= 12:
+                descriptions.append(content)
+        if {"row", "align-items-start"}.issubset(group.classes):
+            if any(h.visible for h in group.elements("h1")):
+                prices.extend(_theme_value([h], "price") for h in group.elements("h2") if h.visible)
+    return (descriptions[0] if len(descriptions) == 1 else None), _visible_price(prices)
+
+
+def extract_package_content(page_html, package_id=None):
     parsed = _PackageParser()
     parsed.feed(page_html)
     parsed.close()
     descriptions = [v for v in parsed.fields["description"] if len(v) >= 12]
-    description = max(descriptions, key=len, default="") or parsed.meta.get("og:description") or parsed.meta.get("description")
-    return description, extract_listing_price(page_html) or _visible_price(parsed.fields["price"])
-
+    description = max(descriptions, key=len, default="")
+    price = extract_listing_price(page_html) or _visible_price(parsed.fields["price"])
+    if not description or price is None:
+        theme_description, theme_price = _current_theme_content(page_html, package_id)
+        description = description or theme_description
+        price = price if price is not None else theme_price
+    return description or parsed.meta.get("og:description") or parsed.meta.get("description"), price
