@@ -14,7 +14,8 @@ using System.Threading;
 using System.Web.Script.Serialization;
 
 internal static class WindowsReleaseUpdates {
-    const string Repo="https://api.github.com/repos/itschase/everfall-limited-watcher";
+    // EF Limited repository ID stays stable across GitHub renames.
+    const string Repo="https://api.github.com/repositories/1460423476";
     const int MaxDownload=16*1024*1024, MaxMetadata=1024*1024;
     static readonly Dictionary<string,int> Entries = new Dictionary<string,int>(StringComparer.Ordinal) {
         {"EF Limited Presence.exe",8*1024*1024},
