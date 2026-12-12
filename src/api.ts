@@ -1,4 +1,4 @@
-import { singleSoldOutArtworkUrl } from "./widgetArtwork";
+import { singleSoldOutArtworkUrl, widgetCompositeUrl } from "./widgetArtwork";
 import { decodeListingImage } from "./eventImage";
 import { readAutomaticWidgetSlot, readWidgetArtworkChoice, readWidgetArtworkRules, saveWidgetArtworkChoice, saveWidgetArtworkDefault } from "./widgetArtworkSource";
 import { buildGuildInstallUrl } from "./shared/discordInstall";
@@ -2018,6 +2018,7 @@ export async function handleApiRequest(
           incoming.galleryMode === "all_gallery" ||
           incoming.galleryMode === "primary_only" ||
           incoming.galleryMode === "custom_slot" ||
+          incoming.galleryMode === "full_gallery" ||
           incoming.galleryMode === "widget_slot" ||
           incoming.galleryMode === "none"
             ? incoming.galleryMode
@@ -2177,6 +2178,7 @@ export async function handleApiRequest(
               incoming.soldOutEmoji === null
                 ? null
                 : validateEmojiRef(incoming.soldOutEmoji) ?? fallback.soldOutEmoji ?? null,
+            galleryMode: ["all_gallery","primary_only","custom_slot","widget_slot","none"].includes(incoming.galleryMode) ? incoming.galleryMode : fallback.galleryMode,
             featuredImageSlot: Math.max(0, Math.min(9, Math.round(Number(incoming.featuredImageSlot ?? 3) || 0))),
             showFeaturedImage: incoming.showFeaturedImage !== false,
             vehicleCount: Math.max(1, Math.min(6, Math.round(Number(incoming.vehicleCount ?? 3) || 3))),
@@ -3349,6 +3351,17 @@ export async function handleApiRequest(
       });
       return urls;
     };
+
+    if (method === "GET" && url.pathname === "/api/admin/widgets/artwork-preview") {
+      const ids = [...new Set((url.searchParams.get("ids") || "").split(","))];
+      const slot = Math.max(0, Math.min(9, Math.trunc(Number(url.searchParams.get("slot") ?? 3)) || 0));
+      if (ids.length > 3 || ids.some(id => !/^\d{1,20}$/.test(id))) return json({ error: "Choose up to three listings." }, 400);
+      const records = (await Promise.all(ids.map(id => getListingRecordById(env, id)))).flatMap(record => record ? [{
+        id: record.id, firstSeenAt: record.firstSeenAt, isAvailable: record.isAvailable, payload: record.payload || {},
+      }] : []);
+      const artwork = await widgetCompositeUrl(env, records, { ...DEFAULT_WIDGET_TEMPLATE, galleryMode: "widget_slot", featuredImageSlot: slot }, resolvePublicOrigin(env, origin) || origin);
+      return json({ url: artwork ?? null });
+    }
 
     const widgetPreviewMatch = url.pathname.match(/^\/api\/admin\/listings\/(\d{1,20})\/images\/widget-preview$/);
     if (method === "GET" && widgetPreviewMatch) {

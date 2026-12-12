@@ -1,4 +1,4 @@
-import { announcementEditFooter, formatEmojiForDiscordText, hexToDiscordInt, pickValidListingImage, type AnnouncementTemplate, type WidgetTemplateConfig } from "./shared/presentation";
+import { announcementEditFooter, formatEmojiForDiscordText, getWidgetGalleryMode, hexToDiscordInt, pickExactAnnouncementSlot, pickValidListingImage, type AnnouncementTemplate, type WidgetTemplateConfig } from "./shared/presentation";
 
 
 const NO_MENTIONS = { parse: [], roles: [], users: [], replied_user: false };
@@ -142,8 +142,9 @@ function replaceVerifiedTime(text: string, verifiedAt?: number, label?: string):
 }
 
 export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string,
-  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string | null, configuredButtons?: Node[]): Node | null {
+  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string | null, configuredButtons?: Node[], galleryImages?: string[]): Node | null {
   const style = stockStyle(styleTemplate, true);
+  const gallery = galleryImages ?? (featuredImage === null ? [] : featuredImage ? [featuredImage] : undefined);
   if ((Number(message.flags || 0) & 32768) !== 0 && Array.isArray(message.components)) {
     const components = configuredButtons === undefined ? rewriteButtons(message.components, id, portalOrigin) : message.components.map(cleanComponent);
     const containers = components.filter(node => node.type === 17);
@@ -155,26 +156,25 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
     if (content.length > 4000) return null;
     primary.content = content;
     if (style.accent !== undefined) containers[0].accent_color = style.accent;
-    if (featuredImage === null) {
+    if (gallery && !gallery.length) {
       containers[0].components = containers[0].components.filter((node: Node) => node.type !== 12);
-    } else if (featuredImage) {
+    } else if (gallery) {
       let kept = false;
       containers[0].components = containers[0].components.flatMap((node: Node) => {
         if (node.type !== 12) return [node];
         if (kept) return [];
         kept = true;
-        const original = node.items?.find((item: Node) => item.media?.url === featuredImage);
-        return [{ ...node, items: [original ?? { media: { url: featuredImage } }] }];
+        return [{ ...node, items: gallery.map(url => node.items?.find((item: Node) => item.media?.url === url) ?? { media: { url } }) }];
       });
       if (!kept) {
         const index = containers[0].components.indexOf(primary);
-        containers[0].components.splice(index + 1, 0, { type: 12, items: [{ media: { url: featuredImage } }] });
+        containers[0].components.splice(index + 1, 0, { type: 12, items: gallery.map(url => ({ media: { url } })) });
       }
     }
     if (configuredButtons !== undefined) containers[0].components = applyListingLinkButtons(containers[0].components, configuredButtons);
     return { components, allowed_mentions: NO_MENTIONS };
   }
-  if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !message.embeds[0]?.title) return null;
+  if (!Array.isArray(message.embeds) || !message.embeds[0]?.title || message.embeds.slice(1).some((item: Node) => !item.image?.url || item.title || item.description || item.fields?.length)) return null;
   const embed = cleanEmbed(message.embeds[0]);
   const fields: Node[] = Array.isArray(embed.fields) ? embed.fields.map((field: Node) => ({ ...field })) : [];
   const status = fields.find(field => /^(?:availability|stock status|status)$/i.test(field.name));
@@ -188,16 +188,16 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
   }
   if (style.accent !== undefined) embed.color = style.accent;
   if (typeof embed.url === "string" && listingLink(embed.url, id, portalOrigin, true)) embed.url = portalOrigin + "/history/" + id;
-  if (featuredImage === null) { delete embed.image; delete embed.thumbnail; }
-  else if (featuredImage) {
-    embed.image = { url: featuredImage };
+  if (gallery && !gallery.length) { delete embed.image; delete embed.thumbnail; }
+  else if (gallery?.length) {
+    embed.image = { url: gallery[0] };
     delete embed.thumbnail;
   }
   embed.fields = fields;
   const components = configuredButtons !== undefined
     ? applyListingLinkButtons((message.components || []).map(cleanComponent), configuredButtons, true)
     : Array.isArray(message.components) ? rewriteButtons(message.components, id, portalOrigin) : undefined;
-  return { embeds: [embed], ...(components ? { components } : {}), allowed_mentions: NO_MENTIONS };
+  return { embeds: [embed,...(gallery ? gallery.slice(1).map(url=>({image:{url}})) : message.embeds.slice(1).map(cleanEmbed))], ...(components ? { components } : {}), allowed_mentions: NO_MENTIONS };
 }
 
 export function patchPublishedListingCheck(message: Node, id: string, portalOrigin: string, verifiedAt: number, styleTemplate?: AnnouncementTemplate): Node | null {
@@ -245,9 +245,9 @@ export function patchPublishedListingCheck(message: Node, id: string, portalOrig
 }
 
 export function stampPublishedListingEdit(payload: Node, editedAt = Date.now()): Node {
-  if (Array.isArray(payload.embeds) && payload.embeds.length === 1) {
+  if (Array.isArray(payload.embeds) && payload.embeds.length > 0) {
     const { footer: _oldFooter, ...embed } = payload.embeds[0];
-    return { ...payload, embeds: [{ ...embed, timestamp: new Date(editedAt).toISOString() }] };
+    return { ...payload, embeds: [{ ...embed, timestamp: new Date(editedAt).toISOString() }, ...payload.embeds.slice(1)] };
   }
   if (!Array.isArray(payload.components)) return payload;
   const containers = payload.components.filter((node: Node) => node.type === 17);
@@ -273,7 +273,8 @@ export type WidgetStock = {
 export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[], portalOrigin: string,
   activeCount: number, checkedAt: number, template?: WidgetTemplateConfig, updatedAt = Date.now(),
   soldOutFallback?: AnnouncementTemplate, featuredArtworkUrl?: string): Node | null {
-  if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !Array.isArray(message.embeds[0]?.fields)) return null;
+  if (!Array.isArray(message.embeds) || !Array.isArray(message.embeds[0]?.fields) ||
+    message.embeds.slice(1).some((item: Node) => !item.image?.url || item.title || item.description || item.fields?.length)) return null;
   const embed = cleanEmbed(message.embeds[0]);
   const recent = [...listings].sort((a, b) => b.detectedAt - a.detectedAt);
   const active = recent.filter(listing => !listing.soldOutAt);
@@ -340,8 +341,15 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
       embed.color = activeCount > 0 ? inStockColor : soldOutColor;
     }
   }
-  if (embed.image) {
-    const candidates = activeCount > 0 ? active : recent.filter(listing => listing.soldOutAt);
+  const mode = template ? getWidgetGalleryMode(template) : undefined;
+  const candidates = activeCount > 0 ? active : recent.filter(listing => listing.soldOutAt);
+  const gallery = mode === "all_gallery" ? [...new Set((candidates[0]?.images || []).filter(url => /^https?:\/\//i.test(url)))].slice(0,10) : [];
+  if (mode === "none") delete embed.image;
+  else if (mode === "all_gallery") { if (gallery.length) embed.image = {url:gallery[0]}; else delete embed.image; }
+  else if (mode === "primary_only" || mode === "custom_slot") {
+    const url = candidates.map(listing => pickExactAnnouncementSlot(listing.images, listing.id, mode === "primary_only" ? 0 : template?.featuredImageSlot ?? 0)).find(Boolean);
+    if (url) embed.image = {url}; else delete embed.image;
+  } else if (embed.image || featuredArtworkUrl) {
     const image = candidates.map(listing => pickValidListingImage(listing.images, template?.featuredImageSlot ?? 3, {
       listingId: listing.id, cacheBustVersion: checkedAt,
       safeOrigin: portalOrigin.startsWith("https://") ? portalOrigin : undefined,
@@ -349,6 +357,6 @@ export function patchPublishedWidgetStock(message: Node, listings: WidgetStock[]
     if (featuredArtworkUrl || image) embed.image = { url: featuredArtworkUrl || image };
     else if (activeCount > 0) delete embed.image;
   }
-  return { embeds: [embed], ...(Array.isArray(message.components) ? { components: message.components.map(cleanComponent) } : {}),
+  return { embeds: [embed,...(mode === "all_gallery" ? gallery.slice(1).map(url => ({image:{url}})) : mode ? [] : message.embeds.slice(1).map(cleanEmbed))], ...(Array.isArray(message.components) ? { components: message.components.map(cleanComponent) } : {}),
     allowed_mentions: NO_MENTIONS };
 }

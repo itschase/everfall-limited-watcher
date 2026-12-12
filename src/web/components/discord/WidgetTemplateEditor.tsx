@@ -1,3 +1,4 @@
+import { getWidgetGalleryMode, type WidgetGalleryMode } from "../../../shared/presentation";
 import { AlertTriangle, ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import {
   DiscordEmojiRef,
@@ -434,34 +435,25 @@ export function WidgetTemplateEditor({
         </div>
 
         <div className="space-y-1.5">
-          <Label>Featured Image Slot (Default: 3)</Label>
-          <Select
-            value={value.showFeaturedImage ? String(value.featuredImageSlot) : "off"}
-            onValueChange={(v) => {
-              if (v === "off") {
-                onChange({ ...value, showFeaturedImage: false });
-              } else {
-                onChange({
-                  ...value,
-                  showFeaturedImage: true,
-                  featuredImageSlot: Number(v),
-                });
-              }
-            }}
-          >
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue />
-            </SelectTrigger>
+          <Label>Gallery Mode</Label>
+          <Select value={getWidgetGalleryMode(value)} onValueChange={mode => onChange({ ...value, galleryMode: mode as WidgetGalleryMode, showFeaturedImage: mode !== "none" })}>
+            <SelectTrigger className="h-9 text-xs" aria-label="Gallery Mode"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="off">Hide Featured Image</SelectItem>
-              {Array.from({ length: 10 }, (_, idx) => (
-                <SelectItem key={idx} value={String(idx)}>
-                  Slot {idx} {idx === 3 ? "(Default Widget)" : idx === 0 ? "(Primary)" : ""}
-                </SelectItem>
-              ))}
+              <SelectItem value="all_gallery">All Gallery Images</SelectItem>
+              <SelectItem value="primary_only">Primary Image</SelectItem>
+              <SelectItem value="widget_slot">Widget Slot</SelectItem>
+              <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
+              <SelectItem value="none">Text Only (No Images)</SelectItem>
             </SelectContent>
           </Select>
         </div>
+        {getWidgetGalleryMode(value) === "custom_slot" && <div className="space-y-1.5">
+          <Label>Target Image Slot</Label>
+          <Select value={String(value.featuredImageSlot)} onValueChange={slot => onChange({ ...value, featuredImageSlot: Number(slot) })}>
+            <SelectTrigger className="h-9 text-xs" aria-label="Target Image Slot"><SelectValue /></SelectTrigger>
+            <SelectContent>{Array.from({ length: 10 }, (_, slot) => <SelectItem key={slot} value={String(slot)}>Slot {slot}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>}
       </div>
 
       {/* Summary & Features Visibility */}

@@ -1,4 +1,4 @@
-import { usesAnnouncementWidgetArtwork } from "../../../shared/presentation";
+import { getWidgetGalleryMode, usesAnnouncementWidgetArtwork } from "../../../shared/presentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -372,7 +372,7 @@ function AnnouncementEditorForm({
               onChange({
                 ...normalized,
                 galleryMode:
-                  v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
+                  v === "full_gallery" || v === "primary_only" || v === "custom_slot" || v === "widget_slot" || v === "none"
                     ? v
                     : "all_gallery",
               })
@@ -382,7 +382,7 @@ function AnnouncementEditorForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {mode === "in_stock" && <SelectItem value="all_gallery">All R2 / Archived Gallery Images</SelectItem>}
+              <SelectItem value={mode === "sold_out" ? "full_gallery" : "all_gallery"}>All Gallery Images</SelectItem>
               <SelectItem value="widget_slot">Widget Slot</SelectItem>
               <SelectItem value="primary_only">Primary Image</SelectItem>
               <SelectItem value="custom_slot">Custom Slot Only</SelectItem>
@@ -1080,6 +1080,16 @@ export function AdminEmbedsPage() {
     selectedWidgetTplId === "default"
       ? bundle.widgetDefault
       : bundle.widgetTemplates.find((t) => t.id === selectedWidgetTplId) || bundle.widgetDefault;
+  const latestWidgetListings = [...listings].sort((a,b)=>b.detectedAt-a.detectedAt);
+  const currentWidgetListings = latestWidgetListings.filter(listing => listing.isAvailable);
+  const widgetPreviewIds = (currentWidgetListings.length ? currentWidgetListings : latestWidgetListings.slice(0,1))
+    .slice(0,3).map(listing => listing.id).join(",");
+  const widgetHeroPreview = useQuery({
+    queryKey: ["widget-composite-preview", widgetPreviewIds, activeWidgetTpl.featuredImageSlot],
+    queryFn: () => apiFetch<{ url: string | null }>(`/api/admin/widgets/artwork-preview?ids=${encodeURIComponent(widgetPreviewIds)}&slot=${activeWidgetTpl.featuredImageSlot}`),
+    enabled: activeTab === "widgets" && Boolean(widgetPreviewIds) && !simulateMissingData && getWidgetGalleryMode(activeWidgetTpl) === "widget_slot",
+    staleTime: 0, retry: false,
+  });
 
   const updateActiveWidgetTpl = (next: WidgetTemplateConfig) => {
     if (selectedWidgetTplId === "default") {
@@ -1369,7 +1379,7 @@ export function AdminEmbedsPage() {
                         : activeWidgetTpl.name}
                     </CardTitle>
                     <CardDescription>
-                      Customize independent timestamps, colors, labels, custom emojis, featured Slot 3 thumbnail, section order, and dynamic variables.
+                      Customize independent timestamps, colors, labels, custom emojis, gallery mode, section order, and dynamic variables.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -1406,6 +1416,7 @@ export function AdminEmbedsPage() {
                         listings={simulateMissingData ? [] : listings}
                         monitorStatus={overview?.monitorStatus || null}
                         portalOrigin={session?.publicOrigin || DEFAULT_PUBLIC_ORIGIN}
+                        featuredArtworkUrl={widgetHeroPreview.data?.url ?? undefined}
                       />
                     </CardContent>
                   </Card>

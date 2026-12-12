@@ -102,3 +102,26 @@ test("a cold or unavailable composite never falls back to slot 3 for a saved wid
   assert.deepEqual(new Uint8Array(await (await openVersionedWidgetArtwork(env,"11",choice.revision))!.arrayBuffer()),selected);
   assert.equal(await openVersionedWidgetArtwork(env,"12",choice.revision),null);
 });
+
+test("live status and sold-out messages can both show the full gallery without changing legacy defaults", () => {
+  const base = "https://watcher.example.test";
+  const url = (slot:number) => base+"/media/listings/11/"+slot;
+  const photos = Array.from({length:10},(_,slot)=>url(slot));
+  const car = {id:"11",name:"Test",description:"",url:"https://store.everfallcommunity.com/package/11",images:photos,lastVerifiedAt:1,isAvailable:false};
+  function announced(mode: typeof DEFAULT_SOLD_OUT_TEMPLATE.galleryMode) {
+    const payload=buildCarDropPayload({car,portalOrigin:base,template:{...DEFAULT_SOLD_OUT_TEMPLATE,galleryMode:mode}});
+    return payload.components.find(c=>c.type===17)?.components.find((c:{type:number})=>c.type===12)?.items.map((item:{media:{url:string}})=>item.media.url);
+  }
+  assert.deepEqual(announced("full_gallery"),photos);
+  assert.deepEqual(announced("all_gallery"),[url(3)]);
+  const records = [{id:"11",firstSeenAt:1,isAvailable:true,payload:{name:"Test",images:photos}}];
+  function widget(mode: NonNullable<typeof DEFAULT_WIDGET_TEMPLATE.galleryMode>) {
+    return buildWidgetPayload({records,portalOrigin:base,template:{...DEFAULT_WIDGET_TEMPLATE,galleryMode:mode,featuredImageSlot:6}, featuredArtworkUrl:base+"/render.png"});
+  }
+  assert.deepEqual(widget("all_gallery").embeds.map(embed=>embed.image.url),photos);
+  assert.equal(widget("primary_only").embeds[0].image.url,url(0));
+  assert.equal(widget("custom_slot").embeds[0].image.url,url(6));
+  assert.equal(widget("widget_slot").embeds[0].image.url,base+"/render.png");
+  assert.equal(widget("none").embeds[0].image,undefined);
+  assert.equal(widget("none").embeds.length,1);
+});

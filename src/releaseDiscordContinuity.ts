@@ -89,7 +89,8 @@ export async function refreshContinuityEmbed(env: any, target: EmbedTarget, car:
   const verified = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus.checkedAt;
   const payload = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, verified,
     await announcementGalleryImage(env, car, template, soldOutFeaturedImageSlot, origin),
-    template ? buildListingLinkButtons({ car, template, portalOrigin: origin, monitorStatus }) : undefined)
+    template ? buildListingLinkButtons({ car, template, portalOrigin: origin, monitorStatus }) : undefined,
+    template?.galleryMode === "full_gallery" ? (car.images || []).filter(url => /^https?:\/\//i.test(url)).slice(0,10) : undefined)
     : verified ? patchPublishedListingCheck(actual.message, car.id, origin, verified, template) : null;
   if (!payload) return "retry";
   return completed(await editDiscordChannelMessage(env.DISCORD_BOT_TOKEN, target.channelId, target.messageId, payload));
