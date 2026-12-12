@@ -186,19 +186,45 @@ async function connectPersonalDiscord(clientId, signal) {
   return null;
 }
 
+export function createPersonalCheckQueue(signal) {
+  let request = null, wake = null;
+  return {
+    submit(id) {
+      if (signal.aborted || !/^[0-9a-f]{32}$/.test(id) || request !== null) return false;
+      request = id;
+      wake?.();
+      return true;
+    },
+    take() { const id = request; request = null; return id; },
+    wait(ms) {
+      return new Promise(resolve => {
+        if (request !== null || signal.aborted) return resolve();
+        const done = () => { clearTimeout(timer); signal.removeEventListener("abort", done); wake = null; resolve(); };
+        const timer = setTimeout(done, ms);
+        signal.addEventListener("abort", done, { once: true });
+        wake = done;
+      });
+    },
+  };
+}
+
 export async function runPersonalDropPresence(signal, clientId, {
   reader = () => readPersonalDropCount(fetch, signal),
   connector = () => connectPersonalDiscord(clientId, signal),
-  pause = ms => sleep(ms, undefined, { signal }),
+  checks = null,
+  pause = ms => checks ? checks.wait(ms) : sleep(ms, undefined, { signal }),
+  report = () => {},
   now = Date.now,
 } = {}) {
   let session = null, shown = 0, count = 0, lastVerified = null;
   try {
     while (!signal.aborted) {
+      const request = checks?.take() ?? null;
       let next = null;
       try { next = await reader(); } catch {}
       if (signal.aborted) break;
-      if (Number.isSafeInteger(next) && next >= 0 && next <= 1000) {
+      const verified = Number.isSafeInteger(next) && next >= 0 && next <= 1000;
+      if (verified) {
         count = next;
         lastVerified = now();
       } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
@@ -208,17 +234,22 @@ export async function runPersonalDropPresence(signal, clientId, {
       if (count > 0 && !session) {
         try { session = await connector(); } catch {}
       }
-      if (session && !signal.aborted && count !== shown) {
+      let unavailable = count > 0 && !session;
+      if (session && !signal.aborted && (count !== shown || (verified && request && count > 0))) {
         try {
           await session.setActivity(personalDropActivity(count));
           shown = count;
         } catch {
+          unavailable = true;
           session.close();
           session = null;
           shown = 0;
         }
       }
       if (session && count === 0) { session.close(); session = null; }
+      if (!signal.aborted) {
+        report({ request, state: !verified ? "unverified" : unavailable ? "discord-unavailable" : count > 0 ? "active" : "clear", count });
+      }
       try { await pause(POLL_MS); }
       catch (error) { if (error?.name !== "AbortError") throw error; }
     }

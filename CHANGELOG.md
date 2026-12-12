@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 - Manual personal Discord activity checks
+
+- Add a Settings toggle and an immediate check of verified stock and Discord activity acceptance without restarting the bot relay.
+
 ## 2026-12-11 - Restore Windows updater HTTPS compatibility
 
 - Keep modern system HTTPS defaults or require TLS 1.2 for GitHub release discovery and verified asset downloads in legacy Windows builds.
@@ -465,6 +469,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.11.4 | 2026-12-11 | Check Discord drop activity now
+
+Open the Windows app to check stock and confirm what Discord received.
+
+### Improvements
+
+- Turn on personal activity from Settings and check it without waiting for the next scheduled poll.
 
 ## 2026.12.11.3 | 2026-12-11 | Reliable Windows update checks
 

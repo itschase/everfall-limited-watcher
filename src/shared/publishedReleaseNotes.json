@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.11.4",
+    "title": "Check Discord drop activity now",
+    "summary": "Open the Windows app to check stock and confirm what Discord received.",
+    "date": "2026-12-11",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [
+      "Turn on personal activity from Settings and check it without waiting for the next scheduled poll."
+    ],
+    "fixes": []
+  },
+  {
     "version": "2026.12.11.3",
     "title": "Reliable Windows update checks",
     "summary": "The Windows tray can reach the official release feed on affected installations.",

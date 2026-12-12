@@ -69,7 +69,7 @@ internal sealed class RelayProcess : IDisposable
         try {
             Child = new Process();
             Child.StartInfo = new ProcessStartInfo {
-                FileName=FindNode(),Arguments="\""+script+"\"",WorkingDirectory=Path.GetDirectoryName(script),
+                FileName=FindNode(),Arguments="\""+script+"\""+(personalPresence?" --tray-stream":""),WorkingDirectory=Path.GetDirectoryName(script),
                 UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true,
             };
             Child.StartInfo.EnvironmentVariables.Remove("NODE_OPTIONS");
@@ -87,9 +87,24 @@ internal sealed class RelayProcess : IDisposable
             Child.Start();
             if (!AssignProcessToJobObject(job,Child.Handle)) throw new InvalidOperationException("Windows could not attach the relay to its parent.");
             Child.BeginOutputReadLine(); Child.BeginErrorReadLine();
-            UseSecret(credentialPath, b=> { var pipe=Child.StandardInput.BaseStream; pipe.Write(b,0,b.Length); pipe.Flush(); }, paired);
-            Child.StandardInput.Close();
+            UseSecret(credentialPath, b=> {
+                var pipe=Child.StandardInput.BaseStream;
+                pipe.Write(b,0,b.Length);
+                if(personalPresence) {
+                    var end=System.Text.Encoding.ASCII.GetBytes("END_CREDENTIALS\n");
+                    pipe.Write(end,0,end.Length);
+                }
+                pipe.Flush();
+            }, paired);
+            if(!personalPresence)Child.StandardInput.Close();
         } catch { Dispose(); throw; }
+    }
+    internal void RequestPersonalCheck(string id) {
+        if(Child==null||Child.HasExited||!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[0-9a-f]{32}\z"))
+            throw new InvalidOperationException();
+        var bytes=System.Text.Encoding.ASCII.GetBytes("CHECK_PERSONAL "+id+"\n");
+        var pipe=Child.StandardInput.BaseStream;
+        pipe.Write(bytes,0,bytes.Length);pipe.Flush();
     }
     public void Dispose() {
         if (job != IntPtr.Zero) { CloseHandle(job); job=IntPtr.Zero; }

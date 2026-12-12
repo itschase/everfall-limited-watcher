@@ -1,5 +1,5 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.3.1
+Version 1.3.2
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.
@@ -10,6 +10,7 @@ Discord drop activity in the tray menu. It shows a fire emoji and the count
 of currently offered limited vehicles, then decreases as they sell out.
 At zero it clears only this app's activity, not your custom status. No
 personal token, app setting changes or new Discord login are needed.
+Settings > Check now refreshes stock and reports whether Discord accepted it.
 
 INSTALL
 1. Install Node.js 22 or later (64-bit) in Program Files.
