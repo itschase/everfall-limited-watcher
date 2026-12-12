@@ -55,7 +55,17 @@ Signed-in members can see explicit recorded prices on in-stock cards and, where 
 3. Under **Widgets**, preview and explicitly deploy a live status widget. You can preview, refresh, move, or remove a tracked deployment.
 4. Under **Customizations**, optionally enable listing pins, widget pins, sticky placement, or Discord events. Saving settings does not send announcements, move widgets, or create events; enabled automation runs against verified state. Check permissions without sending anything.
 
-The usual channel permissions are **View Channel**, **Send Messages**, and **Embed Links**; widget inspection/sticky placement also needs **Read Message History**. Provide the applicable pin, event, or thread permissions only for features you enable. Role assignment requires a role the bot can manage, even when Discord permits mentioning an existing role the bot cannot assign. Optional pins, sticky mode, and event automation start disabled. Sticky placement has a 15-minute movement cooldown and does not listen to every Discord message in real time.
+The [guild invite](src/shared/discordInstall.ts) requests guild-install permissions for the complete feature set, including roles, events, threads and pins. What the bot can actually do depends on the destination channel, per-channel overrides, and role hierarchy. You do not need to grant Administrator to test a normal alert.
+
+| Feature | Additional access to check |
+| --- | --- |
+| Text, artwork, and links in an announcement | View Channel, Send Messages, Embed Links; Attach Files for uploads. |
+| Updating or moving a live widget | Read Message History and ability to post in the destination; thread permissions when applicable. |
+| Listing and widget pins | Pin Messages; the destination must support pinning. |
+| Active-listing events | Create Events or Manage Events, depending on the action. |
+| Member role toggling | Manage Roles and the bot's highest role above the selected role. Mentioning an existing role is a separate permission. |
+
+Pick **Use existing mention roles** to name roles your server already owns, or **Create and manage EF Limited** for a watcher-managed role. Existing roles can still be mention targets where Discord permits them even if the bot cannot assign them. Member toggles should only be exposed for roles the bot can actually manage. Start without role pings when testing. Optional pins, sticky mode, and event automation start disabled. Sticky placement checks during monitoring and has a 15-minute movement cooldown; it is not an instant message listener.
 
 | Command | What it does |
 | --- | --- |
@@ -93,7 +103,7 @@ In **Admin → Testing**, designate a Test server and open **Listing Event Simul
 There are two separate functions:
 
 - **Personal Discord activity** shows a fire-marked count such as **1 NEW LIMITED** or **3 NEW LIMITEDS** on the account signed into Discord Desktop on that PC. **Check now** refreshes verified stock from the main window. This does not replace a custom Discord status or use a personal user token. Personal activity is enabled for new installations and can be turned off without changing bot presence.
-- **Optional bot relay** keeps the bot's own activity in sync with the website. This is for the bot operator, uses authenticated pairing, and is not required for personal activity, stock checks, or channel alerts. The site also has a Cloudflare Gateway path for bot presence; bot profile activity and the optional richer channel card are not the same thing.
+- **Bot relay** keeps the bot's own activity in sync with the website using authenticated pairing. It does not power store checks or channel alerts. In the current 1.3.11 Windows application, the personal and bot cards are separate, but the tray uses the same relay process for both. On a fresh PC, that process does not start until the bot operator has configured this installation. The site also has a Cloudflare Gateway path for bot presence; bot profile activity and the optional richer channel card are not the same thing.
 
 The Activity editor has independent **In stock** and **Sold out** layouts, including each layout's text and two optional HTTPS buttons. Use quantity, bare-domain website/store variables, the singular/plural label, and verified timestamps. The elapsed timer can start at first detection or last verified check; live previews can be reset to defaults without publishing fake stock. After the last verified sellout, the configurable sold-out notice stays for **five hours by default** and remembers its expiry across app restarts. A new drop replaces it; a monitoring outage is not a sellout.
 
@@ -131,7 +141,7 @@ Install Node.js 24+ and npm. Clone [itschase/ef-limited](https://github.com/itsc
 
 ### 2. Register your Discord application
 
-In the Discord Developer Portal, create an application and bot. Copy the application/client ID and interaction public key, and identify the intended operator's Discord user ID. Under OAuth2, register the exact callback URL `<PUBLIC_ORIGIN>/auth/callback`; on a deployed HTTPS worker, register `<PUBLIC_ORIGIN>/interactions` for slash commands. The callback must exactly match the environment you are testing. Give the bot a separate token for staging and do not paste tokens into screenshots, issues, or README examples.
+In the Discord Developer Portal, create an application and bot. Copy the application/client ID and interaction public key, and identify the intended operator's Discord user ID. Under OAuth2, register the exact callback URL `<PUBLIC_ORIGIN>/auth/callback`; on a deployed HTTPS worker, register `<PUBLIC_ORIGIN>/interactions` for slash commands. The callback must exactly match the environment you are testing. Website sign-in requests `identify` and `guilds`; the separate guild install uses `bot` and `applications.commands`. Being signed into the website does not install the bot, and being a guild admin does not grant the website's master admin role. Give each test application its own token. Do not paste tokens into screenshots, issues, or README examples.
 
 | Configuration | Purpose |
 | --- | --- |
@@ -144,6 +154,8 @@ In the Discord Developer Portal, create an application and bot. Copy the applica
 | `CRON_SECRET` | Shared between the approved storefront runner and its corresponding Worker. Use a different secret for each environment. |
 | `GATEWAY_TOKEN` | Separate optional Windows bot-relay pairing secret. Not a personal Discord token. |
 | `DISCORD_STATUS_WEBHOOK_URL` | Optional secret for the bot's single-channel rich status card. Not needed for profile presence. |
+| `DISCORD_PROFILE_ACTIVITY_PAUSED` | Leave at `true` when using the Windows bot relay or when bot profile activity is not required. The Cloudflare Gateway is gated off unless explicitly configured to run. Personal Windows activity is independent. |
+| `EF_BOT_BANNER_ENABLED` | Optional bot-banner automation; enable after verifying your Discord app identity and generated artwork. This does not turn on drop announcements. |
 
 Use the configuration names in [.env.example](.env.example) and [the Worker](wrangler.toml). Set local values in your process environment. Keep the actual OAuth secret, bot token, runner secret, relay keys, and webhook URL out of Git and frontend code.
 
@@ -155,17 +167,32 @@ Use the configuration names in [.env.example](.env.example) and [the Worker](wra
 4. Build with `npm run build`, dry-run with `npm run check:worker`, and deploy to your designated environment. The Worker entrypoint and asset binding must include the Vite output under `dist/client`. Register slash commands from **Admin → Bot Control** after interactions are reachable.
 5. Sign in as the configured operator, install the bot in a test guild, set a test announcement channel, run **Check Permissions**, then test an alert and deploy/refresh a widget. A locally successful build does not verify callback settings, Discord role hierarchy, or event permissions.
 
+For a local-only build, use `npm run dev`; for a Cloudflare dry run, use `npm run check:worker`. Do not confuse either with an authorized deploy. For a self-hosted production rollout, make sure connected Workers Builds watches only the intended branch. Use a separately configured staging worker and a test guild for first-time previews.
+
 ### 4. Configure the store runner and verify the first check
 
 The [Scrapling workflow](.github/workflows/store-monitor.yml) shows the Python/Chromium dependencies and how it supplies the Worker URL and matching `CRON_SECRET`. For a fork, point its runner at your own origin rather than the checked-in production URL. Start with one manual run in the test environment. Verify the monitor result, the last successful check, and a listing in the archive before enabling recurring checks. Keep only one authoritative runner per environment.
 
 The scheduled Workflow can be delayed even when its cron is configured. The website's expected cadence is a presentation and status input, not a control over GitHub's schedule. The Cloudflare minute trigger wakes delivery/role/presence jobs and performs no additional storefront scan. Never use old availability to simulate a real sellout.
 
+### First-run acceptance checklist
+
+Use a test deployment and a test guild. These are success signals, not instructions to exercise production:
+
+| Surface | Verify before announcing readiness |
+| --- | --- |
+| Worker and SPA | Sign-out screens and direct route reloads serve the real app. `GET /health` shows expected bindings; this alone does not prove a successful store scan. |
+| Store state | Public status distinguishes the last attempt from the last successful verification. After a verified check, the current-vehicle-ID API reports `verified: true`. Do not interpret an unavailable or unverified result as zero stock. |
+| Discord delivery | A test alert lands once without role pings; an in-place widget refresh keeps the same tracked message. Check event creation only when enabled. |
+| Artifact parity | Preview and sent message resolve the same template and artwork. Check Widget Slot and Primary separately, and confirm old raw gallery order still works. |
+| Windows | With Discord Desktop open, test **Check now**, count changes, the separate sold-out layout, and expiry over an app restart. Test updating with the exact signed-off ZIP before declaring an updater change released. |
+| Error recovery | Check a stale or rejected fixture. Verify existing archive state remains and a retry does not produce an unrelated post. |
+
 ### 5. Install Windows Presence separately
 
-For a standard install, use the official Windows x64 ZIP, install 64-bit Node.js 22+ under Program Files, extract the whole ZIP to a writable directory, and keep the EXE beside `Runtime`. Open Discord Desktop and allow activity sharing. Use the main-window **Check now** to distinguish a verified stock result from an unavailable Discord connection. You do not need a personal Discord token. If first launch shows bot-relay setup and you only want personal activity, do not enter a bot token or provision a Worker secret for that purpose.
+For a standard install, use the official Windows x64 ZIP, install 64-bit Node.js 22+ under Program Files, extract the whole ZIP to a writable directory, and keep the EXE beside `Runtime`. Open Discord Desktop and allow activity sharing. Use the main-window **Check now** to distinguish a verified stock result from an unavailable Discord connection. You do not need a personal Discord token. If **Setup needed** remains on a fresh install, ask the operator who owns the bot to configure the installation. The current tray does not have an unpaired personal-only startup mode. Do not share a bot token or pairing secret as a workaround.
 
-Only operators running the optional bot relay should follow the [pairing and key-rotation guide](desktop/windows/README.md#pair-this-website). Verify the relay from a test scope before opting an installation in. Keep local `Data` when replacing files, and do not copy Windows-protected credentials from one account or PC as a way to transfer pairing.
+Only the bot operator should follow the [pairing and key-rotation guide](desktop/windows/README.md#pair-this-website). Verify the relay from a test scope before opting an installation in. Keep local `Data` when replacing files, and do not copy Windows-protected credentials from one account or PC as a way to transfer pairing.
 
 ## Advanced workflows and implementation
 
@@ -190,6 +217,18 @@ flowchart LR
 - **Artwork revisions.** The media archive and gallery ordering do not depend on widget selection. An explicit widget selection records a source slot/revision; one output URL identifies a crop revision so a cached Discord image cannot silently become a different image. Re-rendered gallery attachments, event artwork, the bot banner, and a single-image widget are separate placements. Preview a changed selection, then explicitly update tracked messages when required.
 - **Scoped Discord rendering.** Announcement templates can use tokens such as `{vehicle_name}`, `{short_description}`, `{features}`, and `{last_verified}`; widgets use values such as `{active_count}`, `{recent_releases}`, and `{last_successful_check}`. The [template variable catalog](src/shared/variables.ts) records supported scopes. Do not assume a Windows activity token works in the website template editor. Text is normalized, mentions are controlled, and payloads are checked against Discord limits.
 - **Recovery without reposting.** Use a scoped automation retry after resolving permissions, or refresh an existing deployment after adjusting presentation. A manual edit is not a fresh store observation. A Discord event test is separately published into the designated Test server and cannot confirm live store behavior.
+
+### Read-only signals versus actions
+
+| Endpoint or control | What it tells you or does |
+| --- | --- |
+| `GET /health` | Worker and binding check with monitor timing where available. It does not run a store scan. |
+| `GET /api/public/heartbeat` | Lightweight monitor heartbeat. Useful when diagnosing public status without loading all listing data. |
+| `GET /api/public/current-vehicle-ids?dropTiming=1` | Current verified stock signal for presence, with verification time and verified drop timing when available. A transport error is not sold out. |
+| `GET /api/public/bot-banner` | Last publication receipt/image when known. A missing confirmation is not proof that a composite couldn't be generated. |
+| **Check Permissions** | Inspects Discord readiness for a selected server without posting a test. |
+| **Update Deployed Messages** | Edits selected existing tracked Discord messages using saved configuration. Review scope before running; this is a write action. |
+| Protected `/cron` | Maintainer-managed runner entry point, not a health probe. Leave invocation to the configured runner or a deliberate test in an isolated environment. |
 
 ### Operations and usage
 
@@ -225,4 +264,4 @@ npm run check:worker
 - The [store monitor workflow](.github/workflows/store-monitor.yml) declares a seven-minute GitHub cron and skips without its secret. GitHub can delay scheduled runs. Other installations can use a separately configured runner. The public expected cadence is adjustable through Shared content, with a source fallback of 15 minutes; changing that display does not reschedule a runner. Avoid overlapping authoritative runners.
 - For bundled member release notes, edit the marked website section of [CHANGELOG.md](CHANGELOG.md) and run `npm run changelog:generate`. Commit both the source and its generated catalog. Use the next version rather than overwriting member release history.
 
-Read the [validation notes directory](docs/validation/) for scoped test evidence and operational follow-ups. UI foundations are adapted from [shadcn-admin](https://github.com/satnaing/shadcn-admin) (MIT); upstream attribution is separate from the EF Limited maintainer identity.
+Read the [validation notes directory](docs/validation/) for scoped test evidence and operational follow-ups. Use a visible source change and an exact release tag to distinguish fixes in source from fixes shipped to Windows. A GitHub repository rename does not rename storage buckets, Discord app IDs, Worker routes, or the installed Windows executable. UI foundations are adapted from [shadcn-admin](https://github.com/satnaing/shadcn-admin) (MIT); upstream attribution is separate from the EF Limited maintainer identity.
