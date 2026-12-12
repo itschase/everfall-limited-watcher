@@ -28,7 +28,7 @@ test("listing and details keep the new-drop badge through a sellout, without ref
     lastVerifiedAt: now, soldOutAt: now, lastHttpStatus: 200, readiness: "ready",
   };
   const client = new QueryClient();
-  const renderPage = (contents: ReactNode) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TooltipProvider, {}, contents)));
+  const renderPage = (contents: ReactNode) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TooltipProvider, { children: contents })));
   const renderers = [
     (listing: ListingItem) => renderPage(createElement(VehicleCard, { listing })),
     (listing: ListingItem) => renderPage(createElement(VehicleDetailCard, { listing, onClose: () => {} })),
