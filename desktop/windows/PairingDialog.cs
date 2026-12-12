@@ -168,7 +168,7 @@ internal static class PairingDialog {
                     if(form.IsDisposed)return;
                     updateStatus.Text=message;updateButton.Enabled=true;
                     if(apply) {
-                        if(!busy&&form.Enabled)form.Close();
+                        if(!busy&&form.Enabled)form.DialogResult=DialogResult.OK;
                         else updateStatus.Text="Verified update ready. It installs automatically when you close Settings.";
                     }
                 });

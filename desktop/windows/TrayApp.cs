@@ -608,7 +608,7 @@ internal static class TrayApp {
             bool clickedUpdate=false;
             PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),testPath,LegacyFile,form=>{
                 ((System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0]).PerformClick();
-                clickedUpdate=form.IsDisposed||!form.Visible;
+                clickedUpdate=form.DialogResult==System.Windows.Forms.DialogResult.OK;
                 if(!clickedUpdate)form.Close();
             },done=>done("Fixture verified.",true));
             if(!clickedUpdate)return 38;
