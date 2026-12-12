@@ -1,0 +1,41 @@
+name: Weekly Actions history cleanup
+
+on:
+  schedule:
+    - cron: '43 8 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview eligible runs without deleting them'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ef-limited-actions-history-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.repository == 'itschase/ef-limited' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check cleanup policy offline
+        run: node --test scripts/cleanup-actions-history.test.mjs
+      - name: Review or prune eligible pull-request CI runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLEANUP_DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/cleanup-actions-history.mjs
