@@ -1,16 +1,21 @@
 EF LIMITED PRESENCE FOR WINDOWS
 Version 1.3.11
 
-This optional tray app updates the EF Limited bot's Discord profile activity
-from the Watcher website. It does not send release alerts or run store checks.
+The tray app can show a personal Discord drop activity and can update the
+EF Limited bot's separate profile activity. It does not send announcements
+or run storefront checks.
 
 PERSONAL DISCORD ACTIVITY
 Personal Discord drop activity is on for fresh installations. Existing settings
 carry over. It shows the current verified count and links to EF Limited Watcher
 and Everfall Store with Discord Desktop open and activity sharing enabled.
 The count decreases as vehicles sell out.
-At zero it clears only this app's activity, not your custom status. No
-personal token, app setting changes or new Discord login are needed.
+After the last verified sellout, it shows the separate sold-out layout for
+five hours by default. Change Sold-out hours in the Activity editor; the
+original expiry survives a restart. After expiry, only this app's activity
+clears, not your Discord custom status. No personal Discord token is used.
+On a fresh PC, this version still needs bot-operator setup before its shared
+relay can run either activity. Do not share a bot token to bypass setup.
 Check now on the main window refreshes stock and reports whether Discord accepted it.
 
 Use Activity editor to preview templates and button links, then Save and
@@ -52,13 +57,17 @@ Discord token. Pair again to resume. Reset does not change Cloudflare.
 
 The app can launch hidden at sign-in via a Windows startup shortcut with
 --tray. Closing the window hides the app. Quit from its tray menu to stop
-presence only. It restarts quietly after three hours, waiting if a dialog\nor update is open. While the executable is open it asks Windows not to idle
+presence only. It restarts quietly after three hours, waiting if a dialog
+or update is open. While the executable is open it asks Windows not to idle
 sleep. The display can still sleep; shutdown and manual sleep still work.
 
 UPDATES
 Check for updates on the main window verifies, installs and reopens automatically.
 Launch and daily checks do the same. No tray action is required. Install
 waits for open dialogs to finish and never changes credentials or history.
+A binary using the old GitHub repository URL may reject the rename redirect.
+If that happens, quit the tray app and install the official ZIP manually,
+keeping Data. Do not disable the updater's digest checks.
 
 Source: https://github.com/itschase/ef-limited
 
