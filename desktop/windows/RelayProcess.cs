@@ -85,7 +85,7 @@ internal sealed class RelayProcess : IDisposable
         }
         try {
             Child = new Process();
-            Child.StartInfo = CreateStartInfo("\""+script+"\""+(personalPresence?" --tray-stream":""),Path.GetDirectoryName(script));
+            Child.StartInfo = CreateStartInfo("\""+script+"\""+" --tray-stream",Path.GetDirectoryName(script));
             Child.StartInfo.EnvironmentVariables.Remove("NODE_OPTIONS");
             Child.StartInfo.EnvironmentVariables.Remove("NODE_TLS_REJECT_UNAUTHORIZED");
             Child.StartInfo.EnvironmentVariables.Remove("NODE_EXTRA_CA_CERTS");
@@ -104,19 +104,21 @@ internal sealed class RelayProcess : IDisposable
             UseSecret(credentialPath, b=> {
                 var pipe=Child.StandardInput.BaseStream;
                 pipe.Write(b,0,b.Length);
-                if(personalPresence) {
-                    var end=System.Text.Encoding.ASCII.GetBytes("END_CREDENTIALS\n");
-                    pipe.Write(end,0,end.Length);
-                }
+                var end=System.Text.Encoding.ASCII.GetBytes("END_CREDENTIALS\n");
+                pipe.Write(end,0,end.Length);
                 pipe.Flush();
             }, paired);
-            if(!personalPresence)Child.StandardInput.Close();
         } catch { Dispose(); throw; }
     }
     internal void RequestPersonalCheck(string id) {
         if(Child==null||Child.HasExited||!System.Text.RegularExpressions.Regex.IsMatch(id,@"\A[0-9a-f]{32}\z"))
             throw new InvalidOperationException();
-        var bytes=System.Text.Encoding.ASCII.GetBytes("CHECK_PERSONAL "+id+"\n");
+        WriteControl("CHECK_PERSONAL "+id);
+    }
+    internal void SetPersonalActivity(bool enabled) { WriteControl(enabled?"PERSONAL_ACTIVITY on":"PERSONAL_ACTIVITY off"); }
+    void WriteControl(string command) {
+        if(Child==null||Child.HasExited)throw new InvalidOperationException();
+        var bytes=System.Text.Encoding.ASCII.GetBytes(command+"\n");
         var pipe=Child.StandardInput.BaseStream;
         pipe.Write(bytes,0,bytes.Length);pipe.Flush();
     }

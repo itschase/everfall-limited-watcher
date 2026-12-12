@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { personalDropActivity, personalSoldOutActivity, SOLD_OUT_HOLD_MS, readPersonalDropSnapshot, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+import { personalDropActivity, personalSoldOutActivity, SOLD_OUT_HOLD_MS, readPersonalDropSnapshot, readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence, createPersonalCheckQueue, createPersonalPresenceControl } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -363,4 +363,84 @@ test("the sold-out layout has independent text, type and HTTPS buttons", () => {
   assert.equal(sold.timestamps.start,Math.floor((now-60_000)/1000));
   assert.equal(personalSoldOutActivity({at:now-1,count:1},{...layout,soldOut:{...layout.soldOut,watcherButton:false}},now).buttons,undefined);
   assert.equal(personalSoldOutActivity({at:now-1,count:1},{...layout,soldOut:{...layout.soldOut,watcherUrl:"http://alerts.example.com/"}},now).details,"Limited Sold Out!");
+});
+
+test("rapid personal off/on drains old IPC before enabling, and preserves an immediate check", async () => {
+  const parent = new AbortController();
+  const generations = [];
+  const control = createPersonalPresenceControl({
+    signal: parent.signal, clientId: BOT_ID,
+    run(signal, clientId, { checks }) {
+      assert.equal(clientId, BOT_ID);
+      return new Promise(resolve => generations.push({ signal, checks, resolve }));
+    },
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const firstRequest = "c".repeat(32), nextRequest = "d".repeat(32);
+  control.setEnabled(true);
+  assert.equal(control.check(firstRequest), true);
+  await settle();
+  assert.equal(generations[0].checks.take(), firstRequest);
+  control.setEnabled(false);
+  assert.equal(generations[0].signal.aborted, true);
+  assert.equal(control.check(nextRequest), false);
+  control.setEnabled(true);
+  assert.equal(control.check(nextRequest), true);
+  assert.equal(control.check(firstRequest), false);
+  await settle();
+  assert.equal(generations.length, 1, "never overlap old and new IPC generations");
+  generations[0].resolve();
+  await settle();
+  assert.equal(generations.length, 2);
+  assert.equal(generations[1].checks.take(), nextRequest);
+  assert.equal(parent.signal.aborted, false, "the bot relay lifetime is separate");
+  control.setEnabled(true);
+  await settle();
+  assert.equal(generations.length, 2, "duplicate enable is idempotent");
+  const closing = control.close();
+  assert.equal(generations[1].signal.aborted, true);
+  generations[1].resolve();
+  await closing;
+  assert.equal(control.check(nextRequest), false);
+});
+
+test("unverified startup never publishes a guess; bounded retries recover stock and Discord", async () => {
+  const stop = new AbortController();
+  const samples = [null, null, null, null, 1, 1, 1];
+  const attempts = [], reports = [], delays = [];
+  let connections = 0;
+  await runPersonalDropPresence(stop.signal, BOT_ID, {
+    reader: async () => samples.shift(),
+    connector: async () => {
+      const attempt = ++connections;
+      return {
+        setActivity: async activity => {
+          attempts.push(activity?.details);
+          if (attempt === 1) throw new Error("temporary Discord rejection");
+        },
+        close() {},
+      };
+    },
+    report: result => reports.push(result.state),
+    pause: async ms => { delays.push(ms); if (!samples.length) stop.abort(); },
+  });
+  assert.deepEqual(reports, ["unverified", "unverified", "unverified", "unverified", "discord-unavailable", "active", "active"]);
+  assert.deepEqual(attempts, ["\u{1F525} 1 NEW LIMITED", "\u{1F525} 1 NEW LIMITED"]);
+  assert.deepEqual(delays, [5000, 15000, 30000, POLL_MS, 5000, POLL_MS, POLL_MS]);
+});
+
+test("a one-off Discord failure retries quickly and returns to ordinary polling", async () => {
+  const stop = new AbortController();
+  const samples = [1, 1, 1];
+  const report = [], delays = [];
+  let connect = 0;
+  await runPersonalDropPresence(stop.signal, BOT_ID, {
+    reader: async () => samples.shift(),
+    connector: async () => ({ setActivity: ++connect === 1
+      ? async () => { throw new Error("IPC unavailable"); } : async () => {}, close() {} }),
+    report: result => report.push(result.state),
+    pause: async ms => { delays.push(ms); if (!samples.length) stop.abort(); },
+  });
+  assert.deepEqual(report, ["discord-unavailable", "active", "active"]);
+  assert.deepEqual(delays, [5000, POLL_MS, POLL_MS]);
 });

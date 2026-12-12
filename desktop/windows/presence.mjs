@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { createInterface } from "node:readline";
-import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence, createPersonalPresenceControl } from "./watcher-activity.mjs";
 
 async function readPersonalLayout() {
   const folder = process.env.EF_PRESENCE_STATE_DIR;
@@ -210,72 +210,80 @@ async function main() {
   const controller = new AbortController();
   process.once("SIGINT", () => controller.abort());
   process.once("SIGTERM", () => controller.abort());
-  const personalChecks = createPersonalCheckQueue(controller.signal);
+  const report = (kind, data = {}) => {
+    if (process.env.EF_PRESENCE_TRAY === "1") console.log(JSON.stringify({ kind, at: Date.now(), ...data }));
+  };
+  const personal = createPersonalPresenceControl({
+    signal: controller.signal, clientId: BOT_ID,
+    run: async (signal, clientId, options) => {
+      const initialSellout = await readPersonalSellout().catch(() => null);
+      return runPersonalDropPresence(signal, clientId, { ...options, layout: readPersonalLayout, initialSellout,
+        saveSellout: savePersonalSellout, report: data => report("personal-drop", data) });
+    },
+    onError: () => report("personal-drop", { request: null, state: "unverified", count: 0 }),
+  });
+  personal.setEnabled(process.env.EF_PRESENCE_PERSONAL === "1");
   if (commands) {
     (async () => {
       try { for await (const line of { [Symbol.asyncIterator]: () => commands }) {
         const id = /^CHECK_PERSONAL ([0-9a-f]{32})$/.exec(line)?.[1];
-        if (id) personalChecks.submit(id);
+        if (id) personal.check(id);
+        if (line === "PERSONAL_ACTIVITY on") personal.setEnabled(true);
+        if (line === "PERSONAL_ACTIVITY off") personal.setEnabled(false);
       } } finally { controller.abort(); }
     })().catch(() => {});
   }
-  const report = (kind, data = {}) => {
-    if (process.env.EF_PRESENCE_TRAY === "1") console.log(JSON.stringify({ kind, at: Date.now(), ...data }));
-  };
-  // An upgraded installation never falls back to signing with the bot token.
-  if (key) {
-    for (let attempts = 0; !controller.signal.aborted; attempts++) {
-      try { await checkWebsitePairing(key); report("paired"); break; }
-      catch (error) {
-        if (error instanceof PairingRejected) { report("pairing-rejected"); terminal?.close(); return 3; }
-        report("website-error");
-        try { await sleep(Math.min(600_000, POLL_MS * (2 ** Math.min(attempts, 3))), undefined, { signal: controller.signal }); }
-        catch { terminal?.close(); return 0; }
+  let syncing;
+  try {
+    // An upgraded installation never falls back to signing with the bot token.
+    if (key) {
+      for (let attempts = 0; !controller.signal.aborted; attempts++) {
+        try { await checkWebsitePairing(key); report("paired"); break; }
+        catch (error) {
+          if (error instanceof PairingRejected) { report("pairing-rejected"); terminal?.close(); return 3; }
+          report("website-error");
+          try { await sleep(Math.min(600_000, POLL_MS * (2 ** Math.min(attempts, 3))), undefined, { signal: controller.signal }); }
+          catch { terminal?.close(); return 0; }
+        }
       }
     }
-  }
-  const onPresence = (payload) => {
-    report("sent", { status: payload.status, activity: payload.activities[0] ?? null });
-    try { writeFileSync(process.env.EF_PRESENCE_STATE_DIR ? joinPath(process.env.EF_PRESENCE_STATE_DIR, "last-presence-send.json") : new URL("./last-presence-send.json", import.meta.url), JSON.stringify({
-      at: Date.now(), status: payload.status, activity: payload.activities[0] ?? null,
-    })); } catch {}
-  };
-  const activityFeed = createActivityFeed({ reader: async () => {
-    try { return await readWebsitePresence(key ?? token, fetch, Date.now(), lastCheck => report("website", { lastCheck }), key !== undefined); }
-    catch (error) { report(error instanceof PairingRejected ? "pairing-rejected" : "website-error"); throw error; }
-  }, notify: console.log });
-  const syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
-  const personal = process.env.EF_PRESENCE_PERSONAL === "1"
-    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, layout: readPersonalLayout, initialSellout: await readPersonalSellout().catch(() => null),
-      saveSellout: savePersonalSellout, report: data => report("personal-drop", data) }).catch(() => {})
-    : Promise.resolve();
-  try {
-  let resume = null, attempts = 0;
-  while (!controller.signal.aborted) {
-    report("connecting");
-    const outcome = await runSession(token, resume, { signal: controller.signal, activityFeed, onPresence,
-      notify: message => { report("connected"); console.log(message); },
-    });
-    if (outcome.reason === "stop") break;
-    if (outcome.reason === "identity" || outcome.reason === "fatal") {
-      console.error(outcome.reason === "identity" ? "Wrong bot. Use Update EF Limited Token." :
-        outcome.code === 4004 ? "Discord rejected the saved token. Use Update EF Limited Token." :
-        "Discord refused this Gateway session (code " + outcome.code + "). Stopped rather than repeatedly reconnecting.");
-      return 2;
+    const onPresence = (payload) => {
+      report("sent", { status: payload.status, activity: payload.activities[0] ?? null });
+      try { writeFileSync(process.env.EF_PRESENCE_STATE_DIR ? joinPath(process.env.EF_PRESENCE_STATE_DIR, "last-presence-send.json") : new URL("./last-presence-send.json", import.meta.url), JSON.stringify({
+        at: Date.now(), status: payload.status, activity: payload.activities[0] ?? null,
+      })); } catch {}
+    };
+    const activityFeed = createActivityFeed({ reader: async () => {
+      try { return await readWebsitePresence(key ?? token, fetch, Date.now(), lastCheck => report("website", { lastCheck }), key !== undefined); }
+      catch (error) { report(error instanceof PairingRejected ? "pairing-rejected" : "website-error"); throw error; }
+    }, notify: console.log });
+    syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
+    let resume = null, attempts = 0;
+    while (!controller.signal.aborted) {
+      report("connecting");
+      const outcome = await runSession(token, resume, { signal: controller.signal, activityFeed, onPresence,
+        notify: message => { report("connected"); console.log(message); },
+      });
+      if (outcome.reason === "stop") break;
+      if (outcome.reason === "identity" || outcome.reason === "fatal") {
+        console.error(outcome.reason === "identity" ? "Wrong bot. Use Update EF Limited Token." :
+          outcome.code === 4004 ? "Discord rejected the saved token. Use Update EF Limited Token." :
+          "Discord refused this Gateway session (code " + outcome.code + "). Stopped rather than repeatedly reconnecting.");
+        return 2;
+      }
+      report("retrying");
+      resume = outcome.resume;
+      attempts = outcome.ready ? 0 : Math.min(attempts + 1, 6);
+      const delay = Math.min(60_000, (outcome.code === 4008 ? 30_000 : 1000) * 2 ** attempts + Math.random() * 1500);
+      console.log("Discord connection dropped. Retrying in " + Math.ceil(delay / 1000) + "s.");
+      try { await sleep(delay, undefined, { signal: controller.signal }); }
+      catch (err) { if (err?.name !== "AbortError") throw err; }
     }
-    report("retrying");
-    resume = outcome.resume;
-    attempts = outcome.ready ? 0 : Math.min(attempts + 1, 6);
-    const delay = Math.min(60_000, (outcome.code === 4008 ? 30_000 : 1000) * 2 ** attempts + Math.random() * 1500);
-    console.log("Discord connection dropped. Retrying in " + Math.ceil(delay / 1000) + "s.");
-    try { await sleep(delay, undefined, { signal: controller.signal }); }
-    catch (err) { if (err?.name !== "AbortError") throw err; }
-  }
-  return 0;
+    return 0;
   } finally {
     controller.abort();
     terminal?.close();
-    await Promise.all([syncing, personal]);
+    await Promise.all([syncing, personal.close()]);
   }
 }
 
