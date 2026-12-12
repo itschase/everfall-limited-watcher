@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 - Restore Windows updater HTTPS compatibility
+
+- Keep modern system HTTPS defaults or require TLS 1.2 for GitHub release discovery and verified asset downloads in legacy Windows builds.
+
 ## 2026-12-11 - Personal drop activity on Windows
 
 - Derive an opt-in personal Discord activity from verified available IDs; leave the account custom status and bot activity unchanged. Coalesce tray history writes, restart the tray after three hours, and automatically apply verified updates at launch.
@@ -461,6 +465,14 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.11.3 | 2026-12-11 | Reliable Windows update checks
+
+The Windows tray can reach the official release feed on affected installations.
+
+### Fixes
+
+- Use a current secure connection for checking and downloading verified updates.
 
 ## 2026.12.11.2 | 2026-12-11 | Personal drop activity on Windows
 

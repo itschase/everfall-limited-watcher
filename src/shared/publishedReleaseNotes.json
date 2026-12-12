@@ -1,5 +1,18 @@
 [
   {
+    "version": "2026.12.11.3",
+    "title": "Reliable Windows update checks",
+    "summary": "The Windows tray can reach the official release feed on affected installations.",
+    "date": "2026-12-11",
+    "published": true,
+    "highlights": [],
+    "additions": [],
+    "improvements": [],
+    "fixes": [
+      "Use a current secure connection for checking and downloading verified updates."
+    ]
+  },
+  {
     "version": "2026.12.11.2",
     "title": "Personal drop activity on Windows",
     "summary": "The Windows tray can show the number of new limited vehicles on your Discord profile.",
