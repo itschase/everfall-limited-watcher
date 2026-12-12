@@ -60,6 +60,6 @@ Check for updates on the main window verifies, installs and reopens automaticall
 Launch and daily checks do the same. No tray action is required. Install
 waits for open dialogs to finish and never changes credentials or history.
 
-Source: https://github.com/itschase/everfall-limited-watcher
+Source: https://github.com/itschase/ef-limited
 
 The Activity editor has separate In stock and Sold out layouts. Save independent text and up to two HTTPS buttons for each state. The sold-out duration and existing in-stock layout are preserved.

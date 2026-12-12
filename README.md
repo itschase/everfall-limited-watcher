@@ -1,214 +1,146 @@
-# Everfall Limited Watcher
+# EF Limited
 
-A Cloudflare Workers + React (`shadcn-admin` dark UI) web platform and Discord bot that monitors the Everfall Community **Limited Cars** store, tracks verified listing history (`In Stock` / `Sold Out`), archives vehicle gallery images, and delivers structured Discord Components v2 alerts with optional role mentions.
+**Know when Everfall's limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
 
-[Open Everfall Limited Watcher](https://everfall-limited-watcher.itschase.workers.dev/)
+[Live site](https://everfall-limited-watcher.itschase.workers.dev/) · [Features](https://everfall-limited-watcher.itschase.workers.dev/features) · [Vehicle archive](https://everfall-limited-watcher.itschase.workers.dev/history) · [Windows downloads](https://github.com/itschase/ef-limited/releases) · [Changelog](CHANGELOG.md)
 
-The purpose is to keep limited vehicle releases visible in one preserved archive and in the Discord servers that follow them. Blocked or inconclusive store responses preserve verified history rather than confirming sell-outs. This is an independent community utility, not an official Everfall or Tebex service.
+EF Limited, also known as Everfall Limited Watcher, follows the Everfall Community Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with Everfall or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
 
-## Usage
+## Start here
 
-### Visitors
-
-Browse the homepage, inspect vehicle details and galleries, and sign in with Discord to access the complete history list. A direct `/history/{packageId}` link opens the expanded vehicle listing; its close/back control returns to the archive. Widget links point to the live store while active and the permanent history record after sell-out.
-
-### Server managers
-
-1. Select **Add to Discord**, then sign in using an account with **Manage Server** or Administrator permission for the server.
-2. Open **Dashboard**, expand your server, and use **Channel & Roles** to select the notification channel and optional mention roles. Saving settings does not publish messages.
-3. Use **Widgets** to preview and explicitly deploy a live status widget. Existing deployments support refresh, template changes, moving, and removal.
-4. Use **Customizations** to opt into listing pins, widget pins, sticky placement, and active-listing Discord events. Preferences take effect during successful authoritative monitoring, rather than sending messages or creating events when saved.
-
-The destination channel needs **View Channel**, **Send Messages**, and **Embed Links**. Widget inspection/sticky mode also needs **Read Message History**; pinning needs the applicable **Pin Messages** permission, and events need relevant **Create Events / Manage Events** permissions. Thread destinations require corresponding thread permissions. Permission and synchronization errors appear in the dashboard.
-
-Sticky mode checks during monitoring with a 15-minute movement cooldown; it is not an instant Gateway listener. Events reuse one tracked event while listings remain active, with independent sold-out cleanup. New listing pinning, widget pinning, sticky mode, and event creation default to disabled.
-
-| Discord command | Purpose |
+| If you want to… | Start with… |
 | --- | --- |
-| `/setup <#channel>` | Configure the notification channel. |
-| `/widget` | Privately preview and confirm widget deployment. |
-| `/add-role <@role>` | Add an alert mention role. |
-| `/remove-role <@role>` | Remove an alert mention role. |
-| `/check` | Request a store check, subject to monitoring safeguards. |
-| `/help` | Show server configuration and interactive controls. |
+| See the latest releases | Open the home page. It shows the three most recent vehicles; **View All Vehicles** opens the archive. |
+| Find a past drop or its original photos | Sign in with Discord and open **Drop History**. Search, filter by availability, or share a vehicle's permanent `/history/{packageId}` link. |
+| Receive new-drop alerts | Install the bot, choose an announcement channel, and optionally configure mention roles. |
+| Keep one Discord message up to date | Preview and deploy a **Live Status** widget. It is separate from individual drop announcements. |
+| Show drops on your own Discord profile | Install [EF Limited Presence for Windows](desktop/windows/README.md) and open Discord Desktop. |
+| Customize the web site or Discord output | Use the master administrator's Pages, Embeds, Images, and Bot Control tools. |
 
-Configuration commands enforce server-management permissions. Test notifications are restricted to servers explicitly designated as test environments and do not mention roles by default.
+## From the store to the archive
 
-### Administrators
+1. **Verify the storefront.** A monitoring run checks the Limited Cars category and resolves listing details where available. The scheduled Python/Scrapling runner sends results to the Worker. The Worker-minute trigger handles background work, not storefront scraping.
+2. **Normalize what the store actually says.** The package ID identifies a vehicle even if its title changes. Structured price data and the full listing body take precedence where available. Listing copy is reduced to a readable summary, while delivery notes and trading restrictions are shown separately. The parser does not guess a price from unrelated numbers or infer a feature just because a marketing phrase resembles it.
+3. **Record a verified change.** A new verified package becomes a new listing. A verified checkout/availability change can move an existing listing to Sold Out. A blocked, partial, or otherwise inconclusive scan is not evidence of a sellout; the last confirmed status and check time are preserved.
+4. **Archive and deliver.** Photos are archived separately from listing metadata. Eligible servers receive new-drop announcements; later verified scans edit tracked messages and widgets in place instead of creating another alert. Failed deliveries and uncertain stock observations are handled separately.
+5. **Keep the history.** Sold-out entries remain browsable. The active store link can give way to the permanent archive record; the last recorded price is history, not a checkout quote.
 
-Signed-in members can open **Changelog** from dashboard navigation or their account menu to read versioned, member-friendly release notes. Administrators can use **Admin → Release Notes** to add a version, edit its introduction and Highlights/New additions/Improvements/Fixes, preview the member view, and save it as a draft or publish it. Unpublished drafts are visible only to administrators; updating one version preserves the others. Keep the public wording focused on member benefits rather than internal tools or hosting details.
+### How descriptions and badges are normalized
 
-The configured master administrator can manage the bot, servers, monitoring, deliveries, embeds, vehicle metadata, images, and public content. **Admin → Pages** edits Shared content, Home, Features, About, Privacy Policy, and Terms of Service through structured controls rather than arbitrary HTML.
+Automatic badges come from source evidence, not from the package name or a generic list of selling points. The leading badge order is **Quantity Limited → Custom Sound → Customizations → Livery Options**, when each applies. Quantity Limited has its own prominent style. Counts carry their qualifiers (for example, **45+ Customizations**); the app does not substitute one model's livery count for another's. A negated feature, ambiguous count, or missing price should not turn into a positive claim.
 
-Pages supports independent hero/badge visibility, intentional blank badge text, visual Lucide/no-icon selection, cards, button destinations, section ordering/duplication/removal/reset, and layout presets. Additional paragraph/CTA sections appear after built-in content. Every legal clause is editable; the published document must retain its heading, visible clauses and contact information. Desktop/Tablet/Mobile previews render shared public components at 1280/768/375px.
+For example, **Monalisa** and **LSR** can both show Quantity Limited, Custom Sound, and 45+ Customizations, while showing **6 Livery Options** and **5 Livery Options** respectively. The short description remains separate from instructions about garage delivery or trading. Admin metadata overrides take priority over automatic extraction. A later scrape that omits a confirmed price does not erase it.
 
-Non-legal edits autosave after a short debounce and on text-field blur, with Unsaved/Saving/Saved/failed feedback. Manual Save, retry, and Discard Unsaved remain available, and each page saves independently. The **Scheduled Store Check** setting changes only the public indicator; it does not change actual monitoring cadence or verification logic.
+Signed-in members can see explicit recorded prices on in-stock cards and, where recorded, in archived vehicle details. Anonymous/shared responses omit structured prices; sold-out summary cards do not advertise them. A blank price means no verified price is available.
 
-**Privacy Policy** and **Terms of Service** stay as local unsaved edits until **Review & publish** and **Publish document** are used. Their previews use the complete published renderer; no legal paragraphs are appended outside the editor. Documents support up to 24 sections and 12,000 characters per clause, with server validation before saving. Existing custom wording is preserved during migration; reset a document explicitly to adopt the full replacement defaults. Browser drafts are not durable revision history: publish or discard before leaving.
+### What happens in common situations?
 
-**Shared content** controls the public footer, creator-section visibility and History/Server Manager/Changelog introductions. **Features → Buttons & additional sections → Additional page text** exposes previously fixed headings and paragraphs. Optional text can stay empty after saving. A GitHub noreply address is displayed as identity information, never as a working mailto inbox; configure a usable contact URL or deliverable contact email.
+| Situation | Expected behavior |
+| --- | --- |
+| Two or three cars arrive in a single verified check | Each vehicle retains its own page and announcement. The release artwork can represent up to three vehicles from that batch. |
+| One of several active cars sells out | Its tracked announcement changes to Sold Out without pinging roles again. The live widget reflects the remaining stock; Windows presence reduces its count. |
+| The last active vehicle sells out | The archive stays available. The live widget shows no active stock, and personal presence can switch to its separate sold-out layout for the configured duration. |
+| The store is blocked or times out | Preserve last verified stock and don't send false sold-out edits. A stale monitoring indicator is not a new stock result. |
+| A Discord message was deleted or the bot lost permission | Check the dashboard and destination permissions before redeploying. Retrying a tracked automation is not a new release or a new store scrape. |
+| A new photo should appear on widgets but not reorder the gallery | Choose **Set Widget**, then refresh the tracked messages that should use it. Primary and gallery order remain independent. |
 
-The [D1 efficiency plan](design-plans/2026-11-28-d1-efficiency-review.md) records source findings, measurement scenarios and optimization priorities. Broader SQL, caching, draft-history and publication-concurrency work remains planned.
+## Discord setup
 
-### Simulate a listing event
+1. Use **Add to Discord** and authorize the bot for the target server.
+2. Sign in to the website with **Manage Server** or **Administrator** access. In **Dashboard → Channel & Roles**, choose the announcement channel and optional mention roles.
+3. Under **Widgets**, preview and explicitly deploy a live status widget. You can preview, refresh, move, or remove a tracked deployment.
+4. Under **Customizations**, optionally enable listing pins, widget pins, sticky placement, or Discord events. Saving settings does not send announcements, move widgets, or create events; enabled automation runs against verified state. Check permissions without sending anything.
 
-In **Admin → Testing**, mark the intended server **Test**, then use **Listing Event Simulator**:
+The usual channel permissions are **View Channel**, **Send Messages**, and **Embed Links**; widget inspection/sticky placement also needs **Read Message History**. Provide the applicable pin, event, or thread permissions only for features you enable. Role assignment requires a role the bot can manage, even when Discord permits mentioning an existing role the bot cannot assign. Optional pins, sticky mode, and event automation start disabled. Sticky placement has a 15-minute movement cooldown and does not listen to every Discord message in real time.
 
-1. Select the Test server, a maximum of **1, 2, or 3 vehicles**, and an event lifetime of **1–60 minutes**.
-2. Select **Generate Event Preview** to review the cover and simplified vehicle-name description. Current listings are preferred; archived vehicles are used as clearly labeled samples when necessary.
-3. Optionally enable **Repeat archived samples to fill all slots** to exercise a three-column composite even with fewer than three distinct archived vehicles.
-4. Select **Deploy Test Event** and confirm the target and lifetime. This creates a real, clearly labeled Discord event in the selected Test server.
-5. Use **Open Discord Event**, **Reload Status**, or **End Test Event Now** as needed. Discord's scheduled end time ends it automatically after the selected lifetime, independently of store monitoring.
+| Command | What it does |
+| --- | --- |
+| `/setup <#channel>` | Select the notification channel. |
+| `/widget` | Preview and confirm a live status widget privately. |
+| `/add-role <@role>` / `/remove-role <@role>` | Change alert mention roles. |
+| `/check` | Request a store check, subject to safeguards. |
+| `/help` | Show configuration and available controls. |
 
-Events need Create/Manage Events permissions; an alert channel is not required. Only one tracked test event can be active per server. Test events never change real availability, sent-alert history, automatic event tracking, role mentions, or server customization settings. Production servers are blocked by the API, and interrupted deployment retries reuse tracked state to reduce duplicates.
+### Templates, widgets, and artwork
 
-## Repository Structure
+Edit **In Stock**, **Sold Out**, and **Live Status** independently. Use the previews to check text, conditional sections, variables, colors, emoji, buttons, and gallery choice before saving. Announcement templates use Discord Components V2. Use **Update Deployed Messages** when you want saved design changes reflected on existing tracked messages now; it is an in-place, separately initiated action, not another announcement. Refreshed announcement footers show the edit date and time rather than an “Embed Refreshed” label.
 
-```text
-Everfall-Limited-Watcher/
-├─ .github/workflows/deploy.yml   # CI verification + staging & master/main deploy
-├─ index.html                     # Vite SPA root document
-├─ vite.config.ts                 # Vite + React + Tailwind CSS v4 build -> dist/client
-├─ wrangler.toml                  # Cloudflare Workers production + [env.staging] config
-├─ AGENTS.md                      # Permanent UI, dual-runtime & privacy policy standards
-├─ src/
-│  ├─ worker.ts                   # Cloudflare entrypoint + bundled WebP Wasm initialization
-│  ├─ index.ts                    # Shared fetch and scheduled handlers
-│  ├─ server.ts                   # Node.js preview/runtime wrapper (Vite + local D1)
-│  ├─ localD1.ts                  # Side-effect-free Node SQLite adapter for preview/tests
-│  ├─ serverAutomation.ts         # Optional listing pins, sticky widgets, and tracked events
-│  ├─ eventImage.ts                # Server-side listing event cover composites
-│  ├─ api.ts                      # Typed JSON REST APIs (/api/*)
-│  ├─ admin.ts                    # Discord OAuth2, HMAC sessions & legacy handlers
-│  ├─ commands.ts                 # Ed25519 Discord slash commands & interactions
-│  ├─ scraper.ts                  # Tebex Limited Cars scraper, archiver & dispatcher
-│  ├─ discord.ts                  # Discord REST fetch with HTTP 429 retry handling
-│  ├─ kv.ts                       # D1 storage helpers and legacy KV imports
-│  └─ web/                        # React + shadcn/ui + TanStack Router/Query UI
-│     ├─ components/              # ui/, layout/ (PublicLayout, AppShell), VehicleCard
-│     ├─ features/                # homepage/, history/, dashboard/, legal/, admin/
-│     ├─ lib/                     # api.ts & utils.ts
-│     ├─ router.tsx               # Public, Legal, User & Admin routes
-│     └─ main.tsx                 # React entrypoint
-```
+| Gallery mode | What gets shown |
+| --- | --- |
+| **All Gallery Images** | The listing's archived gallery, within Discord's image limits. A live widget uses the featured listing's gallery. |
+| **Primary Image** | The actual primary archive slot (slot 0), not another slot re-labelled as primary. |
+| **Widget Slot** | One widget image. **Set Widget** makes an independent selection; the dedicated 960×540 rendition uses a centered **40% zoom** and leaves the original and gallery order untouched. |
+| **Custom Slot Only** | The explicitly selected archive slot. |
+| **Generated Banner** | The composed artwork for a release batch, not an alias for the widget photo. |
+| **Text Only (No Images)** | No gallery image. |
 
-## Development & Build Commands
+A gallery mode can be set separately for in-stock, sold-out, and live status templates. Sold-out output defaults to a single widget image rather than repeating the whole gallery; All Gallery Images is still an explicit choice. Administrators can choose which incoming media slot becomes the default Widget Slot for future listings without changing the Primary Image setting.
 
-Use **Node.js 24 or newer** because the local adapter uses `node:sqlite`. Run `npm ci`, then `npm run dev`, and open `http://localhost:3000`. Set environment variables before launching; `.env` is ignored by Git but is not automatically loaded by the Node server. Public preview pages work without Discord credentials; authenticated features require a configured Discord application.
+Discord event covers and the optional bot profile banner use the release artwork renderer. A simultaneous verified batch can contain up to three vehicles. The bot banner is retained until the next release replaces it, rather than being cleared when stock sells out. Discord acceptance depends on configuration and successful upload; a generated preview is not proof the remote banner changed. The configured artwork source can be previewed before an administrator refreshes existing placements.
 
-- `npm run dev` — Starts the Node preview server on `http://0.0.0.0:3000` with Vite middleware, local SQLite D1, and in-memory compatibility bindings.
-- `npm run lint` — Runs `tsc --noEmit` across the frontend and Worker backend.
-- `npm test` — Runs storage, presentation, authorization, image, and mocked Discord regression tests.
-- `npm run build` — Builds the Vite SPA into `dist/client/` and verifies TypeScript compilation.
-- `npm run check:worker` — Dry-runs Worker/Wasm bundling after the frontend build.
-- `npm start` — Starts the Node server; set `NODE_ENV=production` to serve the compiled frontend.
+### Test without alerting production servers
 
-Both `package-lock.json` and `bun.lock` must be updated when dependencies change. GitHub Actions uses `npm ci`; Bun-based Cloudflare builds use `bun install --frozen-lockfile`. A stale Bun lockfile fails deployment even when npm installation succeeds.
+In **Admin → Testing**, designate a Test server and open **Listing Event Simulator**. Choose up to three vehicles and a lifetime from 1–60 minutes, then generate a preview. Archived samples are labelled; they can be repeated to check three-column layout. **Deploy Test Event** creates a real, labelled, time-limited event only in the selected test server. It does not alter stock, production event tracking, or role mentions. You can check its state or end it early. Changed settings and expired previews require a new preview. Test notification permissions and Discord delivery are still checked.
 
-Use the Bun version recorded in `.bun-version` (the version used to reproduce the reported Cloudflare build). Keep `tsx` in runtime `dependencies`, since `start` and release generation use it. After changing dependencies or moving a package between groups, regenerate with `bun install` and `npm install --package-lock-only`, then run:
+## EF Limited Presence for Windows
+
+[Download EF Limited Presence 1.3.11](https://github.com/itschase/ef-limited/releases/tag/windows-presence-v1.3.11) · [Installation, pairing, and build guide](desktop/windows/README.md)
+
+There are two separate functions:
+
+- **Personal Discord activity** shows a fire-marked count such as **1 NEW LIMITED** or **3 NEW LIMITEDS** on the account signed into Discord Desktop on that PC. **Check now** refreshes verified stock from the main window. This does not replace a custom Discord status or use a personal user token. Personal activity is enabled for new installations and can be turned off without changing bot presence.
+- **Optional bot relay** keeps the bot's own activity in sync with the website. This is for the bot operator, uses authenticated pairing, and is not required for personal activity, stock checks, or channel alerts. The site also has a Cloudflare Gateway path for bot presence; bot profile activity and the optional richer channel card are not the same thing.
+
+The Activity editor has independent **In stock** and **Sold out** layouts, including each layout's text and two optional HTTPS buttons. Use quantity, bare-domain website/store variables, the singular/plural label, and verified timestamps. The elapsed timer can start at first detection or last verified check; live previews can be reset to defaults without publishing fake stock. After the last verified sellout, the configurable sold-out notice stays for **five hours by default** and remembers its expiry across app restarts. A new drop replaces it; a monitoring outage is not a sellout.
+
+The custom Windows shell exposes personal activity, **Check now**, and **Check for updates** without digging through Settings. It keeps a bounded local activity history, restarts quietly about every three hours when safe, and can install verified updates at launch or after the periodic update check. Updating keeps the local `Data` directory. Older binaries still pointing at the retired repository URL may show an update verification error after the rename; use the release ZIP manually if that happens, not an unofficial download.
+
+## Website design and admin tools
+
+- **Public experience:** dark React interface built with shadcn/ui primitives, Tailwind, Radix, Lucide, and TanStack Router/Query. The desktop navbar is text-led; mobile uses labelled icons, with the logo and Discord sign-in at opposite edges. Vehicle cards keep the New Limited Drop badge for the first 24 hours from detection, independent of whether an item sells out.
+- **Archive experience:** searchable, paginated history with shareable filters and direct listing links. Keep the homepage compact and use the archive for filtering the full catalog. Administrative screens are loaded on demand.
+- **Pages:** structured Shared, Home, Features, About, Privacy, and Terms editing with responsive previews, movable sections, icon choices, buttons, and optional content. Non-legal edits autosave per page and can be retried or discarded; Privacy and Terms require explicit **Review & publish**. Previewing does not publish a legal draft. The displayed check cadence is not a scheduler.
+- **Operations:** monitoring/dispatch status, permission checks, metadata overrides, gallery and widget media selection, template previews, retries, bot controls, and Test-server tools. The latest saved widget choice is separate from archive slot ordering.
+- **Member changelog:** members can read published releases after sign-in. Admins can review, edit, draft, publish, or withdraw a version. Saved website versions override the bundled version with the same ID, including withdrawals.
+
+## How it fits together
+
+| Layer | Where to look |
+| --- | --- |
+| Store monitor, full listing fetch, normalization | [Scrapling runner](scripts/scrapling_monitor.py), [listing content parser](scripts/listing_content.py), [price parser](scripts/listing_price.py), and [feature normalization](src/shared/features.ts). |
+| Public and admin API, sign-in, app shell | [Worker entrypoint](src/worker.ts), [shared handlers](src/index.ts), [JSON APIs](src/api.ts), [OAuth and sessions](src/admin.ts), and [React UI](src/web/). |
+| Verified catalog and continuity | [Scraper and dispatcher](src/scraper.ts), [durable release queue](src/releaseQueue.ts), and [R2 public archive snapshot](src/publicArchiveSnapshot.ts). |
+| Discord output | [Presentation builders](src/shared/presentation.ts), [server automation](src/serverAutomation.ts), [slash commands](src/commands.ts), and [Discord transport](src/discord.ts). |
+| Images and presence | [Event renderer](src/eventImage.ts), [widget artwork](src/widgetArtwork.ts), [bot banner](src/botBanner.ts), [bot Gateway](src/richPresenceGateway.ts), and [Windows app](desktop/windows/). |
+
+**Storage:** D1 holds structured production data such as configuration and listing history. R2 stores media and supports the public archive fallback; selected widget artwork is rendered separately and served through versioned image URLs so previews and Discord can use the same revision. Durable Objects coordinate queued delivery, role rollout and the bot Gateway. KV remains a compatibility binding rather than the primary structured store. Fallback data is not treated as fresh storefront verification.
+
+**Security and boundaries:** Discord OAuth gates account and server tools; the server checks permissions before privileged actions and validates interaction signatures. GitHub Releases contain only distributable app files, never paired credentials. Automated CI uses offline fixtures and mocked Discord; real server permissions, clipboard/setup, and Discord profile rendering still need a deployed smoke test.
+
+## Develop and deploy
+
+Node.js **24+** is required for the repository's local SQLite adapter. From the repo root:
 
 ```sh
-npm run check:lockfiles
 npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`. Public local pages work without Discord credentials. Authenticated tools need an application configured for the same preview origin. See [the environment example](.env.example); pass environment variables to the process rather than assuming the Node server loads a file.
+
+```sh
 npm run lint
 npm test
-bun run build
+python3 -m unittest discover -s scripts -p 'test_scraper_pricing.py'
+node --test desktop/windows/presence.test.mjs
+npm run build
 npm run check:worker
 ```
 
-`npm run lint` first checks root dependency versions and groups against both lockfiles, including Bun's JSONC syntax. `check:lockfiles` also checks Bun's frozen dependency resolution without rewriting its lockfile and dry-runs npm's clean install. CI performs an actual clean Bun frozen install and build in a separate job, alongside the npm job. Both gate GitHub Actions deployment jobs. Connected Cloudflare Builds starts independently on a push; CI cannot retroactively stop that build, so commit both synchronized lockfiles before pushing.
+- GitHub Actions runs independent npm and frozen Bun verification; pushes to `staging` can deploy staging after checks. Production uses connected Cloudflare Workers Builds on `master`. The GitHub repo is `itschase/ef-limited`; the existing production Worker and public hostname **were not renamed**. See [deployment configuration](wrangler.toml) and [CI](.github/workflows/deploy.yml).
+- Keep `package-lock.json` and `bun.lock` aligned with `package.json`. Use the version in [.bun-version](.bun-version) and run `npm run check:lockfiles` before pushing dependency changes.
+- Configure a separate Discord application and resource bindings for staging. Supply `DISCORD_CLIENT_ID` / `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_PRIMARY_ADMINISTRATOR`, and `PUBLIC_ORIGIN` as appropriate. Set `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `CRON_SECRET`, and optional relay or webhook secrets only in approved secret storage. Discord OAuth callback: `<PUBLIC_ORIGIN>/auth/callback`; interactions: `<PUBLIC_ORIGIN>/interactions`.
+- The [store monitor workflow](.github/workflows/store-monitor.yml) declares a seven-minute GitHub cron and skips without its secret. GitHub can delay scheduled runs. Other installations can use a separately configured runner. The public expected cadence is adjustable through Shared content, with a source fallback of 15 minutes; changing that display does not reschedule a runner. Avoid overlapping authoritative runners.
+- For bundled member release notes, edit the marked website section of [CHANGELOG.md](CHANGELOG.md) and run `npm run changelog:generate`. Commit both the source and its generated catalog. Use the next version rather than overwriting member release history.
 
-## Required Environment Variables & Secrets
-
-Public `[vars]` are configured in `wrangler.toml`. Sensitive values must only be set in Cloudflare Dashboard secrets or your local environment:
-
-- `DISCORD_CLIENT_SECRET` — Discord OAuth2 client secret (also signs `everfall_session` cookies).
-- `DISCORD_BOT_TOKEN` — Discord Bot token for fetching guilds, channels, roles, and posting alerts.
-- `CRON_SECRET` — Optional Bearer secret for invoking `POST /cron` or `/register-commands` externally.
-- `DISCORD_STATUS_WEBHOOK_URL` — Optional Cloudflare Worker secret for one status-card channel. It is not per-server and bot profile activity does not need it.
-- `PUBLIC_ORIGIN` — Public Worker origin (`https://everfall-limited-watcher.itschase.workers.dev` in production).
-- `DISCORD_CLIENT_ID` / `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY` — Application identity and interaction-signature verification.
-- `DISCORD_PRIMARY_ADMINISTRATOR` — Discord user ID allowed to use master administration.
-
-Configure Discord's OAuth redirect as `<PUBLIC_ORIGIN>/auth/callback` and its interactions endpoint as `<PUBLIC_ORIGIN>/interactions`. Bot Control provides readiness and command-registration tools. Provision `DB` (D1) and `MEDIA_BUCKET` (R2) for production; staging must use separate resources and secrets.
-
-## Discord Rich Presence
-
-The Bot Status page stores activity settings in D1. When enabled, a Cloudflare Durable Object keeps the bot's Discord Gateway connection and refreshes the activity automatically; no external Node service or `PRESENCE_SYNC_SECRET` is needed. The Worker uses the existing `DISCORD_BOT_TOKEN` secret. Durable Object session and connection status are stored in its SQLite-backed storage.
-
-Activity name/state can use live listing and check-time variables. Discord only allows bot profiles to set activity name, type, state, and a streaming URL; the optional webhook card provides editable details, relative timestamps, and a custom HTTPS link button in one configured channel. It is disabled by default, is not required for profile activity, and publishes only after an explicit dashboard action; after creation, the Gateway edits that same message as data changes. Activity updates do not post messages.
-
-Production structured and temporary state uses D1, and media uploads are stored in R2. Workers KV remains bound for backward-compatible structured-data fallbacks/imports and reads of previously archived image blobs; new OAuth state/handoffs, user guild caches, widget confirmations, test-alert cooldowns, and media uploads do not write to KV.
-
-## Staging & Production Deployment Branches
-
-Production uses connected **Cloudflare Workers Builds**, which installs from the committed lockfile, builds `dist/client`, and deploys using `wrangler.toml`.
-
-GitHub Actions separately verifies pushes and pull requests with TypeScript, tests, frontend build, and Worker dry run. Pushing `staging` also runs its staging deployment job. The production Actions deployment job runs only on **manual workflow dispatch** from `master` or `main`, separately from connected Cloudflare Builds. Actions deployments require `CF_API_TOKEN` and `ACCOUNT_ID` secrets.
-
-Production store monitoring is triggered by the externally managed job, currently configured for approximately every 15 minutes. **Change `STORE_MONITOR_INTERVAL_MINUTES` in `src/shared/appConfig.ts` to update the service's cadence in one place.** API responses, website copy, Discord help/template variables, presence previews and cadence-dependent local checks derive from it. The Pages editor shows this interval read-only; legacy homepage-only overrides no longer take precedence. Previously saved built-in Features workflow copy is refreshed to the shared interval without rewriting unrelated delivery estimates or custom text.
-
-Changing source code does not reschedule an external service: keep the external job's trigger and authentication aligned separately. The [legacy Scrapling workflow](.github/workflows/store-monitor.yml) has its own GitHub schedule declaration; its activation was not verified and this change does not modify it. Do not run a second automatic monitoring job unintentionally. The native Worker minute trigger only wakes Rich Presence; it does not run storefront verification.
-
-## UI Foundation & License Attribution
-
-The web interface adapts UI primitives and dashboard patterns from [`satnaing/shadcn-admin`](https://github.com/satnaing/shadcn-admin) (MIT License) with Tailwind CSS v4, Radix UI, TanStack Router, TanStack Query, and Lucide React icons.
-## Pages editor and server customizations
-
-The Pages editor autosaves non-legal structured content per page, with isolated D1 JSON updates, retry/manual save controls, section/card management, independent hero/badge visibility, and real responsive preview viewports. Scheduled Store Check controls change only the public display.
-
-Server managers can configure listing pins, widget pins/sticky placement, and active-listing events from a per-server Customizations tab. Settings saves never send messages or create events; enabled automation runs during successful authoritative monitoring. Event covers use the existing R2 archives and a bundled WebP decoder. The Cloudflare entrypoint is `src/worker.ts`; `src/index.ts` remains the shared request/scheduled implementation used by the Node server.
-
-Run `npm test` for the storage/presentation/Discord regression suite and `npm run check:worker` after the production build to verify the Worker/Wasm deployment bundle. See [implementation and validation notes](docs/validation/implementation.md) for the KV audit, observed browser checks, and remaining deployed acceptance tests.
-
-See [CHANGELOG.md](CHANGELOG.md) for detailed changes. Automated Discord tests use mocked REST responses; real guild permissions, event/pin/sticky behavior, and the full browser zoom matrix still require deployed acceptance testing.
-
-## Automatically published member release notes
-
-The website `/changelog` is available to signed-in members. Releases inside the `website-releases:start` / `website-releases:end` markers in `CHANGELOG.md` are bundled automatically with each application deployment. Engineering entries outside those markers are never included. Write plain-language benefits without internal tools or infrastructure details.
-
-Add a unique release using `## version | YYYY-MM-DD | Title`, followed by a summary and any of `### Highlights`, `### New additions`, `### Improvements`, or `### Fixes`. Each section uses single-line `- ` entries. At least one entry is required. Keep existing versions when adding a release.
-
-Run `npm run changelog:generate` and commit `CHANGELOG.md` together with `src/shared/publishedReleaseNotes.json`. Builds and local startup regenerate the catalog; `npm run lint` rejects stale generated copy. Invalid dates, duplicate versions, unsupported formatting, and oversized content fail validation. A successful production deployment makes new versions available through the existing authenticated Changelog API; no publish request or additional secret is required.
-
-The website release editor remains available for drafts and wording corrections. A saved website version overrides the repository copy of that same version, including when unpublished. Use a new version for a new update; editing the repository cannot republish a version deliberately withdrawn in the website editor. The member Changelog refreshes every minute while open, on focus/reconnect, and through **Refresh Changelog**. The editor warns before leaving unsaved work; simultaneous creation of an existing version returns a conflict rather than replacing it.
-
-## Sidebar navigation
-
-## User-facing language
-
-Public page copy uses player- and server-owner-facing terminology. Exact legacy default phrases in saved Home, Features, and About configurations are refreshed during normalization; custom wording and legal pages are not rewritten. This introduces no migration writes. Vehicle HTTP diagnostics are expandable, and available prices are labeled as recorded store prices rather than checkout quotes.
-
-## Member listing prices
-
-Store monitors record an explicit amount and currency from structured package data when available. Signed-in members see prices on in-stock cards, including the homepage. Sold-out cards omit pricing; archived detail views show the last recorded listing price to signed-in members. Missing prices are not estimated, and old archive entries without recorded pricing remain blank until a verified price is collected.
-
-Pricing uses a separate authenticated `/api/listing-prices` response with private/no-store caching and session-scoped client queries. Anonymous listing/detail responses and shared homepage caches exclude structured prices. Omitted store prices do not erase previously recorded prices. No additional OAuth scopes or personal information are required.
-
-## Workspace appearance and page search
-
-Use **Customize view** in the application header to choose Compact/Comfortable spacing and Focused/Wide content. These are browser-memory preferences, retained across in-app navigation and reset on reload. They do not change account data, server configuration, cookies, or published content. The shared summary and form patterns keep mobile controls readable while reducing unnecessary card height.
-
-Use **Find a page** or **Ctrl/Command K** for local page/tool search. Arrow keys select a result, Enter opens it, and Escape closes the search. Administrative destinations are only listed for administrators; normal route and API authorization still apply. Search text is not sent to a search service.
-
-The Pages icon picker offers 204 allowed SVG icons and No icon, with categories, name/purpose search, explicit defaults, and keyboard browsing. Existing saved icon keys remain valid. Additional sections can choose Standard/Wide content, Small/Medium/Large icons, and Outline/Primary buttons. Options are normalized on save and rendered by the same components in preview and publication. Previews start collapsed on phones; Show/Hide Preview does not discard edits.
-
-Bot-wide synchronization and bulk widget refresh require a review step describing their scope. Other existing explicit operations, permission checks, pending guards, and test-server restrictions remain in force. Page editors warn before leaving unsaved work, and failed initial content loads block editing rather than exposing publishable fallback defaults.
-
-## Sidebar navigation
-
-The sidebar logo/title opens the homepage on desktop and mobile. Administrator tools are organized into expandable Discord & Servers, Listings & Media, Website & Content, and Monitoring & Testing groups, with Overview directly accessible. Visiting a page reveals its active group. Group and desktop width choices are retained during in-app navigation, reset on a full reload, and are not written to cookies or browser storage. The compact desktop sidebar opens group menus; the mobile drawer keeps its title above a separately scrolling navigation list. Transitions respect reduced-motion preferences.
-
-## Automation checks, recovery, and saved previews
-
-Server managers can use **Check Permissions** in Customizations to inspect relevant Discord channel/event access without sending messages. Newly enabled settings are checked when saved. Deploy a widget before checking its channel. Permissions may change afterward; checks are readiness information rather than a delivery guarantee.
-
-Automation status shows the last attempt, last fully successful attempt, and earliest sticky cooldown eligibility. A widget moves only when successful monitoring finds newer messages. Each failed event/widget has its own retry action using the verified catalog; retries do not send listing alerts, scrape the store, or rerun unrelated operations. Concurrent monitoring/recovery may require waiting briefly. A deleted widget may still require redeployment.
-
-Test deployment uses the exact preview, bound to its server and settings for ten minutes. Expired previews or changed settings require regeneration. Preview data is temporary; expired records are cleaned during later generation. Reload Status checks Discord for externally ended/deleted events. Covers use a bounded fifteen-minute memory cache invalidated by archived image changes.
-
-Archive search waits 350 ms after typing. Its query, stock filter, and page are saved in the URL for sharing, reload, and return from vehicle details. Interface routes load on demand so administrative screens stay out of the initial public-page download.
-
-## Windows applications
-
-[EF Limited Presence](desktop/windows/README.md) keeps the bot profile activity in sync and is separate from release alerts.
+Read the [validation notes directory](docs/validation/) for scoped test evidence and operational follow-ups. UI foundations are adapted from [shadcn-admin](https://github.com/satnaing/shadcn-admin) (MIT); upstream attribution is separate from the EF Limited maintainer identity.
