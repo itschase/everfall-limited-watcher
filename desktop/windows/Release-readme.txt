@@ -1,8 +1,15 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.2.0
+Version 1.3.0
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.
+
+PERSONAL DISCORD ACTIVITY
+With Discord Desktop open and activity sharing enabled, turn on Personal
+Discord drop activity in the tray menu. It shows a fire emoji and the count
+of currently offered limited vehicles, then decreases as they sell out.
+At zero it clears only this app's activity, not your custom status. No
+personal token, app setting changes or new Discord login are needed.
 
 INSTALL
 1. Install Node.js 22 or later (64-bit) in Program Files.
@@ -39,14 +46,13 @@ Discord token. Pair again to resume. Reset does not change Cloudflare.
 
 The app can launch hidden at sign-in via a Windows startup shortcut with
 --tray. Closing the window hides the app. Quit from its tray menu to stop
-presence only. While the executable is open it asks Windows not to idle
+presence only. It restarts quietly after three hours, waiting if a dialog\nor update is open. While the executable is open it asks Windows not to idle
 sleep. The display can still sleep; shutdown and manual sleep still work.
 
 UPDATES
 Settings displays the installed version and offers Check for updates.
 Automatic checks verify and stage only official Windows GitHub releases.
-The app applies a previously staged update on its next clean launch before
-presence starts. It never restarts the active relay for an automatic check.
+When opened, the app automatically verifies and installs an available update\nand reopens itself. Daily checks only stage updates.
 Choose Apply verified update in the tray if you prefer to apply sooner.
 Credentials, history and release alerts are not changed.
 

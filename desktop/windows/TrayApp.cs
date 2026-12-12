@@ -10,13 +10,13 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310, PersonalPresence=311;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
     static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg;
     static int scale=96;
@@ -29,12 +29,16 @@ internal static class TrayApp {
     static readonly string Root=WindowsUpdateInstall.ActiveRuntime(AppDomain.CurrentDomain.BaseDirectory);
     static readonly string Data=Path.GetFullPath(Path.Combine(Root,"..","Data"));
     static readonly string PairFile=Path.Combine(Data,"presence-pairing.dpapi");
+    static readonly string PersonalPresenceFile=Path.Combine(Data,"personal-drop-activity.enabled");
     static readonly string LegacyFile=Path.Combine(Data,"bot-token.dpapi");
     static readonly Handler Callback=Dispatch;
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> Pending=new System.Collections.Concurrent.ConcurrentQueue<Action>();
     static RelayProcess relay;
     static RuntimeRecovery recovery=new RuntimeRecovery();
-    static Timer restartTimer, updateTimer;
+    static Timer restartTimer, updateTimer, launchUpdateTimer, refreshAppTimer;
+    static bool launchCheckStarted, launchUpdatePending, scheduledRestart, trayMenuOpen;
+    static readonly TimeSpan AppRefreshInterval=TimeSpan.FromHours(3);
+    static readonly TimeSpan AppRefreshRetry=TimeSpan.FromMinutes(1);
     static bool checkingUpdates;
     static volatile bool applyingUpdate;
     static Version stagedVersion;
@@ -46,13 +50,14 @@ internal static class TrayApp {
         if(args.Length!=0&&args[0]=="--self-test-update-ready")return WindowsUpdateInstall.SelfTestReadyHelper(args);
         if(args.Length==3&&args[0]=="--tray"&&args[1]=="--update-ready")updateLaunchNonce=args[2];
         testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
+        scheduledRestart=args.Length==2&&startHidden&&args[1]=="--scheduled-restart";
         if(testing) {
             try { return Run(); } catch(Exception e) { File.WriteAllText(Path.Combine(Root,"native-error.txt"),e.ToString()); return 1; }
         }
         using(var mutex=new Mutex(false,Instance)) {
             bool owned=false;
             try {
-                try{owned=mutex.WaitOne(0);}catch(AbandonedMutexException){owned=true;}
+                try{owned=mutex.WaitOne(scheduledRestart?30000:0);}catch(AbandonedMutexException){owned=true;}
                 if(!owned) { if(startHidden)return 0;
                     var existing=FindWindow(Class,null);
                     if(existing!=IntPtr.Zero)PostMessage(existing,Tray,new IntPtr(Open),IntPtr.Zero);
@@ -101,12 +106,17 @@ internal static class TrayApp {
         if(!BeginStartupUpdate(!needsSetup))StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
         if(updateLaunchNonce!=null)WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);
-        updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromSeconds(30),TimeSpan.FromDays(1));
+        updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromDays(1),TimeSpan.FromDays(1));
+        launchUpdateTimer=new Timer(_=>Post(CheckLaunchUpdate),null,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(15));
+        refreshAppTimer=new Timer(_=>Post(RestartAppWhenIdle),null,AppRefreshInterval,Timeout.InfiniteTimeSpan);
         Message m; int code;
         while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
             if(!IsDialogMessage(hwnd,ref m)) { TranslateMessage(ref m); DispatchMessage(ref m); }
         }
         if(updateTimer!=null)updateTimer.Dispose();
+        if(launchUpdateTimer!=null)launchUpdateTimer.Dispose();
+        if(refreshAppTimer!=null)refreshAppTimer.Dispose();
+        if(history!=null)history.Flush(400);
         CancelRestart();
         if(relay!=null)relay.Dispose();
         SetThreadExecutionState(0x80000000);
@@ -137,6 +147,7 @@ internal static class TrayApp {
         AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
         AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
         AppendMenu(menu,CanRestart()?0u:1u,(UIntPtr)Restart,"Restart relay");
+        AppendMenu(menu,File.Exists(PersonalPresenceFile)?0x8u:0u,(UIntPtr)PersonalPresence,"Personal Discord drop activity");
         AppendMenu(menu,checkingUpdates?1u:0u,(UIntPtr)CheckUpdate,"Check for Windows updates");
         if(stagedUpdate!=null) {
             AppendMenu(menu,applyingUpdate?1u:0u,(UIntPtr)ApplyUpdate,"Apply verified update");
@@ -144,8 +155,12 @@ internal static class TrayApp {
         }
         AppendMenu(menu,0x800,UIntPtr.Zero,null);AppendMenu(menu,0,(UIntPtr)Quit,"Quit EF Limited Presence");
         Point p;GetCursorPos(out p);SetForegroundWindow(hwnd);
-        int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);DestroyMenu(menu);
-        if(picked>0)Act(picked);PostMessage(hwnd,0,IntPtr.Zero,IntPtr.Zero);
+        trayMenuOpen=true;
+        try {
+            int picked=TrackPopupMenu(menu,0x102,(int)p.x,(int)p.y,0,hwnd,IntPtr.Zero);
+            if(picked>0)Act(picked);
+        } finally { trayMenuOpen=false;DestroyMenu(menu); }
+        PostMessage(hwnd,0,IntPtr.Zero,IntPtr.Zero);
     }
     static void Act(int id) {
         switch(id){
@@ -155,6 +170,7 @@ internal static class TrayApp {
             case Setup:OpenSettings();break;
             case Restart:if(CanRestart())StartRelay();break;
             case CheckUpdate:CheckForUpdates(true);break;
+            case PersonalPresence:TogglePersonalPresence();break;
             case ApplyUpdate:BeginApplyUpdate();break;
             case OpenUpdate:
                 if(stagedUpdate!=null)try{Process.Start(new ProcessStartInfo(stagedUpdate){UseShellExecute=true});}catch{}
@@ -270,9 +286,43 @@ internal static class TrayApp {
         });
         return true;
     }
-    static void BeginApplyUpdate() {
+    static bool CanStartForegroundMaintenance() {
+        return !testing&&!exiting&&!applyingUpdate&&!checkingUpdates&&!pairingDialog&&!trayMenuOpen&&IsWindowEnabled(hwnd);
+    }
+    static void CheckLaunchUpdate() {
+        if(!CanStartForegroundMaintenance())return;
+        if(launchUpdatePending) {
+            launchUpdatePending=false;
+            Version claimed;
+            if(updateLaunchNonce==null&&WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,
+                WindowsUpdateInstall.AppVersion(),true,false,false,out claimed)&&claimed==stagedVersion)
+                BeginApplyUpdate(false);
+        } else if(!launchCheckStarted) {
+            launchCheckStarted=true;
+            CheckForUpdates(false,null,updateLaunchNonce==null);
+            return;
+        }
+        if(launchUpdateTimer!=null){launchUpdateTimer.Dispose();launchUpdateTimer=null;}
+    }
+    static void RestartAppWhenIdle() {
+        if(exiting||testing)return;
+        if(!CanStartForegroundMaintenance()||launchUpdatePending) {
+            refreshAppTimer.Change(AppRefreshRetry,Timeout.InfiniteTimeSpan);
+            return;
+        }
+        try {
+            var path=Assembly.GetExecutingAssembly().Location;
+            using(var next=Process.Start(new ProcessStartInfo(path,"--tray --scheduled-restart") {
+                UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(path)
+            })) {
+                if(next==null)throw new InvalidOperationException();
+            }
+            exiting=true;DestroyWindow(hwnd);
+        } catch { if(!exiting)refreshAppTimer.Change(AppRefreshRetry,Timeout.InfiniteTimeSpan); }
+    }
+    static void BeginApplyUpdate(bool confirm=true) {
         if(testing||exiting||applyingUpdate||checkingUpdates||pairingDialog||stagedVersion==null)return;
-        if(MessageBox(hwnd,"Verify and install the staged Windows update? Presence may briefly reconnect; store checks and release alerts continue.",
+        if(confirm&&MessageBox(hwnd,"Verify and install the staged Windows update? Presence may briefly reconnect; store checks and release alerts continue.",
             "Apply verified update",0x124)!=6)return;
         applyingUpdate=true;
         Version version=stagedVersion;
@@ -282,11 +332,11 @@ internal static class TrayApp {
                 ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}));
             if(!success&&!exiting)Post(()=>{
                 applyingUpdate=false;
-                MessageBox(hwnd,"The update could not be prepared. Presence was not stopped.","EF Limited Presence updates",0x40);
+                if(confirm)MessageBox(hwnd,"The update could not be prepared. Presence was not stopped.","EF Limited Presence updates",0x40);
             });
         });
     }
-    static void CheckForUpdates(bool interactive,Action<string> done=null) {
+    static void CheckForUpdates(bool interactive,Action<string> done=null,bool applyOnLaunch=false) {
         if(testing||exiting||(!interactive&&done==null&&pairingDialog))return;
         if(applyingUpdate) {
             if(done!=null)done("A verified update is being prepared. Please wait.");
@@ -308,6 +358,10 @@ internal static class TrayApp {
                 string message=result.Message+(stagedUpdate==null?"":" Choose Apply verified update from the tray.");
                 if(done!=null)done(message);
                 else if(interactive)MessageBox(hwnd,message,"EF Limited Presence updates",0x40);
+                if(applyOnLaunch&&stagedVersion!=null&&stagedUpdate!=null) {
+                    launchUpdatePending=true;
+                    CheckLaunchUpdate();
+                }
             });
         });
     }
@@ -340,6 +394,17 @@ internal static class TrayApp {
             }),null,delay.Value,Timeout.Infinite);
         }
     }
+    static void TogglePersonalPresence() {
+        if(testing||exiting||applyingUpdate)return;
+        try {
+            if(File.Exists(PersonalPresenceFile))File.Delete(PersonalPresenceFile);
+            else {
+                if(MessageBox(hwnd,"Show the live limited-drop count as an activity on the account signed into Discord on this PC? Your custom status and other activities will not be edited.","Personal Discord drop activity",0x124)!=6)return;
+                File.WriteAllText(PersonalPresenceFile,"enabled");
+            }
+            StartRelay();
+        } catch { MessageBox(hwnd,"The setting could not be saved.","EF Limited Presence",0x30); }
+    }
     static void StartRelay(bool operatorRequested=true) {
         if(testing||exiting||applyingUpdate)return;
         CancelRestart();
@@ -370,7 +435,7 @@ internal static class TrayApp {
         SetConnection("Connecting to Discord",false);read=false;
         var current=new RelayProcess();relay=current;
         try {
-            current.Start(Path.Combine(Root,"presence.mjs"),key,paired,
+            current.Start(Path.Combine(Root,"presence.mjs"),key,paired,File.Exists(PersonalPresenceFile),
               line=>{if(line.Length<2048&&line.StartsWith("{"))Post(()=>{if(relay==current)Apply(line);});},
               code=>Post(()=>{if(relay==current){relay=null;current.Dispose();RelayFailed(code);}}));
         }catch{
@@ -487,6 +552,7 @@ internal static class TrayApp {
         if(history.Recent().Length!=visibleEvents)return 23;
         for(int i=0;i<120;i++)history.Record(i%2==0?"reconnect":"connected",1796623000400L+i);
         history.Record("do-not-store-private-text",1796623000555L);
+        if(!history.Flush(5000))return 31;
         var persisted=new PresenceHistory(Path.Combine(Data,"self-test-history.txt")).Recent();
         if(persisted.Length!=PresenceHistory.Limit||persisted[0].Kind!="connected" ||
            File.ReadAllText(Path.Combine(Data,"self-test-history.txt")).Contains("do-not-store-private-text"))return 24;
@@ -552,6 +618,7 @@ internal static class TrayApp {
     [DllImport("user32")]static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32")]static extern bool IsWindow(IntPtr h);
     [DllImport("user32")]static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32")]static extern bool IsWindowEnabled(IntPtr h);
     [DllImport("user32")]static extern bool ShowWindow(IntPtr h,int c);
     [DllImport("user32")]static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32")]static extern bool EnableWindow(IntPtr h,bool e);

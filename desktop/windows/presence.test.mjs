@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+import { readPersonalDropCount, openPersonalDiscordPipe, runPersonalDropPresence } from "./watcher-activity.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOT_ID, resumeAddress, runSession } from "./presence.mjs";
@@ -120,4 +122,67 @@ test("checks a separate website key with a signed HEAD without reading activity"
   }, stamp);
   await assert.rejects(checkWebsitePairing("wrong", async () => assert.fail("invalid key made a request")));
   await assert.rejects(checkWebsitePairing(key, async () => new Response(null, { status: 401 })), /Website rejected/);
+});
+
+test("personal counts use only verified stock, and ignore duplicate package IDs", async () => {
+  const response = data => async (u, options) => {
+    assert.match(u, /\/api\/public\/current-vehicle-ids$/);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, undefined);
+    return Response.json(data);
+  };
+  assert.equal(await readPersonalDropCount(response({ verified: true, checkedAt: 50, ids: ["23", "23", "60"] })), 2);
+  assert.equal(await readPersonalDropCount(response({ verified: true, checkedAt: 60, ids: [] })), 0);
+  assert.equal(await readPersonalDropCount(response({ verified: false, checkedAt: 61, ids: [] })), null);
+  assert.equal(await readPersonalDropCount(response({ verified: true, ids: [] })), null);
+  assert.equal(await readPersonalDropCount(response({ verified: true, checkedAt: 62, ids: ["bad"] })), null);
+});
+
+test("verified drops count down and clear only this app's activity, without reacting to a failed check", async () => {
+  const control = new AbortController();
+  const samples = [2, 2, null, 1, 0, 0];
+  const sent = [];
+  let opened = 0, closed = 0;
+  await runPersonalDropPresence(control.signal, BOT_ID, {
+    reader: async () => samples.shift(),
+    connector: async () => { opened++; return { setActivity: async a => sent.push(a), close: () => { closed++; } }; },
+    pause: async () => { if (!samples.length) control.abort(); },
+  });
+  assert.equal(opened, 1);
+  assert.equal(closed, 1);
+  assert.deepEqual(sent, [
+    { type: 3, details: "\u{1F525} 2 NEW LIMITED", status_display_type: 2 },
+    { type: 3, details: "\u{1F525} 1 NEW LIMITED", status_display_type: 2 },
+    null,
+  ]);
+});
+
+test("local RPC waits for READY and matches the activity acknowledgement", async () => {
+  const sock = new EventEmitter();
+  sock.destroy = () => {};
+  const frame = (op, data) => {
+    const header = Buffer.alloc(8), content = Buffer.from(JSON.stringify(data));
+    header.writeUInt32LE(op, 0);
+    header.writeUInt32LE(content.length, 4);
+    return Buffer.concat([header, content]);
+  };
+  const out = [];
+  sock.write = bytes => out.push([bytes.readUInt32LE(0), JSON.parse(bytes.subarray(8))]);
+  const abort = new AbortController();
+  const connecting = openPersonalDiscordPipe("fixture", BOT_ID, abort.signal, () => sock);
+  sock.emit("connect");
+  const ready = frame(1, { cmd: "DISPATCH", evt: "READY", data: {} });
+  sock.emit("data", ready.subarray(0, 3));
+  sock.emit("data", ready.subarray(3));
+  const session = await connecting;
+  const sending = session.setActivity(null);
+  assert.deepEqual(out[0], [0, { v: 1, client_id: BOT_ID }]);
+  assert.equal(out[1][1].cmd, "SET_ACTIVITY");
+  assert.equal(out[1][1].args.activity, null);
+  assert.equal(out[1][1].args.pid, process.pid);
+  sock.emit("data", frame(1, { cmd: "SET_ACTIVITY", nonce: "unrelated" }));
+  sock.emit("data", frame(1, { cmd: "SET_ACTIVITY", nonce: out[1][1].nonce }));
+  await sending;
+  abort.abort();
+  assert.equal(session.closed, true);
 });

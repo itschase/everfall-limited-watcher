@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 - Personal drop activity on Windows
+
+- Derive an opt-in personal Discord activity from verified available IDs; leave the account custom status and bot activity unchanged. Coalesce tray history writes, restart the tray after three hours, and automatically apply verified updates at launch.
+
 ## 2026-12-11 - Recognize the current vehicle package layout
 
 - Read the active package panel by its own purchase link rather than the featured sidebar; test the layout against both current drops and render verified livery counts separately.
@@ -457,6 +461,15 @@
 Only releases inside the markers below are automatically published to signed-in members with the application deployment. Keep this copy focused on user benefits; internal engineering notes belong above. Each version is unique and uses the heading format shown below. Website editor overrides (including withdrawn drafts) take precedence for the same version.
 
 <!-- website-releases:start -->
+
+## 2026.12.11.2 | 2026-12-11 | Personal drop activity on Windows
+
+The Windows tray can show the number of new limited vehicles on your Discord profile.
+
+### Improvements
+
+- Keep the count up while vehicles are available and clear it when they sell out, without changing your custom status.
+- Automatically install verified updates when opening the tray app, and quietly restart it every three hours.
 
 ## 2026.12.11.1 | 2026-12-11 | Correct details on new vehicle drops
 

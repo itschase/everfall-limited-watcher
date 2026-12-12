@@ -2,7 +2,7 @@ import { join as joinPath } from 'node:path';
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
-import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected } from "./watcher-activity.mjs";
+import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence } from "./watcher-activity.mjs";
 
 export const BOT_ID = "1571958001928245378";
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -191,6 +191,9 @@ async function main() {
     catch (error) { report(error instanceof PairingRejected ? "pairing-rejected" : "website-error"); throw error; }
   }, notify: console.log });
   const syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
+  const personal = process.env.EF_PRESENCE_PERSONAL === "1"
+    ? runPersonalDropPresence(controller.signal, BOT_ID).catch(() => {})
+    : Promise.resolve();
   try {
   let resume = null, attempts = 0;
   while (!controller.signal.aborted) {
@@ -216,7 +219,7 @@ async function main() {
   return 0;
   } finally {
     controller.abort();
-    await syncing;
+    await Promise.all([syncing, personal]);
   }
 }
 
