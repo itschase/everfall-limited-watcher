@@ -70,22 +70,30 @@ internal static class PairingDialog {
         } catch {return 4;}
         finally {Array.Clear(input,0,input.Length);}
     }
-    internal static void ShowHistory(IntPtr parent, PresenceHistory.Entry[] entries) {
+    internal static void ShowHistory(IntPtr parent, PresenceHistory.Entry[] entries,Action<Form> offlinePreview=null) {
         using(var dialog = new Form { Text="EF Limited Presence history", ClientSize=new Size(510,345),
             StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=Color.FromArgb(18,18,20),
             ForeColor=Color.FromArgb(241,241,244),Font=new Font("Segoe UI",10) })
-        using(var list = new ListView { Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,
-            HeaderStyle=ColumnHeaderStyle.Nonclickable,BackColor=Color.FromArgb(24,24,26),
-            ForeColor=Color.FromArgb(241,241,244),AccessibleName="Recent activity and connection changes" }) {
-            list.Columns.Add("Time",166); list.Columns.Add("Change",298);
-            list.BeginUpdate();
-            foreach(var entry in entries) {
-                var row=new ListViewItem(DateTimeOffset.FromUnixTimeMilliseconds(entry.Time).ToLocalTime().ToString("MMM d, h:mm:ss tt"));
-                row.SubItems.Add(entry.Label); list.Items.Add(row);
-            }
-            if(entries.Length==0)list.Items.Add(new ListViewItem(new[]{"-","No connection or activity changes yet."}));
-            list.EndUpdate();
+        using(var list = new DataGridView { Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
+            AllowUserToResizeRows=false,RowHeadersVisible=false,MultiSelect=false,EnableHeadersVisualStyles=false,
+            SelectionMode=DataGridViewSelectionMode.FullRowSelect,BorderStyle=BorderStyle.None,
+            BackgroundColor=PresenceTheme.Background,GridColor=PresenceTheme.Border,AccessibleName="Recent activity and connection changes" }) {
+            list.DefaultCellStyle.BackColor=PresenceTheme.Background;
+            list.DefaultCellStyle.ForeColor=PresenceTheme.Text;
+            list.DefaultCellStyle.SelectionBackColor=Color.FromArgb(35,50,43);
+            list.DefaultCellStyle.SelectionForeColor=PresenceTheme.Text;
+            list.ColumnHeadersDefaultCellStyle.BackColor=PresenceTheme.Surface;
+            list.ColumnHeadersDefaultCellStyle.ForeColor=PresenceTheme.Muted;
+            list.RowTemplate.Height=29;
+            var time=new DataGridViewTextBoxColumn{HeaderText="Time",Width=174,SortMode=DataGridViewColumnSortMode.NotSortable};
+            var change=new DataGridViewTextBoxColumn{HeaderText="Change",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,SortMode=DataGridViewColumnSortMode.NotSortable};
+            list.Columns.AddRange(time,change);
+            foreach(var entry in entries)
+                list.Rows.Add(DateTimeOffset.FromUnixTimeMilliseconds(entry.Time).ToLocalTime().ToString("MMM d, h:mm:ss tt"),entry.Label);
+            if(entries.Length==0)list.Rows.Add("-", "No connection or activity changes yet.");
             dialog.Controls.Add(list);
+            PresenceTheme.Apply(dialog);
+            if(offlinePreview!=null)dialog.Shown+=(s,e)=>dialog.BeginInvoke((Action)(()=>offlinePreview(dialog)));
             dialog.ShowDialog(new Owner(parent));
         }
     }

@@ -30,7 +30,7 @@ Run `.\desktop\windows\Package-PresenceTray.ps1 -OutputDirectory <directory>` fr
 
 ## Using the tray app
 
-The main window shows only Discord connection status, website activity, and recent changes. The history view retains the latest 60 changes on this PC. It stores timestamps and a fixed event label, not credentials, activity text, IDs, or duplicate website polls.
+The main window shows Discord connection status, website activity, hands-on controls, and recent changes. The application draws its own title bars; drag the title to move a window. Closing the main window still hides it to the tray. The history view retains the latest 60 changes on this PC. It stores timestamps and a fixed event label, not credentials, activity text, IDs, or duplicate website polls.
 
 On first launch, an unconfigured installation opens guided setup. Existing legacy installs can keep working while you choose **Finish setup**. After successful pairing, use **Settings** for connection checks, rotation, and reset. Settings never displays saved keys or bot tokens.
 

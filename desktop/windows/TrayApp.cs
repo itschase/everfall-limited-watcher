@@ -10,15 +10,16 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.5.0")]
-[assembly: AssemblyFileVersion("1.3.5.0")]
+[assembly: AssemblyVersion("1.3.6.0")]
+[assembly: AssemblyFileVersion("1.3.6.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310, PersonalPresence=311, CheckPersonal=312, MainUpdate=313, MainPersonalCheck=314, MainPersonalToggle=315, EditPersonal=316;
-    const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
-    static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg, personalToggleButton, personalCheckButton, updateButton;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310, PersonalPresence=311, CheckPersonal=312, MainUpdate=313, MainPersonalCheck=314, MainPersonalToggle=315, EditPersonal=316, ChromeMinimize=317, ChromeClose=318;
+    const int ChromeHeight=41;
+    const int Chrome=0x151311, Accent=0x9DDE9E, Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
+    static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg, personalToggleButton, personalCheckButton, updateButton, chromeMinimizeButton, chromeCloseButton;
     static int scale=96;
     static uint taskbar;
     static volatile bool exiting;
@@ -88,10 +89,8 @@ internal static class TrayApp {
         var wc=new WindowClass{size=(uint)Marshal.SizeOf(typeof(WindowClass)),procedure=Callback, instance=instance,icon=icon,
             cursor=LoadCursor(IntPtr.Zero,new IntPtr(32512)),background=faceBg,name=Class,smallIcon=smallIcon};
         if(RegisterClassEx(ref wc)==0)return 2;
-        var window=new Rect{right=S(500),bottom=S(600)};
         const uint style=0x00CA0000;
-        AdjustWindowRect(ref window,style,false);
-        int w=window.right-window.left, h=window.bottom-window.top;
+        int w=S(500), h=S(600+ChromeHeight);
         hwnd=CreateWindowEx(0,Class,"EF Limited Presence",style,Math.Max(0,(GetSystemMetrics(0)-w)/2),Math.Max(0,(GetSystemMetrics(1)-h)/2),
             w,h,IntPtr.Zero,IntPtr.Zero,instance,IntPtr.Zero);
         if(hwnd==IntPtr.Zero)return 3;
@@ -109,6 +108,8 @@ internal static class TrayApp {
         updateButton=Button("Check for updates",MainUpdate,24,436,160);
         Button("View history",HistoryView,24,552,111);
         Button("Hide to tray",Hide,344,552,132);
+        chromeMinimizeButton=Button("Minimize",ChromeMinimize,410,5,38,true);
+        chromeCloseButton=Button("Close window",ChromeClose,453,5,39,true);
         RefreshMainControls();
         if(testing)return SelfTest();
         SetThreadExecutionState(0x80000001);
@@ -138,8 +139,8 @@ internal static class TrayApp {
     }
     static int S(int x) {return x*scale/96;}
     static IntPtr Font(int px,int weight){return CreateFont(-S(px),0,0,0,weight,0,0,0,1,0,0,5,0,"Segoe UI");}
-    static IntPtr Button(string label,int id,int x,int y,int w) {
-        return CreateWindowEx(0,"BUTTON",label,0x5001000B,S(x),S(y),S(w),S(30),hwnd,new IntPtr(id),GetModuleHandle(null),IntPtr.Zero);
+    static IntPtr Button(string label,int id,int x,int y,int w,bool titleBar=false) {
+        return CreateWindowEx(0,"BUTTON",label,0x5001000B,S(x),S(y+(titleBar?0:ChromeHeight)),S(w),S(30),hwnd,new IntPtr(id),GetModuleHandle(null),IntPtr.Zero);
     }
     static void SetConnection(string text,bool good){connection=text;active=good;if(!testing)Notify(1);Redraw();}
     static string PersonalToggleLabel(){return personalPresenceEnabled?"Personal drop activity: On":"Personal drop activity: Off";}
@@ -188,7 +189,7 @@ internal static class TrayApp {
     static void Act(int id) {
         switch(id){
             case Open:Show();break;
-            case Hide:Minimize();break;
+            case ChromeMinimize:case ChromeClose:case Hide:Minimize();break;
             case HistoryView:ShowHistory();break;
             case Setup:OpenSettings();break;
             case Restart:if(CanRestart())StartRelay();break;
@@ -214,17 +215,26 @@ internal static class TrayApp {
     static IntPtr Dispatch(IntPtr h,uint message,IntPtr w,IntPtr l) {
         if(taskbar!=0&&message==taskbar&&!testing){Notify(0);return IntPtr.Zero;}
         switch(message){
+            case 0x83:return IntPtr.Zero; // Draw the complete non-client frame ourselves.
+            case 0x84:
+                long xy=l.ToInt64();
+                var location=new Point{x=unchecked((short)(xy&0xffff)),y=unchecked((short)((xy>>16)&0xffff))};
+                if(ScreenToClient(h,ref location)&&location.y>=0&&location.y<S(ChromeHeight)&&location.x>=0&&location.x<S(405))return new IntPtr(2);
+                return new IntPtr(1);
             case Paint:
                 PaintStruct ps;IntPtr dc=BeginPaint(h,out ps);
                 Render(dc,h);EndPaint(h,ref ps);return IntPtr.Zero;
             case Draw:
                 var item=(DrawItem)Marshal.PtrToStructure(l,typeof(DrawItem));
                 if(item.control!=4)return IntPtr.Zero;
-                var r=item.rect;Fill(item.dc,r,(item.state&1)!=0?Edge:Card);
-                usingBrush(Edge,b=>FrameRect(item.dc,ref r,b));
+                bool windowControl=item.id==ChromeMinimize||item.id==ChromeClose;
+                var r=item.rect;
+                int surface=windowControl?Chrome:item.id==MainPersonalCheck?0x273229:Card;
+                Fill(item.dc,r,(item.state&1)!=0?Edge:surface);
+                if(!windowControl)usingBrush(Edge,b=>FrameRect(item.dc,ref r,b));
                 var textBuffer=new System.Text.StringBuilder(128);
                 GetWindowText(item.controlWindow,textBuffer,textBuffer.Capacity);
-                string label=textBuffer.ToString();
+                string label=item.id==ChromeMinimize?"\u2212":item.id==ChromeClose?"\u00d7":textBuffer.ToString();
                 Text(item.dc,label,r,body,(item.state&4)!=0?Muted:Ink,0x25|0x8000);
                 if((item.state&0x10)!=0){r.left+=3;r.top+=3;r.right-=3;r.bottom-=3;DrawFocusRect(item.dc,ref r);}
                 return new IntPtr(1);
@@ -244,20 +254,27 @@ internal static class TrayApp {
     }
     static void Render(IntPtr dc,IntPtr h) {
         Rect all;GetClientRect(h,out all);Fill(dc,all,Bg);
-        Text(dc,testing?"OFFLINE PREVIEW":"EVERFALL LIMITED WATCHER",R(24,20,315,24),small,Muted);
-        Text(dc,"Discord Presence",R(24,48,452,36),title,Ink);
-        Text(dc,connection,R(24,94,452,22),body,active?Green:Amber);
+        Fill(dc,Absolute(0,0,500,ChromeHeight),Chrome);
+        DrawIconEx(dc,S(14),S(12),smallIcon,S(17),S(17),0,IntPtr.Zero,3);
+        Text(dc,"EF Limited  /  Presence",Absolute(40,10,350,24),body,Ink);
+        Fill(dc,Absolute(0,ChromeHeight-1,500,1),Edge);
+        usingBrush(Edge,b=>FrameRect(dc,ref all,b));
+        Text(dc,testing?"Offline preview":"Desktop relay",R(24,19,315,22),small,Muted);
+        Text(dc,"Discord presence",R(24,43,452,39),title,Ink);
+        Fill(dc,R(24,99,6,6),active?Accent:Amber);
+        Text(dc,connection,R(40,92,420,23),body,active?Green:Amber);
         var r=R(24,124,452,105);Fill(dc,r,Card);usingBrush(Edge,b=>FrameRect(dc,ref r,b));
-        Text(dc,"CURRENT ACTIVITY",R(38,134,420,19),small,Muted);
+        Fill(dc,R(24,124,3,105),active?Accent:Edge);
+        Text(dc,"Current activity",R(38,134,420,19),small,Muted);
         Text(dc,activity,R(38,159,420,29),strong,Ink);
         Text(dc,detail,R(38,192,420,22),body,Muted);
         Metric(dc,"Website read",website,246);Metric(dc,"Store check",checkedAt,274);Metric(dc,"Sent to Discord",sent,302);
-        Text(dc,"PERSONAL DISCORD DROP ACTIVITY",R(24,332,452,20),small,Muted);
+        Text(dc,"Personal drop activity",R(24,332,452,20),small,Muted);
         string personalStatus=!personalPresenceEnabled?"Off. Your Discord custom status is unchanged.":
             (personalCheckResult!=null?"Checking stock and Discord...":personalActivityState);
         Text(dc,personalStatus,R(24,391,452,34),small,Muted,0x2810);
         Text(dc,updateState,R(196,435,280,35),small,Muted,0x2810);
-        Text(dc,"RECENT HISTORY",R(24,477,452,20),small,Muted);
+        Text(dc,"Recent history",R(24,477,452,20),small,Muted);
         var recent=history==null?new PresenceHistory.Entry[0]:history.Recent();
         if(recent.Length==0)Text(dc,"No connection or activity changes yet.",R(24,502,452,20),body,Muted);
         for(int i=0;i<Math.Min(recent.Length,2);i++) {
@@ -267,7 +284,8 @@ internal static class TrayApp {
         }
 
     }
-    static Rect R(int x,int y,int w,int h){return new Rect{left=S(x),top=S(y),right=S(x+w),bottom=S(y+h)};}
+    static Rect R(int x,int y,int w,int h){return Absolute(x,y+ChromeHeight,w,h);}
+    static Rect Absolute(int x,int y,int w,int h){return new Rect{left=S(x),top=S(y),right=S(x+w),bottom=S(y+h)};}
     static void Metric(IntPtr dc,string label,string value,int y) {
         Text(dc,label,R(24,y,128,20),body,Muted);Text(dc,value,R(159,y,315,20),body,Ink);
     }
@@ -306,7 +324,9 @@ internal static class TrayApp {
     }
     static void ShowHistory() {
         if(testing||exiting||history==null)return;
-        PairingDialog.ShowHistory(hwnd,history.Recent());
+        pairingDialog=true;
+        try{PairingDialog.ShowHistory(hwnd,history.Recent());}
+        finally{pairingDialog=false;}
     }
     static void Log(string kind) {
         if(history!=null)history.Record(kind,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -582,6 +602,12 @@ internal static class TrayApp {
         }
         Redraw();
     }
+    static void SaveDialogPreview(System.Windows.Forms.Form form,string name) {
+        using(var bmp=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){
+            form.DrawToBitmap(bmp,new System.Drawing.Rectangle(System.Drawing.Point.Empty,bmp.Size));
+            bmp.Save(Path.Combine(Root,name),System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
     static void SavePreview(IntPtr window,string name) {
         Rect bounds;
         if(!GetWindowRect(window,out bounds))return;
@@ -645,7 +671,7 @@ internal static class TrayApp {
             if(!decoded || File.ReadAllText(testPath).Contains(generated))return 18;
             if(PairingDialog.IsUnpaired(testPath))return 19;
             PairingDialog.Open(hwnd,"offline-fixture",testPath+".new-install",testPath+".unused",false,
-                form=>{SavePreview(form.Handle,"self-test-setup.png");form.Close();});
+                form=>{SaveDialogPreview(form,"self-test-setup.png");form.Close();});
             bool verifiedUpdateState=false,manualCheckState=false;
             PairingDialog.ShowSettings(hwnd,"offline-fixture",testPath,testPath+".unused",form=>{
                 var btn=(System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0];btn.PerformClick();
@@ -653,7 +679,7 @@ internal static class TrayApp {
                 var personal=(System.Windows.Forms.Button)form.Controls.Find("CheckPersonalActivity",true)[0];
                 personal.PerformClick();
                 manualCheckState=form.Controls.Find("PersonalActivityStatus",true)[0].Text=="Fixture confirmed.";
-                SavePreview(form.Handle,"self-test-settings.png");form.Close();
+                SaveDialogPreview(form,"self-test-settings.png");form.Close();
             },done=>done("Offline preview: verified update is staged.",false),()=>true,_=>{},done=>done("Fixture confirmed."),()=>"Fixture ready.");
             if(!verifiedUpdateState)return 27;
             if(!manualCheckState)return 32;
@@ -695,7 +721,7 @@ internal static class TrayApp {
             var details=(System.Windows.Forms.TextBox)form.Controls.Find("Details",true)[0];
             details.Text="{quantity} from {store}";
             var actual=form.Controls.Find("PreviewDetails",true)[0].Text;
-            SavePreview(form.Handle,"self-test-activity-editor.png");
+            SaveDialogPreview(form,"self-test-activity-editor.png");
             var save=(System.Windows.Forms.Button)form.Controls.Find("ApplyLayout",true)[0];
             var url=(System.Windows.Forms.TextBox)form.Controls.Find("Button1Url",true)[0];
             url.Text="http://example.com";
@@ -710,6 +736,15 @@ internal static class TrayApp {
             form.Close();
         });
         if(!editorOk)return 41;
+        bool historyChrome=false;
+        PairingDialog.ShowHistory(hwnd,history.Recent(),form=>{
+            var close=(System.Windows.Forms.Button)form.Controls.Find("EFCloseWindow",true)[0];
+            historyChrome=form.FormBorderStyle==System.Windows.Forms.FormBorderStyle.None&&close.AccessibleName=="Close window";
+            SaveDialogPreview(form,"self-test-history-window.png");
+            close.PerformClick();
+            if(form.Visible)form.Close();
+        });
+        if(!historyChrome)return 45;
         int visibleEvents=history.Recent().Length;
         Apply("{\"kind\":\"website\",\"at\":1796623000223,\"lastCheck\":1796622894000}");
         if(history.Recent().Length!=visibleEvents)return 23;
@@ -722,9 +757,13 @@ internal static class TrayApp {
         if(!IsWindowVisible(hwnd))return 11;
         if(SendMessage(hwnd,0x7f,IntPtr.Zero,IntPtr.Zero)!=smallIcon ||
            SendMessage(hwnd,0x7f,new IntPtr(1),IntPtr.Zero)!=icon) return 16;
-        SendMessage(hwnd,Size,new IntPtr(1),IntPtr.Zero);if(IsWindowVisible(hwnd))return 12;
+        Rect windowBounds;
+        if(!GetWindowRect(hwnd,out windowBounds))return 43;
+        int dragPoint=((windowBounds.top+S(16))<<16)|((windowBounds.left+S(80))&0xffff);
+        if(SendMessage(hwnd,0x84,IntPtr.Zero,new IntPtr(dragPoint)).ToInt64()!=2)return 44;
+        SendMessage(chromeMinimizeButton,0x00F5,IntPtr.Zero,IntPtr.Zero);if(IsWindowVisible(hwnd))return 12;
         SendMessage(hwnd,Tray,new IntPtr(Open),IntPtr.Zero);if(!IsWindowVisible(hwnd))return 13;
-        SendMessage(hwnd,Close,IntPtr.Zero,IntPtr.Zero);if(IsWindowVisible(hwnd)||!IsWindow(hwnd))return 14;
+        SendMessage(chromeCloseButton,0x00F5,IntPtr.Zero,IntPtr.Zero);if(IsWindowVisible(hwnd)||!IsWindow(hwnd))return 14;
         DestroyWindow(hwnd);if(IsWindow(hwnd))return 15;
         File.WriteAllText(Path.Combine(Root,"self-test-result.txt"),"Tray lifecycle and display checks passed.");
         return 0;
@@ -767,7 +806,8 @@ internal static class TrayApp {
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern bool SetWindowText(IntPtr h,string text);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string c,string t);
     [DllImport("user32",CharSet=CharSet.Unicode)]static extern IntPtr DefWindowProc(IntPtr h,uint m,IntPtr w,IntPtr l);
-    [DllImport("user32")]static extern bool AdjustWindowRect(ref Rect r,uint style,bool menu);
+    [DllImport("user32")]static extern bool ScreenToClient(IntPtr hwnd,ref Point point);
+    [DllImport("user32")]static extern bool DrawIconEx(IntPtr dc,int x,int y,IntPtr icon,int width,int height,uint step,IntPtr brush,uint flags);
     [DllImport("user32")]static extern int GetSystemMetrics(int n);
     [DllImport("user32")]static extern IntPtr LoadIcon(IntPtr p,IntPtr n);
     [DllImport("user32")]static extern IntPtr LoadCursor(IntPtr p,IntPtr n);
