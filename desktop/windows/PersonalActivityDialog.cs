@@ -12,13 +12,16 @@ internal static class PersonalActivityDialog {
     internal const string DefaultDetails="{fire} {count} NEW LIMITED", DefaultState="{store}";
     static readonly string[] Types={"Playing","Listening","Watching","Competing"};
     static readonly int[] TypeIds={0,2,3,5};
-    static readonly string[] Tokens={"{quantity}","{count}","{fire}","{store}","{website}","{watcher}"};
-    static readonly Regex Token=new Regex(@"\{([a-z]+)\}",RegexOptions.CultureInvariant);
+    static readonly string[] Tokens={"{quantity}","{count}","{fire}","{store}","{website}","{watcher}",
+        "{first_detected}","{first_detected_time}","{first_detected_utc}","{last_checked}","{last_checked_time}","{last_checked_utc}"};
+    static readonly string[] TimerKeys={"none","first","last"};
+    static readonly Regex Token=new Regex(@"\{([a-z_]+)\}",RegexOptions.CultureInvariant);
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=4};
     static readonly UTF8Encoding Utf8=new UTF8Encoding(false,true);
     internal sealed class Layout {
         public int type {get;set;}
         public string details {get;set;}
+        public string timer {get;set;}
         public string state {get;set;}
         public bool watcherButton {get;set;}
         public bool storeButton {get;set;}
@@ -27,10 +30,16 @@ internal static class PersonalActivityDialog {
         public string storeLabel {get;set;}
         public string storeUrl {get;set;}
     }
-    static Layout Default(){return new Layout{type=3,details=DefaultDetails,state=DefaultState,watcherButton=true,storeButton=true,
+    static Layout Default(){return new Layout{type=3,details=DefaultDetails,state=DefaultState,timer="none",watcherButton=true,storeButton=true,
         watcherLabel="EF Limited Watcher",watcherUrl="https://everfall-limited-watcher.itschase.workers.dev/",
         storeLabel="Everfall Store",storeUrl="https://store.everfallcommunity.com/category/limited-cars"};}
-    static string Expand(string template,int count) {
+    static string FormatTime(long? timestamp,string format) {
+        if(!timestamp.HasValue||timestamp.Value<=0||timestamp.Value>253402300799999L)return "Unavailable";
+        var date=DateTimeOffset.FromUnixTimeMilliseconds(timestamp.Value);
+        if(format=="utc")return date.ToUniversalTime().ToString("MMM d, h:mm tt",CultureInfo.InvariantCulture)+" UTC";
+        return date.ToLocalTime().ToString(format=="clock"?"h:mm tt":"MMM d, h:mm tt",CultureInfo.InvariantCulture);
+    }
+    static string Expand(string template,int count,long? first=null,long? last=null) {
         return Token.Replace(template??"",m=>{
             switch(m.Groups[1].Value) {
                 case "quantity":
@@ -39,14 +48,20 @@ internal static class PersonalActivityDialog {
                 case "store":return "store.everfallcommunity.com";
                 case "website":return "everfall-limited-watcher.itschase.workers.dev";
                 case "watcher":return "EF Limited Watcher";
+                case "first_detected":return FormatTime(first,"date");
+                case "first_detected_time":return FormatTime(first,"clock");
+                case "first_detected_utc":return FormatTime(first,"utc");
+                case "last_checked":return FormatTime(last,"date");
+                case "last_checked_time":return FormatTime(last,"clock");
+                case "last_checked_utc":return FormatTime(last,"utc");
                 default:return m.Value;
             }
         }).Trim();
     }
     static bool ValidText(string template) {
         if(template==null||template.Length>128||Regex.IsMatch(template,@"[\x00-\x1f\x7f]"))return false;
-        return !Regex.IsMatch(new Regex(@"\{(?:quantity|count|fire|store|website|watcher)\}").Replace(template,""),@"[{}]") &&
-               Expand(template,1000).Length<=128;
+        return !Regex.IsMatch(Token.Replace(template,m=>Array.IndexOf(Tokens,m.Value)>=0?"":m.Value),@"[{}]") &&
+               Expand(template,1000,1797263940000L,1797263940000L).Length<=128;
     }
     static bool ValidButton(string label,string url){
         Uri parsed;
@@ -77,11 +92,11 @@ internal static class PersonalActivityDialog {
             else File.Move(scratch,path);
         } finally {if(File.Exists(scratch))File.Delete(scratch);}
     }
-    internal static void Show(IntPtr parent,string folder,int count,Action<Action<string>> apply,Action<Form> previewTest=null) {
+    internal static void Show(IntPtr parent,string folder,int count,Action<Action<string>> apply,Action<Form> previewTest=null,long? first=null,long? last=null) {
         string path=Path.Combine(folder,"personal-drop-layout.json");
         var existing=Read(path);
         var bg=PresenceTheme.Background;var fg=PresenceTheme.Text;var muted=PresenceTheme.Muted;
-        using(var form=new Form {Text="Personal Discord activity editor",ClientSize=new Size(740,548),
+        using(var form=new Form {Text="Personal Discord activity editor",ClientSize=new Size(740,581),
             StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,
             MaximizeBox=false,MinimizeBox=false,BackColor=bg,ForeColor=fg,Font=new Font("Segoe UI",10)}) {
             var title=new Label{Text="Personal Discord activity",Location=new Point(20,16),AutoSize=true,Font=new Font("Segoe UI Semibold",16)};
@@ -96,42 +111,49 @@ internal static class PersonalActivityDialog {
             var variable=new ComboBox{Name="Variable",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,260),Width=220,AccessibleName="Variable"};
             variable.Items.AddRange(Tokens);variable.SelectedIndex=0;
             var insert=new Button{Text="Insert",Location=new Point(252,259),Size=new Size(100,27)};
-            var watcher=new CheckBox{Name="WatcherButton",Text="Show button 1",Location=new Point(20,303),AutoSize=true};
-            var store=new CheckBox{Name="StoreButton",Text="Show button 2",Location=new Point(20,382),AutoSize=true};
+            var timer=new ComboBox{Name="ActivityTimer",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(124,296),Width=228,AccessibleName="Elapsed timer source"};
+            timer.Items.AddRange(new[]{"No elapsed timer","Since first detected","Since last checked"});
+            var watcher=new CheckBox{Name="WatcherButton",Text="Show button 1",Location=new Point(20,336),AutoSize=true};
+            var store=new CheckBox{Name="StoreButton",Text="Show button 2",Location=new Point(20,415),AutoSize=true};
 
-            var label1=new TextBox{Name="Button1Label",Location=new Point(20,330),Width=188,MaxLength=32,AccessibleName="Button 1 label"};
-            var url1=new TextBox{Name="Button1Url",Location=new Point(220,330),Width=499,MaxLength=512,AccessibleName="Button 1 HTTPS URL"};
-            var label2=new TextBox{Name="Button2Label",Location=new Point(20,410),Width=188,MaxLength=32,AccessibleName="Button 2 label"};
-            var url2=new TextBox{Name="Button2Url",Location=new Point(220,410),Width=499,MaxLength=512,AccessibleName="Button 2 HTTPS URL"};
-            var reset=new Button{Name="ResetLayout",Text="Reset to default",Location=new Point(20,460),Size=new Size(146,30)};
-            var card=new Panel {Location=new Point(380,85),Size=new Size(339,232),BackColor=PresenceTheme.Surface};
+            var label1=new TextBox{Name="Button1Label",Location=new Point(20,363),Width=188,MaxLength=32,AccessibleName="Button 1 label"};
+            var url1=new TextBox{Name="Button1Url",Location=new Point(220,363),Width=499,MaxLength=512,AccessibleName="Button 1 HTTPS URL"};
+            var label2=new TextBox{Name="Button2Label",Location=new Point(20,443),Width=188,MaxLength=32,AccessibleName="Button 2 label"};
+            var url2=new TextBox{Name="Button2Url",Location=new Point(220,443),Width=499,MaxLength=512,AccessibleName="Button 2 HTTPS URL"};
+            var reset=new Button{Name="ResetLayout",Text="Reset to default",Location=new Point(20,493),Size=new Size(146,30)};
+            var card=new Panel {Location=new Point(380,85),Size=new Size(339,256),BackColor=PresenceTheme.Surface};
             var sample=new NumericUpDown{Name="PreviewCount",Location=new Point(120,15),Width=80,Minimum=1,Maximum=1000,Value=count>0?Math.Min(count,1000):2,AccessibleName="Sample drop count"};
             var previewType=new Label{Location=new Point(14,65),Size=new Size(308,24),ForeColor=muted};
             var previewDetails=new Label{Name="PreviewDetails",Location=new Point(14,95),Size=new Size(308,55),Font=new Font("Segoe UI Semibold",12)};
             var previewState=new Label{Name="PreviewState",Location=new Point(14,154),Size=new Size(308,47),ForeColor=muted};
             var previewButtons=new Label{Location=new Point(14,203),Size=new Size(308,25)};
-            card.Controls.AddRange(new Control[]{LabelAt("Preview count",14,18),sample,previewType,previewDetails,previewState,previewButtons});
+            var timePreview=new Label{Name="TimerPreview",Location=new Point(14,230),Size=new Size(308,23),ForeColor=muted};
+            card.Controls.AddRange(new Control[]{LabelAt("Preview count",14,18),sample,previewType,previewDetails,previewState,previewButtons,timePreview});
 
-            var result=new Label{Name="ApplyResult",Location=new Point(20,501),Size=new Size(405,38),ForeColor=muted,AccessibleName="Activity editor result"};
-            var save=new Button{Name="ApplyLayout",Text="Save and apply",Location=new Point(439,496),Size=new Size(156,32)};
-            var close=new Button{Name="CloseEditor",Text="Close",Location=new Point(607,496),Size=new Size(112,32),DialogResult=DialogResult.Cancel};
+            var result=new Label{Name="ApplyResult",Location=new Point(20,534),Size=new Size(405,38),ForeColor=muted,AccessibleName="Activity editor result"};
+            var save=new Button{Name="ApplyLayout",Text="Save and apply",Location=new Point(439,529),Size=new Size(156,32)};
+            var close=new Button{Name="CloseEditor",Text="Close",Location=new Point(607,529),Size=new Size(112,32),DialogResult=DialogResult.Cancel};
             form.CancelButton=close;
             form.Controls.AddRange(new Control[]{title,intro,LabelAt("Activity type",20,82),type,LabelAt("Starting layout",192,82),preset,
-                LabelAt("Details",20,141),details,LabelAt("State",20,201),state,variable,insert,watcher,label1,url1,store,label2,url2,reset,card,result,save,close});
+                LabelAt("Details",20,141),details,LabelAt("State",20,201),state,variable,insert,LabelAt("Elapsed timer",20,299),timer,watcher,label1,url1,store,label2,url2,reset,card,result,save,close});
             PresenceTheme.Apply(form);
             TextBox target=details;
             details.Enter+=(s,e)=>target=details;
             state.Enter+=(s,e)=>target=state;
             insert.Click+=(s,e)=>{target.SelectedText=(string)variable.SelectedItem;target.Focus();};
             bool saving=false;
-            Func<Layout> readDraft=()=>new Layout{type=TypeIds[Math.Max(0,type.SelectedIndex)],details=details.Text,state=state.Text,
+            Func<Layout> readDraft=()=>new Layout{type=TypeIds[Math.Max(0,type.SelectedIndex)],details=details.Text,state=state.Text,timer=TimerKeys[Math.Max(0,timer.SelectedIndex)],
                 watcherButton=watcher.Checked,storeButton=store.Checked,watcherLabel=label1.Text.Trim(),watcherUrl=url1.Text.Trim(),
                 storeLabel=label2.Text.Trim(),storeUrl=url2.Text.Trim()};
             Action repaint=()=>{
                 var draft=readDraft();int n=(int)sample.Value;
                 previewType.Text=Types[Math.Max(0,type.SelectedIndex)]+" EF Limited";
-                previewDetails.Text=Expand(draft.details,n);
-                previewState.Text=Expand(draft.state,n);
+                long checkedSample=last??DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                long firstSample=first??(checkedSample-27*60000);
+                previewDetails.Text=Expand(draft.details,n,firstSample,checkedSample);
+                previewState.Text=Expand(draft.state,n,firstSample,checkedSample);
+                timePreview.Text=draft.timer=="none"?"":draft.timer=="first"?"Since "+FormatTime(firstSample,"date")+(first.HasValue?"":" (sample)"):
+                    "Since "+FormatTime(checkedSample,"date")+(last.HasValue?"":" (sample)");
                 previewButtons.Text=(draft.watcherButton?draft.watcherLabel:"")+
                     (draft.watcherButton&&draft.storeButton?"    |    ":"")+(draft.storeButton?draft.storeLabel:"");
                 label1.Enabled=url1.Enabled=watcher.Checked;
@@ -141,13 +163,14 @@ internal static class PersonalActivityDialog {
             };
             Action<Layout> fill=value=>{
                 type.SelectedIndex=Array.IndexOf(TypeIds,value.type);
+                timer.SelectedIndex=Math.Max(0,Array.IndexOf(TimerKeys,value.timer));
                 details.Text=value.details;state.Text=value.state;
                 label1.Text=value.watcherLabel;url1.Text=value.watcherUrl;
                 label2.Text=value.storeLabel;url2.Text=value.storeUrl;
                 watcher.Checked=value.watcherButton;store.Checked=value.storeButton;repaint();
             };
             Action draftChanged=()=>{if(!saving)result.Text="Preview only. Save and apply when it looks right.";repaint();};
-            type.SelectedIndexChanged+=(s,e)=>draftChanged();
+            type.SelectedIndexChanged+=(s,e)=>draftChanged();timer.SelectedIndexChanged+=(s,e)=>draftChanged();
             details.TextChanged+=(s,e)=>draftChanged();state.TextChanged+=(s,e)=>draftChanged();
             sample.ValueChanged+=(s,e)=>repaint();
             label1.TextChanged+=(s,e)=>draftChanged();url1.TextChanged+=(s,e)=>draftChanged();
