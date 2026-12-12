@@ -104,7 +104,7 @@ internal static class PairingDialog {
         string status=CurrentStatus(pairedFile,legacyFile);
         bool paired=status=="Paired on this PC";
         bool busy=false, rotate=false, resetDone=false;
-        var bg=Color.FromArgb(18,18,20);var ink=Color.FromArgb(240,240,243);var muted=Color.FromArgb(190,190,198);
+        var bg=PresenceTheme.Background;var ink=PresenceTheme.Text;var muted=PresenceTheme.Muted;
         using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(525,personalEnabled==null?286:380),FormBorderStyle=FormBorderStyle.FixedDialog,
             MinimizeBox=false,MaximizeBox=false,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=bg,ForeColor=ink,Font=new Font("Segoe UI",10)})
         using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=personalEnabled==null?6:8}) {
@@ -197,13 +197,14 @@ internal static class PairingDialog {
                 } catch {feedback.Text="Saved pairing could not be checked. Open Rotate gateway key to repair it.";}
                 finally {busy=false;check.Enabled=change.Enabled=reset.Enabled=close.Enabled=true;}
             };
+            PresenceTheme.Apply(form);
             if(offlinePreview!=null) form.Shown+=(s,e)=>form.BeginInvoke((Action)(()=>offlinePreview(form)));
             form.ShowDialog(new Owner(parent));
         }
         return resetDone || (rotate && Open(parent,script,pairedFile,legacyFile,paired));
     }
     internal static bool Open(IntPtr parent, string script, string pairedFile, string legacyFile, bool rotating=false,Action<Form> offlinePreview=null) {
-        var bg=Color.FromArgb(18,18,20);var ink=Color.FromArgb(240,240,243);var muted=Color.FromArgb(190,190,198);
+        var bg=PresenceTheme.Background;var ink=PresenceTheme.Text;var muted=PresenceTheme.Muted;
         bool hasLocalBot=File.Exists(pairedFile)||File.Exists(legacyFile);
         using(var form=new Form {
             Text=rotating?"Rotate EF Limited gateway key":"Set up EF Limited Presence", ClientSize=new Size(540,350), FormBorderStyle=FormBorderStyle.FixedDialog,
@@ -270,6 +271,7 @@ internal static class PairingDialog {
 
                     }}
             };
+            PresenceTheme.Apply(form);
             if(offlinePreview!=null) form.Shown+=(s,e)=>form.BeginInvoke((Action)(()=>offlinePreview(form)));
             return form.ShowDialog(new Owner(parent))==DialogResult.OK;
         }

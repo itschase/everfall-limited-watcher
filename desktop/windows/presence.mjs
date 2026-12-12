@@ -2,8 +2,22 @@ import { join as joinPath } from 'node:path';
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { createActivityFeed, readWebsitePresence, syncActivity, checkWebsitePairing, PairingRejected, POLL_MS, runPersonalDropPresence, createPersonalCheckQueue } from "./watcher-activity.mjs";
+
+async function readPersonalLayout() {
+  const folder = process.env.EF_PRESENCE_STATE_DIR;
+  if (!folder) return null;
+  const handle = await open(joinPath(folder, "personal-drop-layout.json"), "r");
+  try {
+    const { size } = await handle.stat();
+    if (size <= 0 || size > 8192) return null;
+    const buffer = Buffer.alloc(8193);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return bytesRead <= 8192 ? JSON.parse(buffer.toString("utf8", 0, bytesRead)) : null;
+  } finally { await handle.close(); }
+}
 
 export const BOT_ID = "1571958001928245378";
 const GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -216,7 +230,7 @@ async function main() {
   }, notify: console.log });
   const syncing = syncActivity(activityFeed, controller.signal).catch(() => console.error("Website activity updates stopped."));
   const personal = process.env.EF_PRESENCE_PERSONAL === "1"
-    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, report: data => report("personal-drop", data) }).catch(() => {})
+    ? runPersonalDropPresence(controller.signal, BOT_ID, { checks: personalChecks, layout: readPersonalLayout, report: data => report("personal-drop", data) }).catch(() => {})
     : Promise.resolve();
   try {
   let resume = null, attempts = 0;

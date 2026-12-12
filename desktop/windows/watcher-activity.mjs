@@ -96,14 +96,48 @@ export async function readPersonalDropCount(fetcher = fetch, signal) {
   return new Set(data.ids).size;
 }
 
-export function personalDropActivity(count) {
-  return Number.isSafeInteger(count) && count > 0 && count <= 1000
-    ? { type: 3, details: "\u{1F525} " + count + " NEW LIMITED", state: "store.everfallcommunity.com", status_display_type: 2,
-      buttons: [
-        { label: "EF Limited Watcher", url: "https://everfall-limited-watcher.itschase.workers.dev/" },
-        { label: "Everfall Store", url: "https://store.everfallcommunity.com/category/limited-cars" },
-      ] }
-    : null;
+const PERSONAL_LAYOUT = Object.freeze({
+  type: 3, details: "{fire} {count} NEW LIMITED", state: "{store}",
+  watcherButton: true, watcherLabel: "EF Limited Watcher", watcherUrl: "https://everfall-limited-watcher.itschase.workers.dev/",
+  storeButton: true, storeLabel: "Everfall Store", storeUrl: "https://store.everfallcommunity.com/category/limited-cars",
+});
+
+function expandPersonalTemplate(template, count) {
+  const variables = { count, quantity: count, fire: "\u{1F525}", store: "store.everfallcommunity.com",
+    website: "everfall-limited-watcher.itschase.workers.dev", watcher: "EF Limited Watcher" };
+  return template.replace(/\{(count|quantity|fire|store|website|watcher)\}/g, (_, key) => variables[key]).trim();
+}
+
+function personalLayout(value) {
+  function validText(text) {
+    return typeof text === "string" && text.length <= 128 && !/[\x00-\x1f\x7f]/.test(text) &&
+      !/[{}]/.test(text.replace(/\{(count|quantity|fire|store|website|watcher)\}/g, "")) &&
+      expandPersonalTemplate(text, 1000).length <= 128;
+  }
+  function validLink(use, name, url) {
+    if (use === false) return true;
+    if (use !== true || typeof name !== "string" || !name.trim() || name.length > 32 || /[\x00-\x1f\x7f]/.test(name) ||
+        typeof url !== "string" || url.length > 512 || /[\s\\]/.test(url) || !/^https:\/\//i.test(url)) return false;
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "https:" && parsed.hostname.includes(".") && !parsed.username && !parsed.password;
+    } catch { return false; }
+  }
+  return value && [0, 2, 3, 5].includes(value.type) && validText(value.details) && value.details.trim() &&
+    validText(value.state) && validLink(value.watcherButton, value.watcherLabel, value.watcherUrl) &&
+    validLink(value.storeButton, value.storeLabel, value.storeUrl) ? value : PERSONAL_LAYOUT;
+}
+
+export function personalDropActivity(count, layout) {
+  if (!Number.isSafeInteger(count) || count <= 0 || count > 1000) return null;
+  const value = personalLayout(layout);
+  const details = expandPersonalTemplate(value.details, count);
+  const state = expandPersonalTemplate(value.state, count);
+  const buttons = [
+    ...(value.watcherButton ? [{ label: value.watcherLabel, url: value.watcherUrl }] : []),
+    ...(value.storeButton ? [{ label: value.storeLabel, url: value.storeUrl }] : []),
+  ];
+  return { type: value.type, details, ...(state ? { state } : {}), status_display_type: 2, ...(buttons.length ? { buttons } : {}) };
 }
 
 function frameRPC(op, data) {
@@ -214,13 +248,14 @@ export function createPersonalCheckQueue(signal) {
 
 export async function runPersonalDropPresence(signal, clientId, {
   reader = () => readPersonalDropCount(fetch, signal),
+  layout = async () => null,
   connector = () => connectPersonalDiscord(clientId, signal),
   checks = null,
   pause = ms => checks ? checks.wait(ms) : sleep(ms, undefined, { signal }),
   report = () => {},
   now = Date.now,
 } = {}) {
-  let session = null, shown = 0, count = 0, lastVerified = null;
+  let session = null, shown = null, count = 0, lastVerified = null;
   try {
     while (!signal.aborted) {
       const request = checks?.take() ?? null;
@@ -234,20 +269,26 @@ export async function runPersonalDropPresence(signal, clientId, {
       } else if (lastVerified !== null && now() - lastVerified >= PERSONAL_STALE_MS) {
         count = 0;
       }
-      if (session?.closed) { session = null; shown = 0; }
+      if (session?.closed) { session = null; shown = null; }
       if (count > 0 && !session) {
         try { session = await connector(); } catch {}
       }
       let unavailable = count > 0 && !session;
-      if (session && !signal.aborted && (count !== shown || (verified && request && count > 0))) {
+      let draft = null;
+      if (count > 0 && session && verified) {
+        try { draft = await layout(); } catch {}
+      }
+      const activity = count === 0 ? null : verified ? personalDropActivity(count, draft) : undefined;
+      const signature = activity ? JSON.stringify(activity) : null;
+      if (session && !signal.aborted && activity !== undefined && (signature !== shown || (verified && request && count > 0))) {
         try {
-          await session.setActivity(personalDropActivity(count));
-          shown = count;
+          await session.setActivity(activity);
+          shown = signature;
         } catch {
           unavailable = true;
           session.close();
           session = null;
-          shown = 0;
+          shown = null;
         }
       }
       if (session && count === 0) { session.close(); session = null; }

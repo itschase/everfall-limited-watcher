@@ -10,13 +10,13 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.4.0")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
     const uint Tray=0x8051, Event=0x8052, Close=0x10, Destroy=2, Paint=15, Command=0x111, Draw=0x2B, Size=5;
-    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310, PersonalPresence=311, CheckPersonal=312, MainUpdate=313, MainPersonalCheck=314, MainPersonalToggle=315;
+    const int OpenWeb=301, HistoryView=302, Hide=303, Open=304, Quit=305, Setup=306, Restart=307, CheckUpdate=308, OpenUpdate=309, ApplyUpdate=310, PersonalPresence=311, CheckPersonal=312, MainUpdate=313, MainPersonalCheck=314, MainPersonalToggle=315, EditPersonal=316;
     const int Bg=0x0B0909, Card=0x1B1818, Edge=0x2A2727, Ink=0xFAFAFA, Muted=0xAAA1A1, Green=0xACEF86, Amber=0x47E0FD;
     static IntPtr hwnd, icon, smallIcon, small, body, title, strong, settings, faceBg, personalToggleButton, personalCheckButton, updateButton;
     static int scale=96;
@@ -38,6 +38,7 @@ internal static class TrayApp {
     static Timer restartTimer, updateTimer, launchUpdateTimer, refreshAppTimer, personalCheckTimeout;
     static Action<string> personalCheckResult;
     static string personalCheckId, personalActivityState="Waiting for the first confirmed check.", updateState="";
+    static int personalLastCount;
     static Action<Action<string,bool>> testUpdateCheck;
     static Action<Action<string>> testPersonalCheck;
     static bool launchCheckStarted, launchUpdatePending, manualUpdatePending, scheduledRestart, trayMenuOpen;
@@ -102,6 +103,7 @@ internal static class TrayApp {
         if(!testing)personalPresenceEnabled=ReadPersonalPresence(Data);
         history=new PresenceHistory(Path.Combine(Data,testing?"self-test-history.txt":"presence-history.txt"));
         settings=Button("Settings",Setup,360,26,116);
+        Button("Activity editor",EditPersonal,348,324,128);
         personalToggleButton=Button(PersonalToggleLabel(),MainPersonalToggle,24,357,248);
         personalCheckButton=Button("Check now",MainPersonalCheck,372,357,104);
         updateButton=Button("Check for updates",MainUpdate,24,436,160);
@@ -192,6 +194,7 @@ internal static class TrayApp {
             case Restart:if(CanRestart())StartRelay();break;
             case CheckUpdate:CheckForUpdates(true);break;
             case MainUpdate:CheckForUpdates(false,(message,apply)=>{updateState=apply?"Installing verified update and reopening...":message;RefreshMainControls();});break;
+            case EditPersonal:OpenPersonalEditor();break;
             case MainPersonalToggle:TogglePersonalPresence(hwnd);break;
             case MainPersonalCheck:RequestPersonalCheck(message=>{personalActivityState=message;RefreshMainControls();});break;
             case PersonalPresence:TogglePersonalPresence(hwnd);break;
@@ -275,6 +278,12 @@ internal static class TrayApp {
     }
     static void Post(Action a){Pending.Enqueue(a);PostMessage(hwnd,Event,IntPtr.Zero,IntPtr.Zero);}
     static volatile bool pairingDialog;
+    static void OpenPersonalEditor() {
+        if(pairingDialog||testing||exiting||applyingUpdate)return;
+        pairingDialog=true;
+        try {PersonalActivityDialog.Show(hwnd,Data,personalLastCount,RequestPersonalCheck);}
+        finally {pairingDialog=false;}
+    }
     static void OpenSetup() {
         if(pairingDialog||testing||exiting||applyingUpdate)return;
         pairingDialog=true;
@@ -549,6 +558,7 @@ internal static class TrayApp {
                 var personalState=Get(d,"state") as string;
                 int count;
                 if(!Int32.TryParse(Convert.ToString(Get(d,"count")),out count)||count<0||count>1000)break;
+                if(personalState=="active"||personalState=="clear")personalLastCount=count;
                 string message=personalState=="active"&&count>0?"Discord accepted the activity: "+count+" NEW LIMITED.":
                     personalState=="clear"?"No active drops. No personal activity is showing.":
                     personalState=="unverified"?"The store did not confirm stock. Keeping the last confirmed result for now.":
@@ -605,6 +615,7 @@ internal static class TrayApp {
     }
     static int SelfTest() {
         if(!TestRuntimeRecovery())return 25;
+        if(!RelayProcess.TestUtf8Output(Root))return 40;
         var fixture=Path.Combine(Root,"preference-"+Guid.NewGuid().ToString("N"));
         string fresh=Path.Combine(fixture,"fresh"), old=Path.Combine(fixture,"old"), oldOn=Path.Combine(fixture,"old-on");
         if(!ReadPersonalPresence(fresh))return 33;
@@ -676,7 +687,29 @@ internal static class TrayApp {
         SendMessage(updateButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         SendMessage(personalCheckButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         if(!updateState.StartsWith("You")||!personalActivityState.StartsWith("Discord accepted"))return 39;
+        Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\""+ "\U0001F525 2 NEW LIMITED" +"\",\"state\":\"store.everfallcommunity.com\"}}");
+        if(activity!="\U0001F525 2 NEW LIMITED")return 42;
         SavePreview(hwnd,"self-test-main.png");
+        bool editorOk=false;
+        PersonalActivityDialog.Show(hwnd,fixture,2,done=>done("Fixture confirmed."),form=>{
+            var details=(System.Windows.Forms.TextBox)form.Controls.Find("Details",true)[0];
+            details.Text="{quantity} from {store}";
+            var actual=form.Controls.Find("PreviewDetails",true)[0].Text;
+            SavePreview(form.Handle,"self-test-activity-editor.png");
+            var save=(System.Windows.Forms.Button)form.Controls.Find("ApplyLayout",true)[0];
+            var url=(System.Windows.Forms.TextBox)form.Controls.Find("Button1Url",true)[0];
+            url.Text="http://example.com";
+            bool rejected=!save.Enabled;
+            url.Text="https://example.com/";
+            save.PerformClick();
+            editorOk=rejected&&actual=="2 from store.everfallcommunity.com"&&
+                File.Exists(Path.Combine(fixture,"personal-drop-layout.json"))&&
+                form.Controls.Find("ApplyResult",true)[0].Text.Contains("Fixture confirmed.");
+            ((System.Windows.Forms.Button)form.Controls.Find("ResetLayout",true)[0]).PerformClick();
+            editorOk=editorOk&&details.Text==PersonalActivityDialog.DefaultDetails;
+            form.Close();
+        });
+        if(!editorOk)return 41;
         int visibleEvents=history.Recent().Length;
         Apply("{\"kind\":\"website\",\"at\":1796623000223,\"lastCheck\":1796622894000}");
         if(history.Recent().Length!=visibleEvents)return 23;
