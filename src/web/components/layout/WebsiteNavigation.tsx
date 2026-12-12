@@ -42,11 +42,12 @@ export function WebsiteNavigation({
           const classes = cn(
             "inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&.active]:bg-secondary [&.active]:text-foreground",
             placement === "header" && "max-sm:gap-1.5 max-sm:px-2",
+            placement === "footer" && "min-h-7 px-0 py-1 text-[10pt] hover:bg-transparent hover:underline",
             pills && "border border-border",
           );
           const content = (
             <>
-              <SiteIcon name={item.icon} className="h-4 w-4 shrink-0" />
+              {placement !== "footer" && <SiteIcon name={item.icon} className="h-4 w-4 shrink-0" />}
               <span className="min-w-0 break-words">{item.label}</span>
             </>
           );
