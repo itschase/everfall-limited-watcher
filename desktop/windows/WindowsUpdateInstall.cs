@@ -59,9 +59,13 @@ internal static class WindowsUpdateInstall {
                 if(selected==null||version.CompareTo(selected)>0)selected=version;
             }
             if(selected==null)return false;
-            // The marker only schedules one attempt. Presence doesn't stop based on local metadata:
-            // the helper independently fetches GitHub's trusted digest before commit.
+            // Bound automatic retries without permanently blocking a version after one failed apply.
+            // The marker is never trusted for the digest; the helper verifies GitHub again.
             string attempt=Path.Combine(updates,"auto-attempt-"+selected+".marker");
+            if(File.Exists(attempt)) {
+                if(!SafeExistingFile(attempt)||DateTime.UtcNow-File.GetLastWriteTimeUtc(attempt)<TimeSpan.FromMinutes(10))return false;
+                File.Delete(attempt);
+            }
             using(var file=new FileStream(attempt,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                 file.WriteByte(1);
                 file.Flush(true);
@@ -232,6 +236,8 @@ internal static class WindowsUpdateInstall {
            TryClaimStartupUpdate(fixture,new Version(1,3,0),true,false,false,out claimed))return false;
         if(!TryClaimStartupUpdate(fixture,current,true,false,false,out claimed)||claimed.ToString()!="1.3.0")return false;
         if(TryClaimStartupUpdate(fixture,current,true,false,false,out claimed))return false;
+        File.SetLastWriteTimeUtc(Path.Combine(updates,"auto-attempt-1.3.0.marker"),DateTime.UtcNow.AddMinutes(-11));
+        if(!TryClaimStartupUpdate(fixture,current,true,false,false,out claimed)||claimed.ToString()!="1.3.0")return false;
         string next=Path.Combine(updates,"Ready-1.4.0");
         Directory.CreateDirectory(next);
         File.WriteAllText(Path.Combine(next,"EF-Limited-Presence-1.4.0-windows-x64.zip"),"different offline pending fixture");

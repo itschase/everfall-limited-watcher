@@ -1,21 +1,18 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.3.11
+Version 1.3.12
 
-The tray app can show a personal Discord drop activity and can update the
-EF Limited bot's separate profile activity. It does not send announcements
-or run storefront checks.
+The tray app shows a personal drop activity and can update the bot's separate
+Discord activity. It does not send release alerts or run storefront checks.
+A fresh install still requires bot-operator setup for the shared relay.
 
 PERSONAL DISCORD ACTIVITY
 Personal Discord drop activity is on for fresh installations. Existing settings
 carry over. It shows the current verified count and links to EF Limited Watcher
 and Everfall Store with Discord Desktop open and activity sharing enabled.
 The count decreases as vehicles sell out.
-After the last verified sellout, it shows the separate sold-out layout for
-five hours by default. Change Sold-out hours in the Activity editor; the
-original expiry survives a restart. After expiry, only this app's activity
-clears, not your Discord custom status. No personal Discord token is used.
-On a fresh PC, this version still needs bot-operator setup before its shared
-relay can run either activity. Do not share a bot token to bypass setup.
+After the final verified sellout, the sold-out layout stays for five hours
+by default. Change Sold-out hours in the Activity editor. At expiry only
+this app's activity clears. No personal Discord token is required.
 Check now on the main window refreshes stock and reports whether Discord accepted it.
 
 Use Activity editor to preview templates and button links, then Save and
@@ -63,11 +60,11 @@ sleep. The display can still sleep; shutdown and manual sleep still work.
 
 UPDATES
 Check for updates on the main window verifies, installs and reopens automatically.
-Launch and daily checks do the same. No tray action is required. Install
-waits for open dialogs to finish and never changes credentials or history.
-A binary using the old GitHub repository URL may reject the rename redirect.
-If that happens, quit the tray app and install the official ZIP manually,
-keeping Data. Do not disable the updater's digest checks.
+Launch and daily checks do the same, including after the three-hour restart.
+If 1.3.11 rejects the repository rename redirect, install this official ZIP
+manually once; keep Data and replace only the EXE, Runtime, and this guide.
+No tray action is required for later verified releases. Installation waits
+for open dialogs to finish and does not change credentials or history.
 
 Source: https://github.com/itschase/ef-limited
 

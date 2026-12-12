@@ -1,10 +1,20 @@
-# EF Limited
+<p align="center"><img src="docs/media/presence-mark.png" width="72" height="72" alt=""></p>
 
-**Know when [Everfall](https://everfallcommunity.com/)'s limited vehicles drop, get notified in Discord, and keep the listing after it sells out.**
+<h1 align="center">EF Limited</h1>
 
-[Live site](https://everfall-limited-watcher.itschase.workers.dev/) · [Features](https://everfall-limited-watcher.itschase.workers.dev/features) · [Vehicle archive](https://everfall-limited-watcher.itschase.workers.dev/history) · [Windows downloads](https://github.com/itschase/ef-limited/releases) · [Changelog](CHANGELOG.md)
+<p align="center"><strong>Follow limited vehicle drops. Keep the history.</strong></p>
 
-EF Limited, also known as Everfall Limited Watcher, follows the [Everfall Community](https://everfallcommunity.com/) Limited Cars store. It records verified releases, preserves their photos and details, and keeps Discord announcements and live status widgets current. It is operated by [itschase](https://github.com/itschase) and is not affiliated with [Everfall](https://everfallcommunity.com/) or Tebex. It does not sell vehicles, reserve stock, or handle checkout.
+<p align="center">
+  <a href="https://everfall-limited-watcher.itschase.workers.dev/">Live site</a> ·
+  <a href="https://everfall-limited-watcher.itschase.workers.dev/features">Features</a> ·
+  <a href="https://everfall-limited-watcher.itschase.workers.dev/history">Drop History</a> ·
+  <a href="https://github.com/itschase/ef-limited/releases">Windows downloads</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+EF Limited monitors the [Everfall Community](https://everfallcommunity.com/) Limited Cars store. It turns verified stock changes into Discord alerts, a searchable archive, and optional Windows presence. A listing stays in the archive after it sells out, including the details and photos recorded at release.
+
+> **Independent community project.** Maintained by [itschase](https://github.com/itschase), not affiliated with [Everfall](https://everfallcommunity.com/) or Tebex. EF Limited does not sell vehicles, reserve stock, or process checkout.
 
 ## On this page
 
@@ -12,7 +22,9 @@ EF Limited, also known as Everfall Limited Watcher, follows the [Everfall Commun
 
 ## Start here
 
-| If you want to… | Start with… |
+**Players:** See the latest drops on the site, or sign in to browse the history. **Discord server managers:** install the bot and choose a channel. **Operators:** deploy a test copy before connecting a live Discord server or store runner.
+
+| Goal | Where to start |
 | --- | --- |
 | See the latest releases | Open the home page. It shows the three most recent vehicles; **View All Vehicles** opens the archive. |
 | Find a past drop or its original photos | Sign in with Discord and open **Drop History**. Search, filter by availability, or share a vehicle's permanent `/history/{packageId}` link. |
@@ -20,6 +32,8 @@ EF Limited, also known as Everfall Limited Watcher, follows the [Everfall Commun
 | Keep one Discord message up to date | Preview and deploy a **Live Status** widget. It is separate from individual drop announcements. |
 | Show drops on your own Discord profile | Install [EF Limited Presence for Windows](desktop/windows/README.md) and open Discord Desktop. |
 | Customize the web site or Discord output | Use the master administrator's Pages, Embeds, Images, and Bot Control tools. |
+
+---
 
 ## From the store to the archive
 
@@ -37,6 +51,13 @@ For example, **Monalisa** and **LSR** can both show Quantity Limited, Custom Sou
 
 Signed-in members can see explicit recorded prices on in-stock cards and, where recorded, in archived vehicle details. Anonymous/shared responses omit structured prices; sold-out summary cards do not advertise them. A blank price means no verified price is available.
 
+### What counts as a new release?
+
+The same store package may be renamed, repriced, or edited. As long as its package ID stays the same, it remains the same archived listing. **First detected** records when EF Limited saw it; it is not a guarantee of the exact time the store published it. **Last verified** is the last successful evidence, not a promise that checkout stock is unchanged right now.
+
+> [!NOTE]
+> An unavailable check and a verified empty category are different outcomes. Only verified evidence moves recorded stock forward.
+
 ### What happens in common situations?
 
 | Situation | Expected behavior |
@@ -47,6 +68,8 @@ Signed-in members can see explicit recorded prices on in-stock cards and, where 
 | The store is blocked or times out | Preserve last verified stock and don't send false sold-out edits. A stale monitoring indicator is not a new stock result. |
 | A Discord message was deleted or the bot lost permission | Check the dashboard and destination permissions before redeploying. Retrying a tracked automation is not a new release or a new store scrape. |
 | A new photo should appear on widgets but not reorder the gallery | Choose **Set Widget**, then refresh the tracked messages that should use it. Primary and gallery order remain independent. |
+
+---
 
 ## Discord setup
 
@@ -92,22 +115,46 @@ A gallery mode can be set separately for in-stock, sold-out, and live status tem
 
 Discord event covers and the optional bot profile banner use the release artwork renderer. A simultaneous verified batch can contain up to three vehicles. The bot banner is retained until the next release replaces it, rather than being cleared when stock sells out. Discord acceptance depends on configuration and successful upload; a generated preview is not proof the remote banner changed. The configured artwork source can be previewed before an administrator refreshes existing placements.
 
+### Example: one drop, three different messages
+
+An **In Stock announcement** describes one vehicle and sends a configured role ping only on its first eligible delivery. Its **Sold Out** update changes the tracked message, switches artwork or button destinations according to the template, and does not repeat the ping. A separately deployed **Live Status** widget summarizes the active catalog in one persistent message. You can use a detailed gallery in the announcement and a single Widget Slot image in the widget without changing the archived photos.
+
 ### Test without alerting production servers
 
 In **Admin → Testing**, designate a Test server and open **Listing Event Simulator**. Choose up to three vehicles and a lifetime from 1–60 minutes, then generate a preview. Archived samples are labelled; they can be repeated to check three-column layout. **Deploy Test Event** creates a real, labelled, time-limited event only in the selected test server. It does not alter stock, production event tracking, or role mentions. You can check its state or end it early. Changed settings and expired previews require a new preview. Test notification permissions and Discord delivery are still checked.
 
+---
+
 ## EF Limited Presence for Windows
 
-[Download EF Limited Presence 1.3.11](https://github.com/itschase/ef-limited/releases/tag/windows-presence-v1.3.11) · [Installation, pairing, and build guide](desktop/windows/README.md)
+[Download EF Limited Presence 1.3.12](https://github.com/itschase/ef-limited/releases/tag/windows-presence-v1.3.12) · [Installation, pairing, and build guide](desktop/windows/README.md)
 
 There are two separate functions:
 
 - **Personal Discord activity** shows a fire-marked count such as **1 NEW LIMITED** or **3 NEW LIMITEDS** on the account signed into Discord Desktop on that PC. **Check now** refreshes verified stock from the main window. This does not replace a custom Discord status or use a personal user token. Personal activity is enabled for new installations and can be turned off without changing bot presence.
-- **Bot relay** keeps the bot's own activity in sync with the website using authenticated pairing. It does not power store checks or channel alerts. In the current 1.3.11 Windows application, the personal and bot cards are separate, but the tray uses the same relay process for both. On a fresh PC, that process does not start until the bot operator has configured this installation. The site also has a Cloudflare Gateway path for bot presence; bot profile activity and the optional richer channel card are not the same thing.
+- **Bot relay** keeps the bot's own activity in sync with the website using authenticated pairing. It does not power store checks or channel alerts. In 1.3.12, the personal and bot cards are separate. They share a relay process, but changing the personal setting no longer restarts the bot connection. On a fresh PC, that process does not start until the bot operator has configured this installation. The site also has a Cloudflare Gateway path for bot presence; bot profile activity and the optional richer channel card are not the same thing.
 
 The Activity editor has independent **In stock** and **Sold out** layouts, including each layout's text and two optional HTTPS buttons. Use quantity, bare-domain website/store variables, the singular/plural label, and verified timestamps. The elapsed timer can start at first detection or last verified check; live previews can be reset to defaults without publishing fake stock. After the last verified sellout, the configurable sold-out notice stays for **five hours by default** and remembers its expiry across app restarts. A new drop replaces it; a monitoring outage is not a sellout.
 
-The custom Windows shell exposes personal activity, **Check now**, and **Check for updates** without digging through Settings. It keeps a bounded local activity history, restarts quietly about every three hours when safe, and can install verified updates at launch or after the periodic update check. Updating keeps the local `Data` directory. Older binaries still pointing at the retired repository URL may show an update verification error after the rename; use the release ZIP manually if that happens, not an unofficial download.
+### Overview and editing
+
+<table><tr><th>Overview</th><th>Activity editor</th></tr><tr>
+<td valign="top"><img src="docs/media/presence-1.3.12-overview.png" width="292" alt="Windows overview with connection and stock timestamps, personal activity controls, update status, and recent history"></td>
+<td valign="top"><img src="docs/media/presence-1.3.12-editor.png" width="440" alt="Activity editor with In Stock layout, template fields, card preview, link controls, and sold-out duration"></td>
+</tr></table>
+
+*Screenshots from the offline 1.3.12 verification build. The displayed counts are sample data.*
+
+**Overview** owns Personal activity, **Check now**, and **Check for updates**. **Settings** handles the bot connection, pairing, and update information. **Activity editor** previews independent In Stock and Sold Out layouts before applying either. The bot can be connected while Discord Desktop is closed or a new stock check is still unverified.
+
+### Updating and keeping your settings
+
+Version 1.3.12 checks for updates on launch, including after the normal three-hour app restart, and on its daily timer. **Check for updates** runs the same verification immediately. The updater uses the permanent GitHub repository ID and verifies the official ZIP and SHA-256 digest before staging. The app waits for open dialogs to finish before applying. If verification fails, it leaves the installed app and local `Data` untouched.
+
+> [!IMPORTANT]
+> **Upgrading from 1.3.11 after the GitHub rename?** Its updater rejects the old URL’s redirect. Download 1.3.12 from the release above, quit the old app from its tray menu, and replace the EXE, `Runtime` folder, and bundled guide. Keep `Data`. After opening 1.3.12, use **Check for updates** to verify the new route.
+
+---
 
 ## Website design and admin tools
 
@@ -130,6 +177,8 @@ The custom Windows shell exposes personal activity, **Check now**, and **Check f
 **Storage:** D1 holds structured production data such as configuration and listing history. R2 stores media and supports the public archive fallback; selected widget artwork is rendered separately and served through versioned image URLs so previews and Discord can use the same revision. Durable Objects coordinate queued delivery, role rollout and the bot Gateway. KV remains a compatibility binding rather than the primary structured store. Fallback data is not treated as fresh storefront verification.
 
 **Security and boundaries:** Discord OAuth gates account and server tools; the server checks permissions before privileged actions and validates interaction signatures. GitHub Releases contain only distributable app files, never paired credentials. Automated CI uses offline fixtures and mocked Discord; real server permissions, clipboard/setup, and Discord profile rendering still need a deployed smoke test.
+
+---
 
 ## Set up your own environment
 
@@ -194,6 +243,8 @@ For a standard install, use the official Windows x64 ZIP, install 64-bit Node.js
 
 Only the bot operator should follow the [pairing and key-rotation guide](desktop/windows/README.md#pair-this-website). Verify the relay from a test scope before opting an installation in. Keep local `Data` when replacing files, and do not copy Windows-protected credentials from one account or PC as a way to transfer pairing.
 
+---
+
 ## Advanced workflows and implementation
 
 ### Verification, delivery, and recovery
@@ -244,6 +295,8 @@ flowchart LR
 | Bot profile changes but channel widget does not (or vice versa) | They use distinct delivery paths. Check the bot relay/Gateway separately from the channel deployment and its message permissions. |
 
 Monitor Workers invocations, D1 rows read/written, Durable Object request counts and R2 operations separately in Cloudflare. Rows read measure database work, not visitors. A Worker resource error is not evidence that a D1 daily quota was exhausted. For a spike, group by Worker and time window before attributing it to monitoring or caching. Old logs and older usage windows should not be mistaken for a current outage.
+
+---
 
 ## Develop and deploy
 

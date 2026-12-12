@@ -109,50 +109,52 @@ internal static class PersonalActivityDialog {
         string path=Path.Combine(folder,"personal-drop-layout.json");
         var existing=Read(path);
         var bg=PresenceTheme.Background;var fg=PresenceTheme.Text;var muted=PresenceTheme.Muted;
-        using(var form=new Form {Text="Personal Discord activity editor",ClientSize=new Size(740,614),
+        using(var form=new Form {Text="Personal Discord activity editor",ClientSize=new Size(756,628),
             StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,
             MaximizeBox=false,MinimizeBox=false,BackColor=bg,ForeColor=fg,Font=new Font("Segoe UI",10)}) {
             var title=new Label{Text="Personal Discord activity",Location=new Point(20,16),AutoSize=true,Font=new Font("Segoe UI Semibold",16)};
-            var mode=new ComboBox{Name="ActivityMode",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(549,17),Width=170,AccessibleName="Activity layout"};
+            var mode=new ComboBox{Name="ActivityMode",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(552,26),Width=184,AccessibleName="Activity layout"};
             mode.Items.AddRange(new[]{"In stock","Sold out"});mode.SelectedIndex=0;
             var intro=new Label{Text="Preview a layout here, then apply it to your Discord profile. The bot is unchanged.",
-                Location=new Point(20,50),Size=new Size(700,25),ForeColor=muted};
-            var type=new ComboBox{Name="ActivityType",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,102),Width=160,AccessibleName="Activity type"};
+                Location=new Point(20,50),Size=new Size(520,28),ForeColor=muted};
+            var type=new ComboBox{Name="ActivityType",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,103),Width=172,AccessibleName="Activity type"};
             type.Items.AddRange(Types);
-            var preset=new ComboBox{Name="Preset",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(192,102),Width=160,AccessibleName="Starting layout"};
+            var preset=new ComboBox{Name="Preset",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(206,103),Width=170,AccessibleName="Starting layout"};
             preset.Items.AddRange(new[] {"Current layout","Original","Store first","Compact"});preset.SelectedIndex=0;
-            var details=new TextBox{Name="Details",Location=new Point(20,161),Width=332,MaxLength=128,AccessibleName="Details template"};
-            var state=new TextBox{Name="State",Location=new Point(20,221),Width=332,MaxLength=128,AccessibleName="State template"};
-            var variable=new ComboBox{Name="Variable",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,260),Width=220,AccessibleName="Variable"};
+            var details=new TextBox{Name="Details",Location=new Point(20,166),Width=356,Height=30,AutoSize=false,MaxLength=128,AccessibleName="Details template"};
+            var state=new TextBox{Name="State",Location=new Point(20,229),Width=356,Height=30,AutoSize=false,MaxLength=128,AccessibleName="State template"};
+            var variable=new ComboBox{Name="Variable",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(20,289),Width=242,AccessibleName="Variable"};
             variable.Items.AddRange(Tokens);variable.SelectedIndex=0;
-            var insert=new Button{Text="Insert",Location=new Point(252,259),Size=new Size(100,27)};
-            var timer=new ComboBox{Name="ActivityTimer",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(124,296),Width=228,AccessibleName="Elapsed timer source"};
+            var insert=new Button{Text="Insert",Location=new Point(274,286),Size=new Size(102,32)};
+            var timer=new ComboBox{Name="ActivityTimer",DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(130,332),Width=246,AccessibleName="Elapsed timer source"};
             timer.Items.AddRange(new[]{"No elapsed timer","Since first detected","Since last checked"});
-            var watcher=new CheckBox{Name="WatcherButton",Text="Show button 1",Location=new Point(20,336),AutoSize=true};
-            var store=new CheckBox{Name="StoreButton",Text="Show button 2",Location=new Point(20,415),AutoSize=true};
+            var watcher=new CheckBox{Name="WatcherButton",Text="Enable button 1",Location=new Point(20,397),AutoSize=true};
+            var store=new CheckBox{Name="StoreButton",Text="Enable button 2",Location=new Point(20,455),AutoSize=true};
 
-            var label1=new TextBox{Name="Button1Label",Location=new Point(20,363),Width=188,MaxLength=32,AccessibleName="Button 1 label"};
-            var url1=new TextBox{Name="Button1Url",Location=new Point(220,363),Width=499,MaxLength=512,AccessibleName="Button 1 HTTPS URL"};
-            var label2=new TextBox{Name="Button2Label",Location=new Point(20,443),Width=188,MaxLength=32,AccessibleName="Button 2 label"};
-            var url2=new TextBox{Name="Button2Url",Location=new Point(220,443),Width=499,MaxLength=512,AccessibleName="Button 2 HTTPS URL"};
-            var hold=new NumericUpDown{Name="SoldOutHours",Location=new Point(253,493),Width=94,Minimum=0,Maximum=8760,DecimalPlaces=1,Increment=0.5m,Value=5,AccessibleName="Sold-out activity duration in hours"};
-            var reset=new Button{Name="ResetLayout",Text="Reset to default",Location=new Point(20,493),Size=new Size(146,30)};
-            var card=new Panel {Location=new Point(380,85),Size=new Size(339,256),BackColor=PresenceTheme.Surface};
-            var sample=new NumericUpDown{Name="PreviewCount",Location=new Point(120,15),Width=80,Minimum=1,Maximum=1000,Value=count>0?Math.Min(count,1000):2,AccessibleName="Sample drop count"};
-            var previewType=new Label{Location=new Point(14,65),Size=new Size(308,24),ForeColor=muted};
-            var previewDetails=new Label{Name="PreviewDetails",Location=new Point(14,95),Size=new Size(308,55),Font=new Font("Segoe UI Semibold",12)};
-            var previewState=new Label{Name="PreviewState",Location=new Point(14,154),Size=new Size(308,47),ForeColor=muted};
-            var previewButtons=new Label{Location=new Point(14,203),Size=new Size(308,25)};
-            var timePreview=new Label{Name="TimerPreview",Location=new Point(14,230),Size=new Size(308,23),ForeColor=muted};
-            card.Controls.AddRange(new Control[]{LabelAt("Preview count",14,18),sample,previewType,previewDetails,previewState,previewButtons,timePreview});
+            var label1=new TextBox{Name="Button1Label",Location=new Point(20,420),Width=194,Height=28,AutoSize=false,MaxLength=32,AccessibleName="Button 1 label"};
+            var url1=new TextBox{Name="Button1Url",Location=new Point(228,420),Width=508,Height=28,AutoSize=false,MaxLength=512,AccessibleName="Button 1 HTTPS URL"};
+            var label2=new TextBox{Name="Button2Label",Location=new Point(20,480),Width=194,Height=28,AutoSize=false,MaxLength=32,AccessibleName="Button 2 label"};
+            var url2=new TextBox{Name="Button2Url",Location=new Point(228,480),Width=508,Height=28,AutoSize=false,MaxLength=512,AccessibleName="Button 2 HTTPS URL"};
+            var hold=new NumericUpDown{Name="SoldOutHours",Location=new Point(470,529),Width=91,Minimum=0,Maximum=8760,DecimalPlaces=1,Increment=0.5m,Value=5,AccessibleName="Sold-out activity duration in hours"};
+            var reset=new Button{Name="ResetLayout",Text="Reset to default",Location=new Point(20,525),Size=new Size(146,32)};
+            var card=new Panel {Location=new Point(398,85),Size=new Size(338,274),BackColor=PresenceTheme.Surface};
+            var sample=new NumericUpDown{Name="PreviewCount",Location=new Point(222,15),Width=96,Minimum=1,Maximum=1000,Value=count>0?Math.Min(count,1000):2,AccessibleName="Sample drop count"};
+            var previewType=new Label{Location=new Point(16,68),Size=new Size(306,24),ForeColor=muted};
+            var previewDetails=new Label{Name="PreviewDetails",Location=new Point(16,96),Size=new Size(306,56),Font=new Font("Segoe UI Emoji",12),UseCompatibleTextRendering=true};
+            var previewState=new Label{Name="PreviewState",Location=new Point(16,152),Size=new Size(306,39),ForeColor=muted};
+            var previewButtons=new Label{Location=new Point(16,206),Size=new Size(306,41)};
+            var timePreview=new Label{Name="TimerPreview",Location=new Point(16,248),Size=new Size(306,22),ForeColor=muted};
+            card.Controls.AddRange(new Control[]{LabelAt("Discord preview / sample count",16,18),sample,previewType,previewDetails,previewState,previewButtons,timePreview});
 
-            var result=new Label{Name="ApplyResult",Location=new Point(20,565),Size=new Size(405,38),ForeColor=muted,AccessibleName="Activity editor result"};
-            var save=new Button{Name="ApplyLayout",Text="Save and apply",Location=new Point(439,560),Size=new Size(156,32)};
-            var close=new Button{Name="CloseEditor",Text="Close",Location=new Point(607,560),Size=new Size(112,32),DialogResult=DialogResult.Cancel};
+            var result=new Label{Name="ApplyResult",Location=new Point(20,580),Size=new Size(410,41),ForeColor=muted,AccessibleName="Activity editor result"};
+            var save=new Button{Name="ApplyLayout",Text="Save and apply",Location=new Point(454,576),Size=new Size(154,34)};
+            var close=new Button{Name="CloseEditor",Text="Close",Location=new Point(620,576),Size=new Size(116,34),DialogResult=DialogResult.Cancel};
             form.CancelButton=close;
-            form.Controls.AddRange(new Control[]{title,mode,intro,LabelAt("Activity type",20,82),type,LabelAt("Starting layout",192,82),preset,
-                LabelAt("Details",20,141),details,LabelAt("State",20,201),state,variable,insert,LabelAt("Elapsed timer",20,299),timer,watcher,label1,url1,store,label2,url2,reset,hold,LabelAt("Sold-out hours (0 = off)",351,497),card,result,save,close});
+            form.Controls.AddRange(new Control[]{title,LabelAt("Edit layout",552,7),mode,intro,LabelAt("Activity type",20,83),type,LabelAt("Starting layout",206,83),preset,
+                LabelAt("Details",20,145),details,LabelAt("State",20,208),state,LabelAt("Template variable",20,268),variable,insert,LabelAt("Elapsed timer",20,335),timer,
+                LabelAt("LINK BUTTONS",20,370),LabelAt("HTTPS destination",228,395),watcher,label1,url1,store,label2,url2,reset,hold,LabelAt("Sold-out hours (0 = off)",573,532),card,result,save,close});
             PresenceTheme.Apply(form);
+            save.BackColor=Color.FromArgb(38,64,44);save.FlatAppearance.BorderColor=Color.FromArgb(75,116,78);
             TextBox target=details;
             details.Enter+=(s,e)=>target=details;
             state.Enter+=(s,e)=>target=state;

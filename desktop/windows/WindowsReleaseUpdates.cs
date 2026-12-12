@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 internal static class WindowsReleaseUpdates {
@@ -32,8 +33,9 @@ internal static class WindowsReleaseUpdates {
     internal sealed class Result {
         internal string Message, StagedDirectory, PackagePath;
         internal Candidate Release;
-        internal Result(string message,string stagedDirectory=null,string packagePath=null,Candidate release=null) {
-            Message=message;StagedDirectory=stagedDirectory;PackagePath=packagePath;Release=release;
+        internal readonly bool Retryable;
+        internal Result(string message,string stagedDirectory=null,string packagePath=null,Candidate release=null,bool retryable=false) {
+            Message=message;StagedDirectory=stagedDirectory;PackagePath=packagePath;Release=release;Retryable=retryable;
         }
     }
     static object Get(IDictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
@@ -77,24 +79,115 @@ internal static class WindowsReleaseUpdates {
         return result;
     }
     static bool IsDownloadTarget(Uri uri) {
-        return uri.IsAbsoluteUri&&uri.Scheme=="https"&&uri.IsDefaultPort&&String.IsNullOrEmpty(uri.UserInfo)&&
+        return uri!=null&&uri.IsAbsoluteUri&&uri.Scheme=="https"&&uri.IsDefaultPort&&String.IsNullOrEmpty(uri.UserInfo)&&
             String.IsNullOrEmpty(uri.Fragment)&&(uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com");
+    }
+    sealed class GitHubUpdateException : Exception {
+        internal readonly int Status;
+        internal readonly bool RateLimited, Download;
+        internal GitHubUpdateException(int status,bool rateLimited,bool download) {
+            Status=status;RateLimited=rateLimited;Download=download;
+        }
+    }
+    static bool IsTemporaryStatus(int code) {
+        return code==408||code==500||code==502||code==503||code==504;
+    }
+    static bool IsRedirect(int code) {
+        return code==301||code==302||code==303||code==307||code==308;
+    }
+    static bool IsRateLimited(HttpResponseMessage response) {
+        if((int)response.StatusCode==429)return true;
+        IEnumerable<string> values;
+        if((int)response.StatusCode!=403||!response.Headers.TryGetValues("X-RateLimit-Remaining",out values))return false;
+        foreach(var value in values)if(value=="0")return true;
+        return false;
+    }
+    static HttpResponseMessage RequestOnce(HttpClient client,Uri url,string accept,CancellationToken token) {
+        for(int attempt=0;;attempt++) {
+            try {
+                using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+                    request.Headers.CacheControl=new CacheControlHeaderValue{NoCache=true};
+                    var response=client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).GetAwaiter().GetResult();
+                    var wait=response.Headers.RetryAfter;
+                    // Don't wait out rate limits or repeatedly request unexpected HTTP responses.
+                    if(attempt!=0||!IsTemporaryStatus((int)response.StatusCode)||IsRateLimited(response)||
+                       (wait!=null&&(!wait.Delta.HasValue||wait.Delta.Value.TotalSeconds>2)))return response;
+                    response.Dispose();
+                    WaitRetry(wait!=null&&wait.Delta.HasValue ? Math.Max(250,(int)wait.Delta.Value.TotalMilliseconds) : 350,token);
+                }
+            } catch(HttpRequestException) {
+                if(attempt!=0||token.IsCancellationRequested)throw;
+                WaitRetry(350,token);
+            } catch(TaskCanceledException) {
+                if(attempt!=0||token.IsCancellationRequested)throw;
+                WaitRetry(350,token);
+            }
+        }
+    }
+    static void WaitRetry(int milliseconds,CancellationToken token) {
+        if(token.WaitHandle.WaitOne(milliseconds))token.ThrowIfCancellationRequested();
     }
     static HttpResponseMessage Fetch(HttpClient client,Uri initial,string accept,bool download,CancellationToken token) {
         var url=initial;
         for(int i=0;i<3;i++) {
-            using(var request=new HttpRequestMessage(HttpMethod.Get,url)) {
-                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
-                var response=client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).GetAwaiter().GetResult();
-                if(response.StatusCode==HttpStatusCode.OK)return response;
-                int status=(int)response.StatusCode;
-                Uri destination=response.Headers.Location;response.Dispose();
-                if(!download||status<300||status>=400||destination==null||
-                    !destination.IsAbsoluteUri||!IsDownloadTarget(destination))throw new InvalidDataException();
-                url=destination;
-            }
+            var response=RequestOnce(client,url,accept,token);
+            if(response.StatusCode==HttpStatusCode.OK)return response;
+            int status=(int)response.StatusCode;
+            bool rateLimited=IsRateLimited(response);
+            Uri destination=response.Headers.Location;
+            response.Dispose();
+            if(!IsRedirect(status))throw new GitHubUpdateException(status,rateLimited,download);
+            // Metadata must come from the fixed repository-ID API URL with no redirects.
+            if(!download||!IsDownloadTarget(destination))throw new InvalidDataException();
+            url=destination;
         }
         throw new InvalidDataException();
+    }
+    sealed class FixtureHandler : HttpMessageHandler {
+        readonly Func<HttpRequestMessage,int,HttpResponseMessage> respond;
+        internal int Calls;
+        internal FixtureHandler(Func<HttpRequestMessage,int,HttpResponseMessage> respond) {this.respond=respond;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken token) {
+            return Task.FromResult(respond(req,++Calls));
+        }
+    }
+    static HttpResponseMessage FixtureResponse(int status,string location=null) {
+        var response=new HttpResponseMessage((HttpStatusCode)status);
+        if(location!=null)response.Headers.Location=new Uri(location);
+        return response;
+    }
+    static bool TestTransport() {
+        var api=new Uri(Repo+"/releases/assets/123");
+        var handler=new FixtureHandler((req,call)=>{
+            if(call==1)return FixtureResponse(503);
+            if(call==2)return FixtureResponse(302,"https://release-assets.githubusercontent.com/signed");
+            if(req.RequestUri.Host!="release-assets.githubusercontent.com"||req.Headers.Accept.Count!=1)
+                throw new InvalidOperationException();
+            return FixtureResponse(200);
+        });
+        using(var client=new HttpClient(handler))
+        using(var response=Fetch(client,api,"application/octet-stream",true,CancellationToken.None))
+            if(handler.Calls!=3||response.StatusCode!=HttpStatusCode.OK)return false;
+        foreach(bool download in new[]{true,false}) {
+            var bad=new FixtureHandler((req,call)=>FixtureResponse(302,download ?
+                "https://release-assets.githubusercontent.com.example.org/release" :
+                "https://api.github.com/repositories/1460423476/releases"));
+            bool rejected=false;
+            using(var client=new HttpClient(bad))
+                try {using(var response=Fetch(client,api,"application/octet-stream",download,CancellationToken.None)){}}
+                catch(InvalidDataException) {rejected=bad.Calls==1;}
+            if(!rejected)return false;
+        }
+        var limit=new FixtureHandler((req,call)=>{
+            var response=FixtureResponse(403);
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining","0");
+            return response;
+        });
+        using(var client=new HttpClient(limit))
+            try {using(var response=Fetch(client,api,"application/octet-stream",true,CancellationToken.None)){}}
+            catch(GitHubUpdateException e) {return e.RateLimited&&limit.Calls==1;}
+        return false;
     }
     static long CopyBounded(Stream input,Stream output,long limit,CancellationToken token) {
         var buffer=new byte[8192];
@@ -138,6 +231,7 @@ internal static class WindowsReleaseUpdates {
         }
     }
     internal static bool SelfTest(string root,string executable) {
+        if(!TestTransport())return false;
         var current=new Version(1,1,0);
         string digest="sha256:"+new string('a',64);
         string asset="{\"name\":\"EF-Limited-Presence-1.2.0-windows-x64.zip\",\"state\":\"uploaded\",\"size\":139000,\"id\":123,\"digest\":\""+digest+"\"}";
@@ -191,8 +285,10 @@ internal static class WindowsReleaseUpdates {
         if((directory.Attributes & FileAttributes.ReparsePoint)!=0)throw new IOException();
         return directory.FullName;
     }
+    static Result Failure(string message,bool retryable=false) {return new Result(message+" No installed files were changed.",retryable:retryable);}
     internal static Result CheckAndStage(string appRoot,Version current) {
         string downloadPath=null,scratch=null;
+        string phase="release information";
         try {
             // Legacy csc builds can default to SSL 3.0/TLS 1.0, which GitHub rejects.
             // Keep OS defaults when available, otherwise explicitly require TLS 1.2.
@@ -200,7 +296,7 @@ internal static class WindowsReleaseUpdates {
                 ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
             using(var deadline=new CancellationTokenSource(45000))
             using(var handler=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
-            using(var client=new HttpClient(handler)) {
+            using(var client=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(15)}) {
                 var token=deadline.Token;
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("EF-Limited-Presence-Windows/1");
                 Candidate release;
@@ -211,6 +307,7 @@ internal static class WindowsReleaseUpdates {
                     release=FindCandidate(new UTF8Encoding(false,true).GetString(body.ToArray()),current);
                 }
                 if(release==null)return new Result("No newer Windows presence release was found.");
+                phase="local staging area";
                 string root=RequireNormalTree(appRoot);
                 var updates=NormalDirectory(Path.Combine(root,"Updates"));
                 var ready=Path.Combine(updates,"Ready-"+release.Version);
@@ -219,11 +316,16 @@ internal static class WindowsReleaseUpdates {
                 var suffix=Guid.NewGuid().ToString("N");
                 scratch=Path.Combine(updates,suffix+".verify");
                 if(File.Exists(zipPath)) {
-                    if((File.GetAttributes(zipPath)&FileAttributes.ReparsePoint)!=0||new FileInfo(zipPath).Length!=release.Size||FileDigest(zipPath)!=release.Digest)
-                        throw new InvalidDataException();
-                    Audit(zipPath,scratch,release.Version,token);
-                    return new Result("Verified Windows update "+release.Version+" is staged.",ready,zipPath,release);
+                    if((File.GetAttributes(zipPath)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+                    if(new FileInfo(zipPath).Length==release.Size&&FileDigest(zipPath)==release.Digest) {
+                        phase="archive verification";
+                        Audit(zipPath,scratch,release.Version,token);
+                        return new Result("Verified Windows update "+release.Version+" is staged.",ready,zipPath,release);
+                    }
+                    // Preserve a corrupt cached file for diagnosis, but don't let it block all future attempts.
+                    File.Move(zipPath,Path.Combine(updates,suffix+".rejected"));
                 }
+                phase="release download";
                 downloadPath=Path.Combine(updates,suffix+".download");
                 using(var response=Fetch(client,new Uri(Repo+"/releases/assets/"+release.AssetId.ToString(CultureInfo.InvariantCulture)),
                     "application/octet-stream",true,token))
@@ -231,15 +333,31 @@ internal static class WindowsReleaseUpdates {
                 using(var output=new FileStream(downloadPath,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     if(CopyBounded(input,output,release.Size,token)!=release.Size)throw new InvalidDataException();
                 }
+                phase="archive verification";
                 if(FileDigest(downloadPath)!=release.Digest)throw new InvalidDataException();
                 Audit(downloadPath,scratch,release.Version,token);
                 token.ThrowIfCancellationRequested();
+                phase="local staging area";
                 NormalDirectory(ready);
                 File.Move(downloadPath,zipPath); // Same-volume atomic staging, no installed files replaced.
                 return new Result("Verified Windows update "+release.Version+" is staged.",ready,zipPath,release);
             }
+        } catch(GitHubUpdateException e) {
+            if(e.RateLimited)return Failure("GitHub's update request limit was reached. Try again later.");
+            return Failure("GitHub could not provide the "+(e.Download?"release download":"release information")+
+                " (HTTP "+e.Status.ToString(CultureInfo.InvariantCulture)+").",IsTemporaryStatus(e.Status));
+        } catch(OperationCanceledException) {
+            return Failure("The update check timed out while reading "+phase+".",true);
+        } catch(HttpRequestException) {
+            return Failure("Could not connect to GitHub for "+phase+". Check your connection and try again.",true);
+        } catch(InvalidDataException) {
+            return Failure("Could not verify "+phase+" for the official update.");
+        } catch(UnauthorizedAccessException) {
+            return Failure("Windows denied access to the update folder.");
+        } catch(IOException) {
+            return Failure("Could not read or write "+phase+" for this update.");
         } catch {
-            return new Result("Could not verify or stage an official Windows release. No installed files were changed.");
+            return Failure("Could not finish the update check ("+phase+").");
         } finally {
             foreach(string path in new[]{downloadPath,scratch}) {
                 if(path!=null)try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}

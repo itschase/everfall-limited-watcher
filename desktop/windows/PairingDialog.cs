@@ -107,26 +107,22 @@ internal static class PairingDialog {
     internal static bool NeedsSetup(string pairedFile,string legacyFile) {
         return CurrentStatus(pairedFile,legacyFile)!="Paired on this PC";
     }
-    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null,Action<Action<string,bool>> checkUpdates=null,
-        Func<bool> personalEnabled=null,Action<IntPtr> togglePersonal=null,Action<Action<string>> checkPersonal=null,Func<string> readPersonalStatus=null) {
+    internal static bool ShowSettings(IntPtr parent,string script,string pairedFile,string legacyFile,Action<Form> offlinePreview=null,Action<Action<string,bool>> checkUpdates=null) {
         string status=CurrentStatus(pairedFile,legacyFile);
         bool paired=status=="Paired on this PC";
         bool busy=false, rotate=false, resetDone=false;
         var bg=PresenceTheme.Background;var ink=PresenceTheme.Text;var muted=PresenceTheme.Muted;
-        using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(525,personalEnabled==null?286:380),FormBorderStyle=FormBorderStyle.FixedDialog,
+        using(var form=new Form{Text="EF Limited Presence settings",ClientSize=new Size(532,302),FormBorderStyle=FormBorderStyle.FixedDialog,
             MinimizeBox=false,MaximizeBox=false,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false,BackColor=bg,ForeColor=ink,Font=new Font("Segoe UI",10)})
-        using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=personalEnabled==null?6:8}) {
+        using(var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=7}) {
             form.Controls.Add(layout);layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
-            if(personalEnabled!=null) {
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
-            }
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            layout.Controls.Add(new Label{Text=status+"  |  Version "+WindowsUpdateInstall.AppVersion(),AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
-            layout.Controls.Add(new Label{Text="Credentials are stored encrypted on this PC. Changes here affect only Discord profile activity, not release alerts.",Dock=DockStyle.Fill,ForeColor=muted},0,1);
+            layout.Controls.Add(new Label{Text="Discord connection",AutoSize=true,Font=new Font("Segoe UI Semibold",13)},0,0);
+            layout.Controls.Add(new Label{Text=status+"  |  Version "+WindowsUpdateInstall.AppVersion()+"\nPairing credentials stay encrypted on this PC.",Dock=DockStyle.Fill,ForeColor=muted},0,1);
             var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
             var check=new Button{Text="Check connection",Width=134,Height=29,Enabled=paired};
             var change=new Button{Text=paired?"Rotate gateway key":"Continue setup",Width=142,Height=29};
@@ -137,38 +133,10 @@ internal static class PairingDialog {
             var feedback=new Label{Text=paired?"A connection check does not change your saved setup.":"Pair a separate gateway key to finish setup.",Dock=DockStyle.Fill,AccessibleName="Connection check result",ForeColor=muted};
             layout.Controls.Add(feedback,0,3);
             var updateButton=new Button{Name="CheckUpdates",Text="Check for updates",Width=145,Height=29,Enabled=checkUpdates!=null};
-            var updateStatus=new Label{Name="UpdateStatus",Text="Official EF Limited Presence Windows releases only.",Dock=DockStyle.Fill,AccessibleName="Windows update status",ForeColor=muted};
-            layout.Controls.Add(updateButton,0,4);
-            layout.Controls.Add(updateStatus,0,5);
-            if(personalEnabled!=null) {
-                var personalActions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};
-                var enablePersonal=new CheckBox{Name="PersonalActivityEnabled",Text="Personal Discord drop activity",AutoCheck=false,Checked=personalEnabled(),Width=260,Height=28};
-                var personalButton=new Button{Name="CheckPersonalActivity",Text="Check now",Width=104,Height=29,Enabled=personalEnabled()&&checkPersonal!=null};
-                var personalStatus=new Label{Name="PersonalActivityStatus",Text=personalEnabled()?(readPersonalStatus==null?"Ready to check.":readPersonalStatus()):"Off. Turn this on to show the activity on your Discord profile.",Dock=DockStyle.Fill,AccessibleName="Personal Discord activity check result",ForeColor=muted};
-                personalActions.Controls.AddRange(new Control[]{enablePersonal,personalButton});
-                layout.Controls.Add(personalActions,0,6);
-                layout.Controls.Add(personalStatus,0,7);
-                enablePersonal.Click+=(s,e)=>{
-                    if(togglePersonal==null)return;
-                    togglePersonal(form.Handle);
-                    if(form.IsDisposed)return;
-                    enablePersonal.Checked=personalEnabled();
-                    personalButton.Enabled=personalEnabled()&&checkPersonal!=null;
-                    personalStatus.Text=personalEnabled()?"Enabled. The app checks automatically, or use Check now.":"Off. Your custom status is unchanged.";
-                };
-                personalButton.Click+=(s,e)=>{
-                    if(checkPersonal==null)return;
-                    personalButton.Enabled=false;
-                    enablePersonal.Enabled=false;
-                    personalStatus.Text="Checking stock and Discord...";
-                    checkPersonal(result=>{
-                        if(form.IsDisposed)return;
-                        personalStatus.Text=result;
-                        personalButton.Enabled=personalEnabled();
-                        enablePersonal.Enabled=true;
-                    });
-                };
-            }
+            var updateStatus=new Label{Name="UpdateStatus",Text="Updates install automatically when the app can reopen safely.",Dock=DockStyle.Fill,AccessibleName="Windows update status",ForeColor=muted};
+            layout.Controls.Add(new Label{Text="Windows updates",AutoSize=true,Font=new Font("Segoe UI Semibold",11)},0,4);
+            layout.Controls.Add(updateButton,0,5);
+            layout.Controls.Add(updateStatus,0,6);
             updateButton.Click+=(s,e)=>{
                 if(checkUpdates==null)return;
                 updateButton.Enabled=false;updateStatus.Text="Checking GitHub Releases...";

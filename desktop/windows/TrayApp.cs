@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.11.0")]
-[assembly: AssemblyFileVersion("1.3.11.0")]
+[assembly: AssemblyVersion("1.3.12.0")]
+[assembly: AssemblyFileVersion("1.3.12.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -47,6 +47,8 @@ internal static class TrayApp {
     static readonly TimeSpan AppRefreshInterval=TimeSpan.FromHours(3);
     static readonly TimeSpan AppRefreshRetry=TimeSpan.FromMinutes(1);
     static bool checkingUpdates;
+    static int startupUpdateRetries;
+    static long retryUpdateAt;
     static volatile bool applyingUpdate;
     static Version stagedVersion;
     static string stagedUpdate, updateLaunchNonce;
@@ -91,7 +93,7 @@ internal static class TrayApp {
             cursor=LoadCursor(IntPtr.Zero,new IntPtr(32512)),background=faceBg,name=Class,smallIcon=smallIcon};
         if(RegisterClassEx(ref wc)==0)return 2;
         const uint style=0x00CA0000;
-        int w=S(500), h=S(600+ChromeHeight);
+        int w=S(536), h=S(624+ChromeHeight);
         hwnd=CreateWindowEx(0,Class,"EF Limited Presence",style,Math.Max(0,(GetSystemMetrics(0)-w)/2),Math.Max(0,(GetSystemMetrics(1)-h)/2),
             w,h,IntPtr.Zero,IntPtr.Zero,instance,IntPtr.Zero);
         if(hwnd==IntPtr.Zero)return 3;
@@ -102,15 +104,15 @@ internal static class TrayApp {
         if(!testing) Notify(0);
         if(!testing)personalPresenceEnabled=ReadPersonalPresence(Data);
         history=new PresenceHistory(Path.Combine(Data,testing?"self-test-history.txt":"presence-history.txt"));
-        settings=Button("Settings",Setup,360,26,116);
-        Button("Activity editor",EditPersonal,348,324,128);
-        personalToggleButton=Button(PersonalToggleLabel(),MainPersonalToggle,24,357,248);
-        personalCheckButton=Button("Check now",MainPersonalCheck,372,357,104);
-        updateButton=Button("Check for updates",MainUpdate,24,436,160);
-        Button("View history",HistoryView,24,552,111);
-        Button("Hide to tray",Hide,344,552,132);
-        chromeMinimizeButton=Button("Minimize",ChromeMinimize,410,5,38,true);
-        chromeCloseButton=Button("Close window",ChromeClose,453,5,39,true);
+        settings=Button("Settings",Setup,396,36,116);
+        Button("Activity editor",EditPersonal,362,283,136);
+        personalToggleButton=Button(PersonalToggleLabel(),MainPersonalToggle,38,326,206);
+        personalCheckButton=Button("Check now",MainPersonalCheck,362,326,136);
+        updateButton=Button("Check for updates",MainUpdate,338,433,160);
+        Button("View history",HistoryView,24,572,124);
+        Button("Hide to tray",Hide,380,572,132);
+        chromeMinimizeButton=Button("Minimize",ChromeMinimize,446,5,38,true);
+        chromeCloseButton=Button("Close window",ChromeClose,489,5,39,true);
         RefreshMainControls();
         if(testing)return SelfTest();
         SetThreadExecutionState(0x80000001);
@@ -118,7 +120,7 @@ internal static class TrayApp {
         needsSetup=PairingDialog.NeedsSetup(PairFile,LegacyFile);
         if(!BeginStartupUpdate(!needsSetup))StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
-        if(updateLaunchNonce!=null){WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);updateLaunchNonce=null;launchCheckStarted=true;}
+        if(updateLaunchNonce!=null){WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);updateLaunchNonce=null;}
         updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromDays(1),TimeSpan.FromDays(1));
         launchUpdateTimer=new Timer(_=>Post(CheckLaunchUpdate),null,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(2));
         refreshAppTimer=new Timer(_=>Post(RestartAppWhenIdle),null,AppRefreshInterval,Timeout.InfiniteTimeSpan);
@@ -144,7 +146,7 @@ internal static class TrayApp {
         return CreateWindowEx(0,"BUTTON",label,0x5001000B,S(x),S(y+(titleBar?0:ChromeHeight)),S(w),S(30),hwnd,new IntPtr(id),GetModuleHandle(null),IntPtr.Zero);
     }
     static void SetConnection(string text,bool good){connection=text;active=good;if(!testing)Notify(1);Redraw();}
-    static string PersonalToggleLabel(){return personalPresenceEnabled?"Personal drop activity: On":"Personal drop activity: Off";}
+    static string PersonalToggleLabel(){return personalPresenceEnabled?"Personal activity: On":"Personal activity: Off";}
     static void RefreshMainControls(){
         if(personalToggleButton!=IntPtr.Zero){
             SetWindowText(personalToggleButton,PersonalToggleLabel());
@@ -201,7 +203,7 @@ internal static class TrayApp {
             case MainPersonalCheck:RequestPersonalCheck(message=>{personalActivityState=message;RefreshMainControls();});break;
             case PersonalPresence:TogglePersonalPresence(hwnd);break;
             case CheckPersonal:
-                RequestPersonalCheck(result=>MessageBox(hwnd,result,"Personal Discord drop activity",0x40));
+                Show();RequestPersonalCheck(result=>{personalActivityState=result;RefreshMainControls();});
                 break;
             case ApplyUpdate:BeginApplyUpdate();break;
             case OpenUpdate:
@@ -255,40 +257,43 @@ internal static class TrayApp {
     }
     static void Render(IntPtr dc,IntPtr h) {
         Rect all;GetClientRect(h,out all);Fill(dc,all,Bg);
-        Fill(dc,Absolute(0,0,500,ChromeHeight),Chrome);
+        Fill(dc,Absolute(0,0,536,ChromeHeight),Chrome);
         DrawIconEx(dc,S(14),S(12),smallIcon,S(17),S(17),0,IntPtr.Zero,3);
         Text(dc,"EF Limited  /  Presence",Absolute(40,10,350,24),body,Ink);
-        Fill(dc,Absolute(0,ChromeHeight-1,500,1),Edge);
+        Fill(dc,Absolute(0,ChromeHeight-1,536,1),Edge);
         usingBrush(Edge,b=>FrameRect(dc,ref all,b));
-        Text(dc,testing?"Offline preview":"Desktop relay",R(24,19,315,22),small,Muted);
-        Text(dc,"Discord presence",R(24,43,452,39),title,Ink);
+        Text(dc,testing?"OFFLINE PREVIEW":"DESKTOP OVERVIEW",R(24,16,320,22),small,Muted);
+        Text(dc,"Discord presence",R(24,39,358,39),title,Ink);
         Fill(dc,R(24,99,6,6),active?Accent:Amber);
         Text(dc,connection,R(40,92,420,23),body,active?Green:Amber);
-        var r=R(24,124,452,105);Fill(dc,r,Card);usingBrush(Edge,b=>FrameRect(dc,ref r,b));
-        Fill(dc,R(24,124,3,105),active?Accent:Edge);
-        Text(dc,"Current activity",R(38,134,420,19),small,Muted);
-        Text(dc,activity,R(38,159,420,29),strong,Ink);
-        Text(dc,detail,R(38,192,420,22),body,Muted);
-        Metric(dc,"Website read",website,246);Metric(dc,"Store check",checkedAt,274);Metric(dc,"Sent to Discord",sent,302);
-        Text(dc,"Personal drop activity",R(24,332,452,20),small,Muted);
+        var r=R(24,121,488,97);Fill(dc,r,Card);usingBrush(Edge,b=>FrameRect(dc,ref r,b));
+        Fill(dc,R(24,121,3,97),active?Accent:Edge);
+        Text(dc,"Current activity",R(38,130,455,19),small,Muted);
+        Text(dc,activity,R(38,151,455,29),strong,Ink);
+        Text(dc,detail,R(38,184,455,22),body,Muted);
+        MiniMetric(dc,"Website read",website,24);MiniMetric(dc,"Store check",checkedAt,190);MiniMetric(dc,"Bot activity sent",sent,356);
+        var personalCard=R(24,275,488,127);Fill(dc,personalCard,Card);usingBrush(Edge,b=>FrameRect(dc,ref personalCard,b));
+        Text(dc,"Personal Discord activity",R(38,285,316,26),strong,Ink);
         string personalStatus=!personalPresenceEnabled?"Off. Your Discord custom status is unchanged.":
             (personalCheckResult!=null?"Checking stock and Discord...":personalActivityState);
-        Text(dc,personalStatus,R(24,391,452,34),small,Muted,0x2810);
-        Text(dc,updateState,R(196,435,280,35),small,Muted,0x2810);
-        Text(dc,"Recent history",R(24,477,452,20),small,Muted);
+        Text(dc,personalStatus,R(38,365,452,34),small,Muted,0x2810);
+        var updateCard=R(24,418,488,75);Fill(dc,updateCard,Card);usingBrush(Edge,b=>FrameRect(dc,ref updateCard,b));
+        Text(dc,"Windows updates",R(38,425,284,27),strong,Ink);
+        Text(dc,String.IsNullOrEmpty(updateState)?"Automatic checks at launch.":updateState,R(38,453,288,37),small,Muted,0x2810);
+        Text(dc,"Recent history",R(24,503,488,23),small,Muted);
         var recent=history==null?new PresenceHistory.Entry[0]:history.Recent();
-        if(recent.Length==0)Text(dc,"No connection or activity changes yet.",R(24,502,452,20),body,Muted);
+        if(recent.Length==0)Text(dc,"No connection or activity changes yet.",R(24,526,488,20),body,Muted);
         for(int i=0;i<Math.Min(recent.Length,2);i++) {
             var item=recent[i];
-            Text(dc,Clock(item.Time),R(24,501+i*21,174,20),small,Muted);
-            Text(dc,item.Label,R(204,501+i*21,272,20),body,Ink);
+            Text(dc,Clock(item.Time),R(24,526+i*20,174,20),small,Muted);
+            Text(dc,item.Label,R(204,526+i*20,300,20),body,Ink);
         }
 
     }
     static Rect R(int x,int y,int w,int h){return Absolute(x,y+ChromeHeight,w,h);}
     static Rect Absolute(int x,int y,int w,int h){return new Rect{left=S(x),top=S(y),right=S(x+w),bottom=S(y+h)};}
-    static void Metric(IntPtr dc,string label,string value,int y) {
-        Text(dc,label,R(24,y,128,20),body,Muted);Text(dc,value,R(159,y,315,20),body,Ink);
+    static void MiniMetric(IntPtr dc,string label,string value,int x) {
+        Text(dc,label,R(x,226,156,18),small,Muted);Text(dc,value,R(x,245,156,18),small,Ink);
     }
     static void usingBrush(int color,Action<IntPtr> action){var p=CreateSolidBrush(color);try{action(p);}finally{DeleteObject(p);}}
     static void Fill(IntPtr dc,Rect r,int color){usingBrush(color,b=>FillRect(dc,ref r,b));}
@@ -315,8 +320,7 @@ internal static class TrayApp {
         if(needsSetup&&!File.Exists(PairFile)){OpenSetup();return;}
         pairingDialog=true;
         try {
-            if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile,null,done=>CheckForUpdates(false,done),
-                ()=>personalPresenceEnabled,TogglePersonalPresence,RequestPersonalCheck,()=>personalActivityState)) {
+            if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile,null,done=>CheckForUpdates(false,done))) {
                 bool unpaired=PairingDialog.IsUnpaired(PairFile);
                 Log(unpaired?"pairing-reset":"settings-changed");
                 StartRelay();Show();
@@ -366,9 +370,10 @@ internal static class TrayApp {
             if(manual||(updateLaunchNonce==null&&WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,
                 WindowsUpdateInstall.AppVersion(),true,false,false,out claimed)&&claimed==stagedVersion))
                 BeginApplyUpdate(false,manual);
-        } else if(!launchCheckStarted) {
+        } else if(!launchCheckStarted || (retryUpdateAt>0 && MonotonicMs()>=retryUpdateAt)) {
             launchCheckStarted=true;
-            CheckForUpdates(false);
+            retryUpdateAt=0;
+            CheckForUpdates(false,null,true);
         }
     }
     static void RestartAppWhenIdle() {
@@ -407,7 +412,7 @@ internal static class TrayApp {
             });
         });
     }
-    static void CheckForUpdates(bool interactive,Action<string,bool> done=null) {
+    static void CheckForUpdates(bool interactive,Action<string,bool> done=null,bool startup=false) {
         if(testing){if(testUpdateCheck!=null&&done!=null)testUpdateCheck(done);return;}
         if(exiting||(!interactive&&done==null&&pairingDialog))return;
         if(applyingUpdate) {
@@ -434,7 +439,13 @@ internal static class TrayApp {
                     launchUpdatePending=true;
                     manualUpdatePending=interactive||done!=null;
                 }
-                updateState=ready?"Installing verified update and reopening...":result.Message;
+                if(startup && result.Retryable && startupUpdateRetries<2) {
+                    retryUpdateAt=MonotonicMs()+(startupUpdateRetries++==0?15000:60000);
+                    updateState="GitHub is temporarily unavailable. Retrying automatically.";
+                } else {
+                    if(!result.Retryable)retryUpdateAt=0;
+                    updateState=ready?"Installing verified update and reopening...":result.Message;
+                }
                 RefreshMainControls();
                 if(done!=null)done(ready?"Verified update ready. The app will install it and reopen automatically.":result.Message,ready);
                 else if(interactive&&!ready)MessageBox(hwnd,result.Message,"EF Limited Presence updates",0x40);
@@ -487,11 +498,18 @@ internal static class TrayApp {
         if(testing||exiting||applyingUpdate)return;
         try {
             bool next=!personalPresenceEnabled;
-            if(next&&MessageBox(owner,"Show the live limited-drop count as an activity on the account signed into Discord on this PC? Your custom status and other activities will not be edited.","Personal Discord drop activity",0x124)!=6)return;
+            if(next){
+                pairingDialog=true;
+                try { if(!PresenceTheme.Confirm(owner,"Personal Discord activity","Show verified drops on the Discord account signed in on this PC. Your custom status and other activities stay unchanged.","Enable"))return; }
+                finally { pairingDialog=false; }
+            }
             File.WriteAllText(Path.Combine(Data,"personal-drop-activity.preference"),next?"on":"off");
             personalPresenceEnabled=next;
+            personalActivityState=next?"Checking verified stock and Discord...":"Off. Your Discord custom status is unchanged.";
             RefreshMainControls();
-            StartRelay();
+            try { if(relay==null)StartRelay();else relay.SetPersonalActivity(next); }
+            catch(InvalidOperationException){StartRelay();}
+            catch(IOException){StartRelay();}
         } catch { MessageBox(owner,"The setting could not be saved.","EF Limited Presence",0x30); }
     }
     static void FinishPersonalCheck(string message) {
@@ -576,6 +594,7 @@ internal static class TrayApp {
                         break;
             case "website-error":WebsiteStatus("unavailable","website-error");website="Unavailable; retrying";RevealIssue(recovery.WebsiteFailed(false));break;
             case "personal-drop":
+                if(!personalPresenceEnabled)break;
                 var personalState=Get(d,"state") as string;
                 int count;
                 if(!Int32.TryParse(Convert.ToString(Get(d,"count")),out count)||count<0||count>1000)break;
@@ -679,17 +698,16 @@ internal static class TrayApp {
             if(PairingDialog.IsUnpaired(testPath))return 19;
             PairingDialog.Open(hwnd,"offline-fixture",testPath+".new-install",testPath+".unused",false,
                 form=>{SaveDialogPreview(form,"self-test-setup.png");form.Close();});
-            bool verifiedUpdateState=false,manualCheckState=false;
+            bool verifiedUpdateState=false,noDuplicateToggle=false;
             PairingDialog.ShowSettings(hwnd,"offline-fixture",testPath,testPath+".unused",form=>{
                 var btn=(System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0];btn.PerformClick();
                 verifiedUpdateState=form.Controls.Find("UpdateStatus",true)[0].Text=="Offline preview: verified update is staged.";
-                var personal=(System.Windows.Forms.Button)form.Controls.Find("CheckPersonalActivity",true)[0];
-                personal.PerformClick();
-                manualCheckState=form.Controls.Find("PersonalActivityStatus",true)[0].Text=="Fixture confirmed.";
+                noDuplicateToggle=form.Controls.Find("PersonalActivityEnabled",true).Length==0;
                 SaveDialogPreview(form,"self-test-settings.png");form.Close();
-            },done=>done("Offline preview: verified update is staged.",false),()=>true,_=>{},done=>done("Fixture confirmed."),()=>"Fixture ready.");
+            },done=>done("Offline preview: verified update is staged.",false));
+            if(PresenceTheme.Confirm(hwnd,"Personal Discord activity","Show verified drops on this Discord account.","Enable",form=>{SaveDialogPreview(form,"self-test-confirmation.png");form.Close();}))return 55;
             if(!verifiedUpdateState)return 27;
-            if(!manualCheckState)return 32;
+            if(!noDuplicateToggle)return 32;
             bool clickedUpdate=false;
             PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),testPath,LegacyFile,form=>{
                 ((System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0]).PerformClick();
@@ -726,6 +744,7 @@ internal static class TrayApp {
         bool editorOk=false;
         PersonalActivityDialog.Show(hwnd,fixture,2,done=>done("Fixture confirmed."),form=>{
             var details=(System.Windows.Forms.TextBox)form.Controls.Find("Details",true)[0];
+            SaveDialogPreview(form,"self-test-activity-default.png");
             details.Text="{quantity} from {store}";
             var actual=form.Controls.Find("PreviewDetails",true)[0].Text;
             SaveDialogPreview(form,"self-test-activity-editor.png");
