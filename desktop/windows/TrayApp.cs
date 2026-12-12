@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("EF Limited Presence")]
 [assembly: AssemblyProduct("EF Limited Presence")]
 [assembly: AssemblyDescription("Everfall Limited Watcher Discord presence")]
-[assembly: AssemblyVersion("1.3.2.0")]
-[assembly: AssemblyFileVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.3.3.0")]
+[assembly: AssemblyFileVersion("1.3.3.0")]
 
 internal static class TrayApp {
     const string Instance="Local\\EF-Limited-Presence-1571958001928245378", Class="EFWatcherTrayDesktopV1", Site="https://everfall-limited-watcher.itschase.workers.dev/";
@@ -29,7 +29,7 @@ internal static class TrayApp {
     static readonly string Root=WindowsUpdateInstall.ActiveRuntime(AppDomain.CurrentDomain.BaseDirectory);
     static readonly string Data=Path.GetFullPath(Path.Combine(Root,"..","Data"));
     static readonly string PairFile=Path.Combine(Data,"presence-pairing.dpapi");
-    static readonly string PersonalPresenceFile=Path.Combine(Data,"personal-drop-activity.enabled");
+    static bool personalPresenceEnabled;
     static readonly string LegacyFile=Path.Combine(Data,"bot-token.dpapi");
     static readonly Handler Callback=Dispatch;
     static readonly System.Collections.Concurrent.ConcurrentQueue<Action> Pending=new System.Collections.Concurrent.ConcurrentQueue<Action>();
@@ -38,7 +38,7 @@ internal static class TrayApp {
     static Timer restartTimer, updateTimer, launchUpdateTimer, refreshAppTimer, personalCheckTimeout;
     static Action<string> personalCheckResult;
     static string personalCheckId, personalActivityState="Waiting for the first confirmed check.";
-    static bool launchCheckStarted, launchUpdatePending, scheduledRestart, trayMenuOpen;
+    static bool launchCheckStarted, launchUpdatePending, manualUpdatePending, scheduledRestart, trayMenuOpen;
     static readonly TimeSpan AppRefreshInterval=TimeSpan.FromHours(3);
     static readonly TimeSpan AppRefreshRetry=TimeSpan.FromMinutes(1);
     static bool checkingUpdates;
@@ -50,7 +50,7 @@ internal static class TrayApp {
     [STAThread] public static int Main(string[] args) {
         if(args.Length!=0&&args[0]=="--apply-worker")return WindowsUpdateInstall.RunHelper(args);
         if(args.Length!=0&&args[0]=="--self-test-update-ready")return WindowsUpdateInstall.SelfTestReadyHelper(args);
-        if(args.Length==3&&args[0]=="--tray"&&args[1]=="--update-ready")updateLaunchNonce=args[2];
+        if(args.Length==3&&(args[0]=="--tray"||args[0]=="--show")&&args[1]=="--update-ready")updateLaunchNonce=args[2];
         testing=args.Length>0&&args[0]=="--self-test"; startHidden=args.Length>0&&args[0]=="--tray";
         scheduledRestart=args.Length==2&&startHidden&&args[1]=="--scheduled-restart";
         if(testing) {
@@ -97,6 +97,7 @@ internal static class TrayApp {
         SendMessage(hwnd,0x80,new IntPtr(1),icon);
         int dark=1; try{DwmSetWindowAttribute(hwnd,20,ref dark,4);}catch{}
         if(!testing) Notify(0);
+        if(!testing)personalPresenceEnabled=ReadPersonalPresence(Data);
         history=new PresenceHistory(Path.Combine(Data,testing?"self-test-history.txt":"presence-history.txt"));
         settings=Button("Settings",Setup,360,26,116);
         Button("View history",HistoryView,24,478,111);
@@ -107,9 +108,9 @@ internal static class TrayApp {
         needsSetup=PairingDialog.NeedsSetup(PairFile,LegacyFile);
         if(!BeginStartupUpdate(!needsSetup))StartRelay();
         if(!startHidden && !File.Exists(PairFile) && !File.Exists(LegacyFile)) Post(OpenSetup);
-        if(updateLaunchNonce!=null)WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);
+        if(updateLaunchNonce!=null){WindowsUpdateInstall.SignalLaunched(updateLaunchNonce);updateLaunchNonce=null;launchCheckStarted=true;}
         updateTimer=new Timer(_=>Post(()=>CheckForUpdates(false)),null,TimeSpan.FromDays(1),TimeSpan.FromDays(1));
-        launchUpdateTimer=new Timer(_=>Post(CheckLaunchUpdate),null,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(15));
+        launchUpdateTimer=new Timer(_=>Post(CheckLaunchUpdate),null,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(2));
         refreshAppTimer=new Timer(_=>Post(RestartAppWhenIdle),null,AppRefreshInterval,Timeout.InfiniteTimeSpan);
         Message m; int code;
         while((code=GetMessage(out m,IntPtr.Zero,0,0))>0) {
@@ -150,8 +151,8 @@ internal static class TrayApp {
         AppendMenu(menu,0,(UIntPtr)Open,"Open EF Limited Presence");AppendMenu(menu,0,(UIntPtr)OpenWeb,"Open Watcher website");
         AppendMenu(menu,0,(UIntPtr)Setup,"Settings");
         AppendMenu(menu,CanRestart()?0u:1u,(UIntPtr)Restart,"Restart relay");
-        AppendMenu(menu,File.Exists(PersonalPresenceFile)?0x8u:0u,(UIntPtr)PersonalPresence,"Personal Discord drop activity");
-        AppendMenu(menu,File.Exists(PersonalPresenceFile)&&personalCheckResult==null?0u:1u,(UIntPtr)CheckPersonal,"Check personal drop activity now");
+        AppendMenu(menu,personalPresenceEnabled?0x8u:0u,(UIntPtr)PersonalPresence,"Personal Discord drop activity");
+        AppendMenu(menu,personalPresenceEnabled&&personalCheckResult==null?0u:1u,(UIntPtr)CheckPersonal,"Check personal drop activity now");
         AppendMenu(menu,checkingUpdates?1u:0u,(UIntPtr)CheckUpdate,"Check for Windows updates");
         if(stagedUpdate!=null) {
             AppendMenu(menu,applyingUpdate?1u:0u,(UIntPtr)ApplyUpdate,"Apply verified update");
@@ -249,19 +250,19 @@ internal static class TrayApp {
     static void Post(Action a){Pending.Enqueue(a);PostMessage(hwnd,Event,IntPtr.Zero,IntPtr.Zero);}
     static volatile bool pairingDialog;
     static void OpenSetup() {
-        if(pairingDialog||testing||exiting)return;
+        if(pairingDialog||testing||exiting||applyingUpdate)return;
         pairingDialog=true;
         try {
             if(PairingDialog.Open(hwnd, Path.Combine(Root,"presence.mjs"), PairFile, LegacyFile)) {Log("settings-changed");StartRelay();Show();}
         } finally {pairingDialog=false;}
     }
     static void OpenSettings() {
-        if(pairingDialog||testing||exiting)return;
+        if(pairingDialog||testing||exiting||applyingUpdate)return;
         if(needsSetup&&!File.Exists(PairFile)){OpenSetup();return;}
         pairingDialog=true;
         try {
             if(PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),PairFile,LegacyFile,null,done=>CheckForUpdates(false,done),
-                ()=>File.Exists(PersonalPresenceFile),TogglePersonalPresence,RequestPersonalCheck,()=>personalActivityState)) {
+                ()=>personalPresenceEnabled,TogglePersonalPresence,RequestPersonalCheck,()=>personalActivityState)) {
                 bool unpaired=PairingDialog.IsUnpaired(PairFile);
                 Log(unpaired?"pairing-reset":"settings-changed");
                 StartRelay();Show();
@@ -283,13 +284,14 @@ internal static class TrayApp {
         if(!WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,WindowsUpdateInstall.AppVersion(),
             fullyPaired,relay!=null,updateLaunchNonce!=null,out version))return false;
         applyingUpdate=true;
+        bool showAfterUpdate=!startHidden;
         needsSetup=false;
         SetWindowText(settings,"Settings");
         SetConnection("Checking a staged update",false);
         System.Threading.Tasks.Task.Run(()=>{
             bool started=WindowsUpdateInstall.TryPrepareHelper(AppDomain.CurrentDomain.BaseDirectory,version,
                 ()=>!exiting&&!pairingDialog&&relay==null,
-                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}));
+                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}),showAfterUpdate);
             if(!started&&!exiting)Post(()=>{applyingUpdate=false;StartRelay();});
         });
         return true;
@@ -301,16 +303,16 @@ internal static class TrayApp {
         if(!CanStartForegroundMaintenance())return;
         if(launchUpdatePending) {
             launchUpdatePending=false;
+            bool manual=manualUpdatePending;
+            manualUpdatePending=false;
             Version claimed;
-            if(updateLaunchNonce==null&&WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,
-                WindowsUpdateInstall.AppVersion(),true,false,false,out claimed)&&claimed==stagedVersion)
-                BeginApplyUpdate(false);
+            if(manual||(updateLaunchNonce==null&&WindowsUpdateInstall.TryClaimStartupUpdate(AppDomain.CurrentDomain.BaseDirectory,
+                WindowsUpdateInstall.AppVersion(),true,false,false,out claimed)&&claimed==stagedVersion))
+                BeginApplyUpdate(false,manual);
         } else if(!launchCheckStarted) {
             launchCheckStarted=true;
-            CheckForUpdates(false,null,updateLaunchNonce==null);
-            return;
+            CheckForUpdates(false);
         }
-        if(launchUpdateTimer!=null){launchUpdateTimer.Dispose();launchUpdateTimer=null;}
     }
     static void RestartAppWhenIdle() {
         if(exiting||testing)return;
@@ -328,30 +330,31 @@ internal static class TrayApp {
             exiting=true;DestroyWindow(hwnd);
         } catch { if(!exiting)refreshAppTimer.Change(AppRefreshRetry,Timeout.InfiniteTimeSpan); }
     }
-    static void BeginApplyUpdate(bool confirm=true) {
+    static void BeginApplyUpdate(bool confirm=true,bool reportFailure=false) {
         if(testing||exiting||applyingUpdate||checkingUpdates||pairingDialog||stagedVersion==null)return;
         if(confirm&&MessageBox(hwnd,"Verify and install the staged Windows update? Presence may briefly reconnect; store checks and release alerts continue.",
             "Apply verified update",0x124)!=6)return;
         applyingUpdate=true;
         Version version=stagedVersion;
+        bool showAfterUpdate=IsWindowVisible(hwnd);
         System.Threading.Tasks.Task.Run(()=>{
             bool success=WindowsUpdateInstall.TryPrepareHelper(AppDomain.CurrentDomain.BaseDirectory,version,
                 ()=>!exiting&&!pairingDialog,
-                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}));
+                ()=>Post(()=>{exiting=true;DestroyWindow(hwnd);}),showAfterUpdate);
             if(!success&&!exiting)Post(()=>{
                 applyingUpdate=false;
-                if(confirm)MessageBox(hwnd,"The update could not be prepared. Presence was not stopped.","EF Limited Presence updates",0x40);
+                if(confirm||reportFailure)MessageBox(hwnd,"The update could not be prepared. Presence was not stopped.","EF Limited Presence updates",0x40);
             });
         });
     }
-    static void CheckForUpdates(bool interactive,Action<string> done=null,bool applyOnLaunch=false) {
+    static void CheckForUpdates(bool interactive,Action<string,bool> done=null) {
         if(testing||exiting||(!interactive&&done==null&&pairingDialog))return;
         if(applyingUpdate) {
-            if(done!=null)done("A verified update is being prepared. Please wait.");
+            if(done!=null)done("A verified update is being prepared. Please wait.",false);
             return;
         }
         if(checkingUpdates) {
-            if(done!=null)done("An update check is already in progress.");
+            if(done!=null)done("An update check is already in progress.",false);
             return;
         }
         checkingUpdates=true;
@@ -363,13 +366,14 @@ internal static class TrayApp {
                 checkingUpdates=false;
                 stagedUpdate=result.StagedDirectory;
                 stagedVersion=result.Release==null?null:result.Release.Version;
-                string message=result.Message+(stagedUpdate==null?"":" Choose Apply verified update from the tray.");
-                if(done!=null)done(message);
-                else if(interactive)MessageBox(hwnd,message,"EF Limited Presence updates",0x40);
-                if(applyOnLaunch&&stagedVersion!=null&&stagedUpdate!=null) {
+                bool ready=stagedVersion!=null&&stagedUpdate!=null&&(updateLaunchNonce==null||interactive||done!=null);
+                if(ready) {
                     launchUpdatePending=true;
-                    CheckLaunchUpdate();
+                    manualUpdatePending=interactive||done!=null;
                 }
+                if(done!=null)done(ready?"Verified update ready. The app will install it and reopen automatically.":result.Message,ready);
+                else if(interactive&&!ready)MessageBox(hwnd,result.Message,"EF Limited Presence updates",0x40);
+                if(ready)Post(CheckLaunchUpdate);
             });
         });
     }
@@ -402,14 +406,25 @@ internal static class TrayApp {
             }),null,delay.Value,Timeout.Infinite);
         }
     }
+    static bool ReadPersonalPresence(string folder) {
+        try {
+            string preference=Path.Combine(folder,"personal-drop-activity.preference");
+            if(File.Exists(preference))return File.ReadAllText(preference)=="on";
+            bool enabled=File.Exists(Path.Combine(folder,"personal-drop-activity.enabled"))||
+                (!File.Exists(Path.Combine(folder,"presence-pairing.dpapi"))&&!File.Exists(Path.Combine(folder,"bot-token.dpapi"))&&
+                 !File.Exists(Path.Combine(folder,"presence-history.txt")));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(preference,enabled?"on":"off");
+            return enabled;
+        } catch {return false;}
+    }
     static void TogglePersonalPresence(IntPtr owner) {
         if(testing||exiting||applyingUpdate)return;
         try {
-            if(File.Exists(PersonalPresenceFile))File.Delete(PersonalPresenceFile);
-            else {
-                if(MessageBox(owner,"Show the live limited-drop count as an activity on the account signed into Discord on this PC? Your custom status and other activities will not be edited.","Personal Discord drop activity",0x124)!=6)return;
-                File.WriteAllText(PersonalPresenceFile,"enabled");
-            }
+            bool next=!personalPresenceEnabled;
+            if(next&&MessageBox(owner,"Show the live limited-drop count as an activity on the account signed into Discord on this PC? Your custom status and other activities will not be edited.","Personal Discord drop activity",0x124)!=6)return;
+            File.WriteAllText(Path.Combine(Data,"personal-drop-activity.preference"),next?"on":"off");
+            personalPresenceEnabled=next;
             StartRelay();
         } catch { MessageBox(owner,"The setting could not be saved.","EF Limited Presence",0x30); }
     }
@@ -420,7 +435,7 @@ internal static class TrayApp {
         if(callback!=null)callback(message);
     }
     static void RequestPersonalCheck(Action<string> done) {
-        if(!File.Exists(PersonalPresenceFile)){done("Turn on personal activity first.");return;}
+        if(!personalPresenceEnabled){done("Turn on personal activity first.");return;}
         if(personalCheckResult!=null){done("A personal activity check is already running.");return;}
         if(relay==null||applyingUpdate||exiting){done("The relay is not ready. Open Discord Desktop and try again.");return;}
         var id=Guid.NewGuid().ToString("N");
@@ -464,7 +479,7 @@ internal static class TrayApp {
         SetConnection("Connecting to Discord",false);read=false;
         var current=new RelayProcess();relay=current;
         try {
-            current.Start(Path.Combine(Root,"presence.mjs"),key,paired,File.Exists(PersonalPresenceFile),
+            current.Start(Path.Combine(Root,"presence.mjs"),key,paired,personalPresenceEnabled,
               line=>{if(line.Length<2048&&line.StartsWith("{"))Post(()=>{if(relay==current)Apply(line);});},
               code=>Post(()=>{if(relay==current){relay=null;current.Dispose();RelayFailed(code);}}));
         }catch{
@@ -549,6 +564,20 @@ internal static class TrayApp {
     }
     static int SelfTest() {
         if(!TestRuntimeRecovery())return 25;
+        var fixture=Path.Combine(Root,"preference-"+Guid.NewGuid().ToString("N"));
+        string fresh=Path.Combine(fixture,"fresh"), old=Path.Combine(fixture,"old"), oldOn=Path.Combine(fixture,"old-on");
+        if(!ReadPersonalPresence(fresh))return 33;
+        File.WriteAllText(Path.Combine(fresh,"presence-pairing.dpapi"),"fixture");
+        if(!ReadPersonalPresence(fresh))return 34;
+        File.WriteAllText(Path.Combine(fresh,"personal-drop-activity.preference"),"off");
+        if(ReadPersonalPresence(fresh))return 35;
+        Directory.CreateDirectory(old);
+        File.WriteAllText(Path.Combine(old,"presence-pairing.dpapi"),"fixture");
+        if(ReadPersonalPresence(old))return 36;
+        Directory.CreateDirectory(oldOn);
+        File.WriteAllText(Path.Combine(oldOn,"presence-pairing.dpapi"),"fixture");
+        File.WriteAllText(Path.Combine(oldOn,"personal-drop-activity.enabled"),"enabled");
+        if(!ReadPersonalPresence(oldOn))return 37;
         if(!WindowsReleaseUpdates.SelfTest(Root,Assembly.GetExecutingAssembly().Location))return 26;
         if(!WindowsUpdateInstall.TestTransaction(Root))return 28;
         if(!WindowsUpdateInstall.TestStartupGate(Root))return 29;
@@ -573,9 +602,16 @@ internal static class TrayApp {
                 personal.PerformClick();
                 manualCheckState=form.Controls.Find("PersonalActivityStatus",true)[0].Text=="Fixture confirmed.";
                 SavePreview(form.Handle,"self-test-settings.png");form.Close();
-            },done=>done("Offline preview: verified update is staged."),()=>true,_=>{},done=>done("Fixture confirmed."),()=>"Fixture ready.");
+            },done=>done("Offline preview: verified update is staged.",false),()=>true,_=>{},done=>done("Fixture confirmed."),()=>"Fixture ready.");
             if(!verifiedUpdateState)return 27;
             if(!manualCheckState)return 32;
+            bool clickedUpdate=false;
+            PairingDialog.ShowSettings(hwnd,Path.Combine(Root,"presence.mjs"),testPath,LegacyFile,form=>{
+                ((System.Windows.Forms.Button)form.Controls.Find("CheckUpdates",true)[0]).PerformClick();
+                clickedUpdate=form.IsDisposed||!form.Visible;
+                if(!clickedUpdate)form.Close();
+            },done=>done("Fixture verified.",true));
+            if(!clickedUpdate)return 38;
             PairingDialog.Save(testPath,testToken,PairingDialog.Unpaired);
             if(!PairingDialog.IsUnpaired(testPath))return 20;
             bool blocked=false;

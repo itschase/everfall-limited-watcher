@@ -98,7 +98,11 @@ export async function readPersonalDropCount(fetcher = fetch, signal) {
 
 export function personalDropActivity(count) {
   return Number.isSafeInteger(count) && count > 0 && count <= 1000
-    ? { type: 3, details: "\u{1F525} " + count + " NEW LIMITED", status_display_type: 2 }
+    ? { type: 3, details: "\u{1F525} " + count + " NEW LIMITED", state: "store.everfallcommunity.com", status_display_type: 2,
+      buttons: [
+        { label: "EF Limited Watcher", url: "https://everfall-limited-watcher.itschase.workers.dev/" },
+        { label: "Everfall Store", url: "https://store.everfallcommunity.com/category/limited-cars" },
+      ] }
     : null;
 }
 

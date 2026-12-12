@@ -1,13 +1,14 @@
 EF LIMITED PRESENCE FOR WINDOWS
-Version 1.3.2
+Version 1.3.3
 
 This optional tray app updates the EF Limited bot's Discord profile activity
 from the Watcher website. It does not send release alerts or run store checks.
 
 PERSONAL DISCORD ACTIVITY
-With Discord Desktop open and activity sharing enabled, turn on Personal
-Discord drop activity in the tray menu. It shows a fire emoji and the count
-of currently offered limited vehicles, then decreases as they sell out.
+Personal Discord drop activity is on for fresh installations. Existing settings
+carry over. It shows the current verified count and links to EF Limited Watcher
+and Everfall Store with Discord Desktop open and activity sharing enabled.
+The count decreases as vehicles sell out.
 At zero it clears only this app's activity, not your custom status. No
 personal token, app setting changes or new Discord login are needed.
 Settings > Check now refreshes stock and reports whether Discord accepted it.
@@ -51,10 +52,8 @@ presence only. It restarts quietly after three hours, waiting if a dialog\nor up
 sleep. The display can still sleep; shutdown and manual sleep still work.
 
 UPDATES
-Settings displays the installed version and offers Check for updates.
-Automatic checks verify and stage only official Windows GitHub releases.
-When opened, the app automatically verifies and installs an available update\nand reopens itself. Daily checks only stage updates.
-Choose Apply verified update in the tray if you prefer to apply sooner.
-Credentials, history and release alerts are not changed.
+Settings > Check for updates verifies, installs and reopens automatically.
+Launch and daily checks do the same. No tray action is required. Install
+waits for open dialogs to finish and never changes credentials or history.
 
 Source: https://github.com/itschase/everfall-limited-watcher
