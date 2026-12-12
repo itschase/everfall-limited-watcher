@@ -47,6 +47,7 @@ import { getD1Database } from "./d1";
 import {
   AnnouncementTemplate,
   buildCarDropPayload,
+  buildListingLinkButtons,
   buildWidgetPayload,
   computeWidgetContentHash,
   PresentationConfigBundle,
@@ -1143,6 +1144,7 @@ export async function dispatchListingToGuild(
     isTest: options.method === "test",
     isUpdate: false,
     soldOutFeaturedImageSlot,
+    soldOutFeaturedArtworkUrl: car.isAvailable === false ? await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, resolvePublicOrigin(env)) : undefined,
     fallbackStoreEmojiId:
       typeof env?.DISCORD_STORE_EMOJI_ID === "string"
         ? env.DISCORD_STORE_EMOJI_ID.trim()
@@ -1258,7 +1260,9 @@ export async function updateSentListingEmbedForGuild(
       const checkedAt = (car.isAvailable === false ? car.soldOutAt : undefined) || car.lastVerifiedAt || monitorStatus?.checkedAt;
       preserved = car.isAvailable === false ? patchPublishedListingSoldOut(actual.message, car.id, origin, template, checkedAt,
         (await singleSoldOutArtworkUrl(env, car.id, car.images, soldOutFeaturedImageSlot, origin)) ??
-        pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }))
+        pickValidListingImage(car.images, soldOutFeaturedImageSlot, { listingId: car.id }),
+        buildListingLinkButtons({ car, template, override: overridesMap[car.id] || null, portalOrigin: origin,
+          monitorStatus, scheduledIntervalMs: getStoreCheckIntervalMs(presentationBundle.pages?.site) }))
         : checkedAt ? patchPublishedListingCheck(actual.message, car.id, origin, checkedAt, template) : null;
       if (!preserved) return { ...ref, ok: false, error: "Could not safely update stock without replacing the published details." };
     }

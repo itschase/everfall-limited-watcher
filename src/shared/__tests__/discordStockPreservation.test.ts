@@ -2,6 +2,7 @@ import { stampPublishedListingEdit } from "../../discordStockPreservation";
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildListingLinkButtons } from "../presentation";
 import { matchesPublishedListing, patchPublishedListingSoldOut, patchPublishedWidgetStock } from "../../discordStockPreservation";
 import { buildWidgetPayload, DEFAULT_SOLD_OUT_TEMPLATE, DEFAULT_WIDGET_TEMPLATE } from "../../shared/presentation";
 import { findPublishedListingEmbeds, refreshContinuityEmbed, refreshLegacyWidgetStock } from "../../releaseDiscordContinuity";
@@ -183,10 +184,12 @@ test("recover an untracked in-stock post and refresh it, then switch the same po
   const soldOutAt = active.verifiedAt + 120_000;
   assert.equal(await refreshContinuityEmbed(env, target,
     { ...active, url: pkg, isAvailable: false, soldOutAt },
-    { checkedAt: soldOutAt, authoritative: true }, DEFAULT_SOLD_OUT_TEMPLATE), "edited");
+    { checkedAt: soldOutAt, authoritative: true }, { ...DEFAULT_SOLD_OUT_TEMPLATE, showSecondaryButton: true,
+      secondaryButtonLabel: "Archive", secondaryButtonUrlMode: "custom", secondaryCustomButtonUrl: "{website_url}/history/{vehicle_id}" }), "edited");
   assert.match(patch.components[1].components[0].content, /Sold Out/);
   assert.match(patch.components[1].components[0].content, /Last Verified:\*\* <t:1700000240:f>/);
-  assert.equal(patch.components[1].components[2].components[0].url, portal + "/history/" + active.id);
+  assert.equal(patch.components[1].components[2].components[0].url, "https://store.everfallcommunity.com/");
+  assert.equal(patch.components[1].components[2].components[1].url, portal + "/history/" + active.id);
   assert.deepEqual(patch.allowed_mentions.parse, []);
 });
 
@@ -244,4 +247,25 @@ test("sold-out announcement replaces its gallery with the selected widget image 
     record.id,portal,DEFAULT_SOLD_OUT_TEMPLATE,record.soldOutAt,featured)!;
   assert.deepEqual(legacy.embeds[0].image,{url:featured});
   assert.equal(legacy.embeds[0].thumbnail, undefined);
+});
+
+test("sold-out edits honor both saved actions without replacing photos, text or notification controls", () => {
+  const car = { ...record, url: pkg, detectedAt: record.detectedAt, isAvailable: false };
+  const template = { ...DEFAULT_SOLD_OUT_TEMPLATE, showStoreButton: true, storeButtonLabel: "Open Everfall Store",
+    storeButtonUrlMode: "store_home" as const, showSecondaryButton: true, secondaryButtonLabel: "Archive {vehicle_name}",
+    secondaryButtonUrlMode: "custom" as const, secondaryCustomButtonUrl: "{website_url}/history/{vehicle_id}" };
+  const buttons = buildListingLinkButtons({car, template, portalOrigin: portal});
+  assert.deepEqual(buttons.map(({label,url})=>[label,url]), [["Open Everfall Store","https://store.everfallcommunity.com/"],["Archive FMJ GTS",portal+"/history/"+record.id]]);
+  const notificationRow = { type:1, components:[{type:2,style:1,label:"Get notified",custom_id:"notify"}] };
+  const original = { ...publishedEmbed, components: [...publishedEmbed.components,notificationRow] };
+  const patch = patchPublishedListingSoldOut(original, record.id, portal, template, undefined, undefined, buttons)!;
+  assert.deepEqual(patch.components[1].components[2].components,buttons);
+  assert.deepEqual(patch.components[2],notificationRow);
+  assert.equal(patch.components[1].components[1].items[0].description,"Handpicked photo");
+  assert.match(patch.components[1].components[0].content,/Custom forged wheels/);
+  const hidden = patchPublishedListingSoldOut(original,record.id,portal,template,undefined,undefined,[])!;
+  assert.equal(hidden.components[1].components.some((node: { type: number })=>node.type===1),false);
+  assert.deepEqual(hidden.components[2],notificationRow);
+  const legacy = patchPublishedListingSoldOut({embeds:[{title:"FMJ",description:"Old"}]},record.id,portal,template,undefined,undefined,buttons)!;
+  assert.deepEqual(legacy.components[0].components,buttons);
 });

@@ -83,6 +83,18 @@ function rewriteButtons(input: Node[], id: string, portalOrigin: string): Node[]
   });
 }
 
+function applyListingLinkButtons(input: Node[], buttons: Node[], legacy = false): Node[] {
+  const managedRow = (node: Node) => node.type === 1 && Array.isArray(node.components) && node.components.length > 0 &&
+    node.components.every((button: Node) => button.type === 2 && button.style === 5 && typeof button.url === "string");
+  const existing = input.findIndex(managedRow);
+  if (existing !== -1) return input.flatMap((node, index) => index !== existing ? [node] : buttons.length ? [{ ...node, components: buttons }] : []);
+  if (!buttons.length) return input;
+  const result = [...input];
+  const footer = !legacy && result.at(-1)?.type === 10 && /^-# /.test(result.at(-1)?.content || "");
+  result.splice(result.length - (footer ? 1 : 0), 0, { type: 1, components: buttons });
+  return result;
+}
+
 function stockLine(text: string, status = "🔴 Sold Out"): { content: string; replaced: boolean } {
   let replaced = false;
   const content = text.split("\n").map(line => {
@@ -130,10 +142,10 @@ function replaceVerifiedTime(text: string, verifiedAt?: number, label?: string):
 }
 
 export function patchPublishedListingSoldOut(message: Node, id: string, portalOrigin: string,
-  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string): Node | null {
+  styleTemplate?: AnnouncementTemplate, verifiedAt?: number, featuredImage?: string, configuredButtons?: Node[]): Node | null {
   const style = stockStyle(styleTemplate, true);
   if ((Number(message.flags || 0) & 32768) !== 0 && Array.isArray(message.components)) {
-    const components = rewriteButtons(message.components, id, portalOrigin);
+    const components = configuredButtons === undefined ? rewriteButtons(message.components, id, portalOrigin) : message.components.map(cleanComponent);
     const containers = components.filter(node => node.type === 17);
     if (containers.length !== 1) return null;
     const primary = containers[0].components?.find((node: Node) => node.type === 10 && typeof node.content === "string" &&
@@ -153,6 +165,7 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
         return [{ ...node, items: [original ?? { media: { url: featuredImage } }] }];
       });
     }
+    if (configuredButtons !== undefined) containers[0].components = applyListingLinkButtons(containers[0].components, configuredButtons);
     return { components, allowed_mentions: NO_MENTIONS };
   }
   if (!Array.isArray(message.embeds) || message.embeds.length !== 1 || !message.embeds[0]?.title) return null;
@@ -174,7 +187,10 @@ export function patchPublishedListingSoldOut(message: Node, id: string, portalOr
     delete embed.thumbnail;
   }
   embed.fields = fields;
-  return { embeds: [embed], ...(Array.isArray(message.components) ? { components: rewriteButtons(message.components, id, portalOrigin) } : {}), allowed_mentions: NO_MENTIONS };
+  const components = configuredButtons !== undefined
+    ? applyListingLinkButtons((message.components || []).map(cleanComponent), configuredButtons, true)
+    : Array.isArray(message.components) ? rewriteButtons(message.components, id, portalOrigin) : undefined;
+  return { embeds: [embed], ...(components ? { components } : {}), allowed_mentions: NO_MENTIONS };
 }
 
 export function patchPublishedListingCheck(message: Node, id: string, portalOrigin: string, verifiedAt: number, styleTemplate?: AnnouncementTemplate): Node | null {
