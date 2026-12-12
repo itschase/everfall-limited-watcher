@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/api";
 import { Fragment } from "react";
 import { AlertCircle, AlertTriangle, ExternalLink } from "lucide-react";
 import {
@@ -12,7 +10,6 @@ import {
   buildCarDropPayload,
   buildWidgetPayload,
   validateDiscordPayloadLimits,
-  usesAnnouncementWidgetArtwork,
 } from "../../../shared/presentation";
 import { formatLocalDateTime } from "@/lib/utils";
 
@@ -193,21 +190,16 @@ export function AnnouncementPreviewCard({
   listing,
   portalOrigin,
   monitorStatus,
+  widgetArtworkUrl,
 }: {
   mode: "in_stock" | "sold_out";
   template: AnnouncementTemplate;
   listing: ListingItem;
   portalOrigin?: string;
   monitorStatus?: MonitorStatus | null;
+  widgetArtworkUrl?: string;
 }) {
-  const widgetArtwork = useQuery({
-    queryKey: ["announcement-widget-artwork", listing.id],
-    queryFn: () => apiFetch<{ url: string | null }>(`/api/admin/listings/${listing.id}/images/widget-preview`),
-    enabled: /^\d{1,20}$/.test(listing.id) && usesAnnouncementWidgetArtwork(template, mode === "sold_out"),
-    staleTime: 0,
-    retry: false,
-  });
-  const payload = buildAnnouncementPreviewPayload({ mode, template, listing, portalOrigin, monitorStatus, widgetArtworkUrl: widgetArtwork.data?.url ?? undefined });
+  const payload = buildAnnouncementPreviewPayload({ mode, template, listing, portalOrigin, monitorStatus, widgetArtworkUrl });
 
   const validation = validateDiscordPayloadLimits(payload);
   const container = payload.components?.find((c: any) => c.type === 17);

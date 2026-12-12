@@ -1,3 +1,4 @@
+import { usesAnnouncementWidgetArtwork } from "../../../shared/presentation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -961,6 +962,13 @@ export function AdminEmbedsPage() {
       }
     : baseSampleCar;
 
+  const previewUsesWidget = activeTab !== "widgets" && usesAnnouncementWidgetArtwork(activeTab === "sold_out" ? bundle.announcements.soldOut : bundle.announcements.inStock, activeTab === "sold_out");
+  const widgetArtwork = useQuery({
+    queryKey: ["announcement-widget-artwork", sampleCar.id],
+    queryFn: () => apiFetch<{ url: string | null }>(`/api/admin/listings/${sampleCar.id}/images/widget-preview`),
+    enabled: previewUsesWidget && /^\d{1,20}$/.test(sampleCar.id) && !simulateMissingData,
+    staleTime: 0, retry: false,
+  });
   const sampleVariableValues: TemplateVariableValues = useMemo(() => {
     const pres =
       sampleCar.presentation ||
@@ -1242,6 +1250,7 @@ export function AdminEmbedsPage() {
                         mode="in_stock"
                         template={bundle.announcements.inStock}
                         listing={sampleCar}
+                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>
@@ -1298,6 +1307,7 @@ export function AdminEmbedsPage() {
                         mode="sold_out"
                         template={bundle.announcements.soldOut}
                         listing={sampleCar}
+                        widgetArtworkUrl={widgetArtwork.data?.url ?? undefined}
                         monitorStatus={overview?.monitorStatus || null}
                       />
                     </CardContent>
