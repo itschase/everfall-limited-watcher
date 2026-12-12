@@ -80,7 +80,7 @@ internal static class PersonalActivityDialog {
     internal static void Show(IntPtr parent,string folder,int count,Action<Action<string>> apply,Action<Form> previewTest=null) {
         string path=Path.Combine(folder,"personal-drop-layout.json");
         var existing=Read(path);
-        var bg=Color.FromArgb(21,21,24);var fg=Color.FromArgb(243,243,245);var muted=Color.FromArgb(191,191,201);
+        var bg=PresenceTheme.Background;var fg=PresenceTheme.Text;var muted=PresenceTheme.Muted;
         using(var form=new Form {Text="Personal Discord activity editor",ClientSize=new Size(740,548),
             StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,ShowInTaskbar=false,
             MaximizeBox=false,MinimizeBox=false,BackColor=bg,ForeColor=fg,Font=new Font("Segoe UI",10)}) {
@@ -104,7 +104,7 @@ internal static class PersonalActivityDialog {
             var label2=new TextBox{Name="Button2Label",Location=new Point(20,410),Width=188,MaxLength=32,AccessibleName="Button 2 label"};
             var url2=new TextBox{Name="Button2Url",Location=new Point(220,410),Width=499,MaxLength=512,AccessibleName="Button 2 HTTPS URL"};
             var reset=new Button{Name="ResetLayout",Text="Reset to default",Location=new Point(20,460),Size=new Size(146,30)};
-            var card=new Panel {Location=new Point(380,85),Size=new Size(339,232),BackColor=Color.FromArgb(35,35,41)};
+            var card=new Panel {Location=new Point(380,85),Size=new Size(339,232),BackColor=PresenceTheme.Surface};
             var sample=new NumericUpDown{Name="PreviewCount",Location=new Point(120,15),Width=80,Minimum=1,Maximum=1000,Value=count>0?Math.Min(count,1000):2,AccessibleName="Sample drop count"};
             var previewType=new Label{Location=new Point(14,65),Size=new Size(308,24),ForeColor=muted};
             var previewDetails=new Label{Name="PreviewDetails",Location=new Point(14,95),Size=new Size(308,55),Font=new Font("Segoe UI Semibold",12)};
@@ -118,9 +118,7 @@ internal static class PersonalActivityDialog {
             form.CancelButton=close;
             form.Controls.AddRange(new Control[]{title,intro,LabelAt("Activity type",20,82),type,LabelAt("Starting layout",192,82),preset,
                 LabelAt("Details",20,141),details,LabelAt("State",20,201),state,variable,insert,watcher,label1,url1,store,label2,url2,reset,card,result,save,close});
-            foreach(var field in new Control[]{type,preset,details,state,variable,label1,url1,label2,url2,sample}) {
-                field.BackColor=Color.FromArgb(31,31,37);field.ForeColor=fg;
-            }
+            PresenceTheme.Apply(form);
             TextBox target=details;
             details.Enter+=(s,e)=>target=details;
             state.Enter+=(s,e)=>target=state;

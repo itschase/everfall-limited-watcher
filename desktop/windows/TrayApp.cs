@@ -687,6 +687,8 @@ internal static class TrayApp {
         SendMessage(updateButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         SendMessage(personalCheckButton,0x00F5,IntPtr.Zero,IntPtr.Zero);
         if(!updateState.StartsWith("You")||!personalActivityState.StartsWith("Discord accepted"))return 39;
+        Apply("{\"kind\":\"sent\",\"at\":1796623000234,\"activity\":{\"name\":\""+ "\U0001F525 2 NEW LIMITED" +"\",\"state\":\"store.everfallcommunity.com\"}}");
+        if(activity!="\U0001F525 2 NEW LIMITED")return 42;
         SavePreview(hwnd,"self-test-main.png");
         bool editorOk=false;
         PersonalActivityDialog.Show(hwnd,fixture,2,done=>done("Fixture confirmed."),form=>{
